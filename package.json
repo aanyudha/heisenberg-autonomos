@@ -31,7 +31,7 @@
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
     "@fastify/helmet": "^13.2.1",
-    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/rate-limit": "^11.3.0",
     "@fastify/websocket": "^11.3.8",
     "@sinclair/typebox": "^0.34.52",
     "better-sqlite3": "^12.11.1",
