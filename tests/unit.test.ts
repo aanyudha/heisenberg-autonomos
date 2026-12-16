@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { seal, unseal } from "../src/crypto.js";
 import { synthetic, simulate } from "../src/experiments.js";
+import { illustration } from "../src/illustration.js";
+import { Cycle, review } from "../src/workflow.js";
+import { analyse, type Snapshot } from "../src/analysis.js";
 import { Demo } from "../src/demo.js";
 import { Store } from "../src/store.js";
 import { cfg, root } from "../src/config.js";
@@ -95,7 +98,10 @@ it("issues a proactive capital review when minimum lot exceeds risk", () => {
   try {
     cfg.mode = "paper";
     db.set("paper", initial(100));
-    r.consume(fixture(), false, now);
+    const q = illustration();
+    const cycle = new Cycle(db);
+    cycle.enter("INSPECT_ENVIRONMENT");
+    r.consume(q, false, now, review(db, q, initial(100), now, cycle));
     expect(db.recent("capital")).toHaveLength(1);
     expect(db.recent("alert")).toHaveLength(1);
   } finally {
@@ -130,10 +136,33 @@ function demoQuote() {
 }
 it("locks uncertain demo intents across restarts, reconciles only exact fills", async () => {
   const db = s();
-  const call = vi.fn().mockRejectedValue(Error("timeout"));
+  const snap: Snapshot = illustration();
+  snap.inspection.desktop = true;
+  snap.inspection.charts = Object.fromEntries(
+    Object.entries(snap.frames).map(([k, b]) => {
+      const v = analyse(k, b);
+      return [
+        k,
+        {
+          at: v.at,
+          values: [v.close, v.fast, v.slow, v.rsi, v.atr],
+          status: "verified",
+        },
+      ];
+    }),
+  );
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const cycle = new Cycle(db);
+  cycle.enter("INSPECT_ENVIRONMENT");
+  const plan = review(db, snap, initial(), now, cycle, "MT5", true);
+  expect(plan.validation.reason).toBeNull();
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(snap)
+    .mockRejectedValue(Error("timeout"));
   const demo = new Demo(db, { call });
   demo.armed = true;
-  await expect(demo.observe(demoQuote(), now)).rejects.toThrow("timeout");
+  await expect(demo.observe(snap, now, plan)).rejects.toThrow("timeout");
   const pending = db.get("intent", { id: 0, volume: 0 });
   expect(pending.id).toBeGreaterThan(0);
   const restarted = new Demo(db, { call });
@@ -151,7 +180,7 @@ it("locks uncertain demo intents across restarts, reconciles only exact fills", 
   await restarted.observe(q, now);
   expect(db.get("intent", null)).toBeNull();
   expect(db.get("managed", null)).toBeTruthy();
-  expect(call).toHaveBeenCalledTimes(1);
+  expect(call.mock.calls.filter((c) => c[0] === "demo")).toHaveLength(1);
   db.db.close();
 });
 it("never touches manual positions or pending orders", async () => {

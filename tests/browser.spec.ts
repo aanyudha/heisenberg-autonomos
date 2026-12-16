@@ -34,6 +34,16 @@ test("owner setup, authorization, stream, controls and private memory", async ({
   await expect(page.getByText(/observer \/ stopped/)).toBeVisible();
   await page.getByText(/Reset/).click();
   await page.getByText("Lanjut", { exact: true }).click();
+  await page.getByText("Analisis pasar", { exact: true }).click();
+  await page.getByText("Contoh sintetis").click();
+  await expect(
+    page.getByRole("img", { name: /H1 · candlestick/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /^H4 / }).click();
+  await expect(
+    page.getByRole("img", { name: /H4 · candlestick/ }),
+  ).toBeVisible();
+  await expect(page.getByText("SIMULASI · SYNTHETIC")).toBeVisible();
   await page.getByText("Eksperimen", { exact: true }).click();
   await page.getByText("Simulasi sintetis").click();
   await page

@@ -1,3 +1,4 @@
+import { Workspace, type WorkspaceState } from "./Workspace.js";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
@@ -15,6 +16,7 @@ type Memory = {
   content: string;
 };
 type State = {
+  workspace: WorkspaceState;
   ack: number;
   armed: boolean;
   control: string;
@@ -62,7 +64,7 @@ function App() {
   const tabs = en
     ? [
         "Overview",
-        "Market",
+        "Market analysis",
         "Paper terminal",
         "Risk & capital",
         "AI chat",
@@ -74,7 +76,7 @@ function App() {
       ]
     : [
         "Ringkasan",
-        "Pasar",
+        "Analisis pasar",
         "Terminal kertas",
         "Risiko & modal",
         "Percakapan AI",
@@ -382,7 +384,11 @@ function App() {
           )}
           {page === 1 && (
             <>
-              {chart}
+              <Workspace
+                w={state.workspace}
+                en={en}
+                connected={state.connected}
+              />
               <Details data={state.demo} />
             </>
           )}
@@ -405,7 +411,10 @@ function App() {
           {page === 4 && (
             <>
               {entry("chat", t("Kirim", "Send"))}
-              {timeline(["chat", "alert", "ai"])}
+              {state.workspace.analysis && (
+                <pre>{state.workspace.analysis.analysis.message}</pre>
+              )}
+              {timeline(["chat", "alert", "ai", "market-analysis", "visual"])}
             </>
           )}
           {page === 5 && (
@@ -442,7 +451,14 @@ function App() {
               ))}
             </>
           )}
-          {page === 6 && timeline()}
+          {page === 6 && (
+            <>
+              {state.workspace.analysis && (
+                <pre>{state.workspace.analysis.analysis.message}</pre>
+              )}
+              {timeline()}
+            </>
+          )}
           {page === 7 && (
             <>
               <button onClick={() => act("backtest")}>Backtest M5</button>

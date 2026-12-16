@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
+import { template, native } from "./template.js";
 import { cfg } from "./config.js";
 export class Bridge {
   child?: ChildProcessWithoutNullStreams;
@@ -10,7 +11,7 @@ export class Bridge {
     this.child = undefined;
   }
   async call(
-    op: "snapshot" | "capture" | "demo" | "history" | "focus",
+    op: "chart" | "snapshot" | "capture" | "demo" | "history" | "focus",
     intent?: unknown,
   ): Promise<unknown> {
     if (
@@ -94,7 +95,14 @@ export class Bridge {
           }
         });
         child.stdin.write(
-          JSON.stringify({ id, op, intent, symbol: cfg.symbol }) + "\n",
+          JSON.stringify({
+            id,
+            op,
+            intent,
+            symbol: cfg.symbol,
+            template,
+            native,
+          }) + "\n",
         );
       });
     } finally {

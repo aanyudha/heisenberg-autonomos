@@ -227,10 +227,11 @@ export function step(
   allow: boolean,
   force = false,
   strategy = "trend",
+  approved?: { proposal: ReturnType<typeof size>; side: number },
 ) {
   mark(a, now);
   const i = indicators(q.bars),
-    side = signal(i, strategy),
+    side = approved?.side ?? signal(i, strategy),
     bar = q.bars.at(-1)![0];
   const p = a.position;
   if (now - q.at > 15000 || now < q.at)
@@ -274,16 +275,20 @@ export function step(
   a.lastBar = bar;
   const entry = side === 1 ? q.ask : q.bid,
     dist = Math.ceil((2 * i.atr) / q.tick) * q.tick;
-  const proposal = size(
-    q,
-    a,
-    side,
-    entry - side * dist,
-    entry +
-      side *
-        (risk.rr * dist + (risk.rr + 1) * (7 / q.value + 2) * q.tick + q.tick),
-    now,
-  );
+  const proposal =
+    approved?.proposal ??
+    size(
+      q,
+      a,
+      side,
+      entry - side * dist,
+      entry +
+        side *
+          (risk.rr * dist +
+            (risk.rr + 1) * (7 / q.value + 2) * q.tick +
+            q.tick),
+      now,
+    );
   if (proposal.reason) return { action: "REJECT_TRADE", proposal };
   a.position = {
     side,
@@ -291,7 +296,7 @@ export function step(
     stop: proposal.stop,
     target: proposal.target,
     volume: proposal.volume,
-    initial: dist,
+    initial: Math.abs(entry - proposal.stop),
     opened: now,
     mfe: 0,
     mae: 0,

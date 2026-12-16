@@ -18,14 +18,24 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] 2. Worker IPC, demo snapshot contract, M5 validation, isolated paper account and mock history import.
 - [ ] 2. Verify terminal sync, add multi-timeframe caching, gap detection, sessions, richer order history and other instruments.
 - [x] 3. Moving averages, RSI, ATR, MACD line, bands, four signals, deterministic sizing and persistent limits.
-- [ ] 3. Add market structure, multi-timeframe confirmation, news blackout, currency conversion, correlation limits and cash-flow adjustments.
+- [ ] 3. Expand market structure and multi-timeframe tests, add news blackout, currency conversion, correlation limits and cash-flow adjustments.
 - [x] 4. Advisory structured request path, persistent preferences, FTS, message alerts, simple consolidation, reservations and capital review.
-- [ ] 4. Verify model integration, add read-only tools, multimodal input, AI and hybrid engines, licensed news, full historical formats, evidence scoring, contradiction handling and actual cost estimation.
+- [ ] 4. Verify model integration, add read-only tools, verify multimodal input, implement AI and hybrid engines, licensed news, full historical formats, evidence scoring, contradiction handling and actual cost estimation.
 - [x] 5. Desktop availability probe and restricted MT5 focus and crop code.
 - [ ] 5. Verify rendering, implement redaction, RDP transition monitoring, safe element-level action plans and visual feedback.
 - [x] 6. Simulated trailing, break-even, protective exits and emergency latch. Mocked one-entry demo locks and reconciliation.
 - [ ] 6. Validate real demo operation, automatic management and closure, manual reconciliation workflow, pending orders, partial fills, account types and adaptive position management.
-- [x] 7. Replay, chronological holdout, next-bar counterfactual, aggregate performance, degradation alert and eight report views.
+- [x] 7. Replay, chronological holdout, next-bar counterfactual, aggregate performance, degradation alert and ten report views.
 - [ ] 7. Walk-forward research, statistical uncertainty, execution quality, shadow candidates, long-term experiments, approval and rollback lifecycle.
 - [x] 8. Windows setup, doctor, optional logon task script, verified backup and restore, CI configuration, secret scanning workflow and audit.
 - [ ] 8. Verify Windows reboot, VPS recovery, scheduled task, hosted CI, encrypted migration, resource limits, retention and watchdog behavior. Live trading stays unavailable.
+
+## Section 53 implementation checklist
+
+- [x] 53.1–53.4. Environment gates, versioned workspace, isolated generated charts and chart-only native manager. MetaEditor compiled the three source files locally.
+- [x] 53.5–53.8. Closed-bar numerical analysis, native evidence checks, optional vision request, configurable roles, Indonesian and JSON reports, structure-aware proposed plan and risk sizing.
+- [x] 53.9–53.11. Refreshed demo validation, explicit unsent handling, mocked protection verification, position observations, outcome memory and pause after exit.
+- [x] 53.12–53.13. Persistent ordered cycle, recovery, dashboard workspace, plan preview, monitoring and evaluation.
+- [x] 53.14. Offline TypeScript and Python contracts and Chromium interaction tests. See docs/ACCEPTANCE.md.
+- [ ] Verify dedicated demo terminal chart creation, parameter changes, screenshots, duplicate prevention, real prices and reboot restoration using docs/WORKSPACE.md.
+- [ ] Verify model vision, real demo fill, protection, exit history and reconciliation. Review richer position modifications separately. Automatic partial exits and TP changes are not authorized by the current strategy.

@@ -20,3 +20,7 @@ Open http://127.0.0.1:3000 in the same Windows session. Use data/setup.token to 
 npm install is also supported. npm run dev builds both applications and watches the compiled server. Rebuild after source changes. Run npm run lint, npm run typecheck, npm test, npm run audit, npx playwright install chromium and npm run test:e2e for verification. An existing browser binary can be selected with CHROMIUM_PATH. Browser tests require the production build. CI and local tests use separate synthetic databases and do not require a paid account.
 
 The MIT-licensed repository contains public source and templates. All account history, private imports, SQLite files, backups and generated reports belong under ignored data/. No connector may move funds.
+
+## Section 53 workspace
+
+Open **Analisis pasar → Contoh sintetis** to explore the six-timeframe dashboard without connecting a broker. See [workspace setup and verification](docs/WORKSPACE.md) for chart configuration, demo-only restrictions and the optional native chart manager.

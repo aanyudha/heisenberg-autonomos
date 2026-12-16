@@ -1,3 +1,13 @@
+import {
+  Cycle,
+  review,
+  evaluate,
+  positionStatus,
+  type Review,
+} from "./workflow.js";
+import { template, prepare, native } from "./template.js";
+import type { Snapshot } from "./analysis.js";
+import { identity } from "./demo.js";
 import { simulate } from "./experiments.js";
 import { Demo } from "./demo.js";
 import { Store } from "./store.js";
@@ -11,7 +21,7 @@ import {
   indicators,
   validate,
 } from "./engine.js";
-import { advise } from "./ai.js";
+import { advise, inspectVision } from "./ai.js";
 import { backup, reports } from "./files.js";
 export class Runtime {
   bridge = new Bridge();
@@ -20,6 +30,7 @@ export class Runtime {
   request?: AbortController;
   ended = false;
   lastAI = 0;
+  failures = 0;
   demo: Demo;
   get armed() {
     return this.demo.armed;
@@ -27,6 +38,8 @@ export class Runtime {
   arm() {
     if (
       !this.connected ||
+      !native ||
+      !this.s.get<Review | null>("analysis", null)?.inspection.charts ||
       cfg.mode !== "demo" ||
       this.s.get<string>("control", "running") !== "running" ||
       this.s.get("intent", null) ||
@@ -39,6 +52,10 @@ export class Runtime {
     public s: Store,
     public refresh: () => void,
   ) {
+    Cycle.recover(s);
+    s.set("vision", null);
+    s.set("analysis", null);
+    prepare(s);
     this.demo = new Demo(s, this.bridge);
   }
   start() {
@@ -48,12 +65,15 @@ export class Runtime {
         risk,
         mode: cfg.mode,
         symbol: cfg.symbol,
-        strategy: "trend/v1",
+        strategy: "trend/2." + template.version,
       });
       s.set("paper", s.get("paper", initial()));
       s.log("startup", { mode: cfg.mode });
       s.log("decision", { action: "WAIT", reason: "Awaiting verified quote" });
-      if (!cfg.mt5) s.alert("MT5 belum terhubung. Entri dinonaktifkan.");
+      if (!cfg.mt5) {
+        s.set("inspection", { terminal: false, reason: "MT5 nonaktif" });
+        s.alert("MT5 belum terhubung. Entri dinonaktifkan.");
+      }
     })();
     void this.poll();
   }
@@ -90,6 +110,10 @@ export class Runtime {
       this.connected = false;
       this.request?.abort();
       this.bridge.stop();
+      this.s.set("workflow", {
+        action: "CANCELLED",
+        stage: "SCHEDULE_NEXT_OBSERVATION",
+      });
     }
   }
   async history() {
@@ -146,7 +170,7 @@ export class Runtime {
       if (!this.ended) this.refresh();
     }
   }
-  consume(q: Quote, force = false, now = Date.now()) {
+  consume(q: Quote, force = false, now = Date.now(), analysis?: Review) {
     const s = this.s;
     if (now - q.at > 15000 || now < q.at) throw Error("Stale feed");
     s.db.transaction(() => {
@@ -155,15 +179,50 @@ export class Runtime {
       if (prior && prior.at > q.at) throw Error("Out of order");
       const bar = q.bars.at(-1)![0];
       const changed = prior?.bars.at(-1)?.[0] !== bar;
+      const proposal = analysis?.validation.proposal;
+      const permitted =
+        !!analysis?.validation.approved &&
+        !!proposal &&
+        !analysis.conflicts.length;
       const result = step(
         a,
         q,
         now,
-        cfg.mode === "paper" &&
+        permitted &&
+          cfg.mode === "paper" &&
           s.get<string>("control", "running") === "running" &&
           !force,
         force,
+        "trend",
+        permitted ? { proposal, side: analysis.plan.side } : undefined,
       );
+      if (result.action === "BUY" || result.action === "SELL")
+        s.set("paperEntry", analysis);
+      if (a.position)
+        s.set(
+          "paperMonitor",
+          positionStatus(
+            q as Snapshot,
+            a.position,
+            a.equity - a.balance,
+            a.position.mfe,
+            a.position.mae,
+            analysis ?? null,
+          ),
+        );
+      if (
+        analysis &&
+        (changed || s.get("reportAction", "") !== analysis.action)
+      ) {
+        s.set("reportAction", analysis.action);
+        s.log("market-analysis", {
+          ...analysis.analysis,
+          plan: analysis.plan,
+          validation: analysis.validation,
+          conflicts: analysis.conflicts,
+        });
+      }
+
       s.set("paper", a);
       s.set("quote", q);
       s.set("demo", q.demo);
@@ -172,7 +231,15 @@ export class Runtime {
         bid: q.bid,
         ask: q.ask,
         closes: q.bars.slice(-120).map((b) => b[4]),
-        indicators: indicators(q.bars),
+        indicators:
+          analysis?.views.map(({ key, fast, slow, rsi, atr, regime }) => ({
+            key,
+            fast,
+            slow,
+            rsi,
+            atr,
+            regime,
+          })) ?? indicators(q.bars),
       };
       s.set("market", market);
       if (changed || !["WAIT", "HOLD"].includes(result.action)) {
@@ -196,7 +263,7 @@ export class Runtime {
           });
         s.log("decision", {
           ...result,
-          strategy: "trend/v1",
+          strategy: "trend/2." + template.version,
           mode: cfg.mode,
           bid: q.bid,
           ask: q.ask,
@@ -207,6 +274,7 @@ export class Runtime {
       }
       if (result.action === "CLOSE") {
         s.log("close", result);
+        evaluate(s, "paper", result.pnl!, result.price!, result.reason!, now);
         const values = s
           .recent("close", 100)
           .reverse()
@@ -222,11 +290,11 @@ export class Runtime {
         }
         s.consolidate();
       }
-      if (result.proposal?.reason === "capital") {
+      if (proposal?.reason === "capital" && changed) {
         s.log("capital", {
-          required: result.proposal.required,
+          required: proposal.required,
           equity: a.equity,
-          shortfall: Math.max(0, result.proposal.required - a.equity),
+          shortfall: Math.max(0, proposal.required - a.equity),
           method: "max(minimum lot loss / risk fraction, twice minimum margin)",
         });
         s.alert(
@@ -239,20 +307,128 @@ export class Runtime {
     const q = validate(this.s.get("quote", null));
     simulate(this.s, "MT5", q);
   }
+  async vision(q: Snapshot) {
+    if (
+      !cfg.ai ||
+      !native ||
+      !process.env.OPENAI_VISION_MODEL ||
+      this.request ||
+      !q.inspection.charts
+    )
+      return;
+    const bar = q.bars.at(-1)![0];
+    if (this.s.get<{ bar: number } | null>("vision", null)?.bar === bar) return;
+    this.request = new AbortController();
+    const signal = this.request.signal;
+    const set = (conflict: boolean, message: string) => {
+      if (!this.ended && !signal.aborted) {
+        const result = { bar, conflict, message };
+        this.s.set("vision", result);
+        this.s.log("visual", result);
+      }
+    };
+    try {
+      set(true, "Menunggu pemeriksaan grafik");
+      const image = await this.bridge.call("chart", template.timing);
+      if (
+        typeof image !== "string" ||
+        !image.startsWith("iVBOR") ||
+        image.length > 4000000
+      )
+        throw Error();
+      const result = await inspectVision(this.s, signal, image);
+      set(result.conflict, result.message);
+    } catch {
+      set(true, "Verifikasi gambar tidak tersedia");
+    } finally {
+      this.request = undefined;
+    }
+  }
+  async process(q: Snapshot, cycle: Cycle, now = Date.now()) {
+    const s = this.s;
+    s.set("inspection", q.inspection ?? null);
+    const demo = cfg.mode === "demo";
+    const a = demo
+      ? s.get("demo:" + identity(), initial(q.demo.equity))
+      : s.get("paper", initial());
+    if (demo) {
+      a.equity = q.demo.equity;
+      a.balance = q.demo.balance;
+    }
+    let r: Review;
+    try {
+      r = review(s, q, a, now, cycle);
+    } catch (err) {
+      this.demo.armed = false;
+      if (
+        q.inspection?.identity === true &&
+        q.inspection.classification === "demo" &&
+        q.inspection.symbol === cfg.symbol
+      ) {
+        if (demo && (s.get("intent", null) || s.get("managed", null)))
+          await this.demo.observe(q, now);
+        if (s.get("paper", initial()).position) this.consume(q, false, now);
+      }
+      throw err;
+    }
+    s.set("analysis", r);
+    if (
+      Object.values(q.inspection.charts ?? {}).some(
+        (v) => v.status === "prepared",
+      )
+    )
+      s.log("workspace", { change: "repair", evidence: q.inspection.charts });
+    if (r.conflicts.length) {
+      this.demo.armed = false;
+      s.alert("Konflik grafik " + r.conflicts.join(", ") + ". Entri diblokir.");
+    }
+    cycle.enter("EXECUTE_OR_WAIT");
+    this.consume(q, false, now, r);
+    this.connected = true;
+    if (demo) await this.demo.observe(q, now, r);
+    if (this.ended) return;
+    cycle.enter("VERIFY_EXECUTION");
+    const pending = s.get("intent", null);
+    if (pending && demo) {
+      const actual = validate(await this.bridge.call("snapshot"));
+      if (this.ended) return;
+      await this.demo.observe(actual);
+    }
+    cycle.enter("MONITOR_POSITION");
+    const action = s.get("intent", null)
+      ? "WAIT"
+      : s.get("managed", null) || s.get("paper", initial()).position
+        ? "HOLD"
+        : r.action === "REJECT_TRADE"
+          ? r.action
+          : "WAIT";
+    cycle.enter("EVALUATE_OUTCOME");
+    cycle.enter("CONSOLIDATE_MEMORY");
+    if (s.get("postTrade", null) && s.get<string>("control", "") === "paused")
+      s.consolidate();
+    cycle.enter("SCHEDULE_NEXT_OBSERVATION");
+    cycle.end(action, cfg.low ? 5000 : 1500);
+    this.failures = 0;
+    void this.vision(q);
+  }
   async poll() {
     const s = this.s;
+    let cycle: Cycle | undefined;
+    let inspected: Snapshot | undefined;
     try {
       if (
         cfg.mt5 &&
         s.get<string>("control", "running") !== "stopped" &&
         !this.bridge.busy
       ) {
-        const q = validate(await this.bridge.call("snapshot"));
+        cycle = new Cycle(s);
+        cycle.enter("INSPECT_ENVIRONMENT");
+        const q = validate(await this.bridge.call("snapshot")) as Snapshot;
         if (this.ended) return;
         if (s.get<string>("control", "running") === "stopped") return;
-        this.consume(q);
-        this.connected = true;
-        if (cfg.mode === "demo") await this.demo.observe(q);
+        inspected = q;
+        await this.process(q, cycle);
+        if (this.ended) return;
         if (cfg.ai && Date.now() - this.lastAI > 600000) void this.reason();
       }
       const today = new Date().toISOString().slice(0, 10);
@@ -262,7 +438,18 @@ export class Runtime {
         await backup(s);
         if (!this.ended) s.set("maintenance", today);
       }
-    } catch {
+    } catch (err) {
+      if (this.ended) return;
+      this.failures = Math.min(5, this.failures + 1);
+      if (s.get<string>("control", "running") !== "stopped") {
+        cycle?.end("WAIT", Math.min(60000, 2000 * 2 ** this.failures));
+        const reason = err instanceof Error ? err.message : "Unavailable";
+        s.set("inspection", {
+          ...(inspected?.inspection ?? { terminal: false }),
+          reason,
+        });
+        s.set("analysis", null);
+      }
       this.connected = false;
       this.demo.armed = false;
       if (!this.ended) s.alert("Pemeriksaan sistem gagal. Entri diblokir.");
@@ -271,7 +458,13 @@ export class Runtime {
         this.refresh();
         this.timer = setTimeout(
           () => void this.poll(),
-          this.connected ? (cfg.low ? 5000 : 1500) : 15000,
+          this.connected
+            ? cfg.low
+              ? 5000
+              : 1500
+            : this.failures
+              ? Math.min(60000, 2000 * 2 ** this.failures)
+              : 15000,
         );
       }
     }

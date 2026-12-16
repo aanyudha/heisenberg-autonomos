@@ -1,0 +1,433 @@
+import { cfg, risk } from "./config.js";
+import { initial, size, validate, type Quote, type Bar } from "./engine.js";
+import { template as t, frames, minutes, native } from "./template.js";
+import type { Store } from "./store.js";
+type Evidence = { at: number; values: number[]; status: string };
+export type Snapshot = Quote & {
+  frames: Record<string, Bar[]>;
+  inspection: {
+    terminal: boolean;
+    connected: boolean;
+    identity: boolean;
+    classification: string;
+    symbol: string;
+    session: boolean;
+    desktop: boolean;
+    trading?: boolean;
+    template: string;
+    charts: Record<string, Evidence> | null;
+  };
+};
+export function inspect(
+  q: Snapshot,
+  now: number,
+  requireNative = native || cfg.mode === "demo",
+) {
+  const e = q.inspection,
+    d = q.demo;
+  const errors: string[] = [];
+  if (
+    !e ||
+    e.terminal !== true ||
+    e.connected !== true ||
+    e.identity !== true ||
+    e.classification !== "demo" ||
+    e.symbol !== cfg.symbol
+  )
+    errors.push("Identitas demo atau koneksi belum terverifikasi");
+  if (
+    !d ||
+    ![d.balance, d.equity, d.margin, d.free, d.positions, d.pending].every(
+      Number.isFinite,
+    ) ||
+    d.equity <= 0 ||
+    d.free <= 0 ||
+    d.margin < 0 ||
+    ![d.positions, d.pending].every((v) => Number.isInteger(v) && v >= 0)
+  )
+    errors.push("Status akun tidak valid");
+  if (cfg.mode === "demo" && requireNative && e?.trading !== true)
+    errors.push("Izin transaksi demo tidak tersedia");
+  if (e?.session !== true || [0, 6].includes(new Date(now).getUTCDay()))
+    errors.push("Sesi tidak tersedia");
+  if (now - q.at > 10000 || q.at > now) errors.push("Harga kedaluwarsa");
+  if (e?.template !== t.id || (requireNative && (!e?.desktop || !e.charts)))
+    errors.push("Grafik MT5 belum terverifikasi");
+  return errors;
+}
+export function collect(q: Snapshot) {
+  validate(q);
+  if (!q.frames || JSON.stringify(q.bars) !== JSON.stringify(q.frames.M5))
+    throw Error("M5 mismatch");
+  for (const key of frames) {
+    const b = q.frames[key],
+      ms = minutes[key] * 60000;
+    if (
+      !Array.isArray(b) ||
+      b.length < Math.max(60, t.slow, t.rsi + 1, t.atr + 1) ||
+      b.length > 500
+    )
+      throw Error("Missing bars " + key);
+    for (const [i, row] of b.entries()) {
+      const [at, o, h, l, c] = row;
+      if (
+        row.length !== 5 ||
+        !row.every((x) => Number.isFinite(x) && x > 0) ||
+        at + ms > q.at ||
+        (i && at - b[i - 1][0] < ms) ||
+        l > Math.min(o, c) ||
+        h < Math.max(o, c)
+      )
+        throw Error("Invalid bars " + key);
+    }
+    const lag = q.at - b.at(-1)![0];
+    if (lag > ms * 2 + 60000) throw Error("Stale frame " + key);
+  }
+}
+function line(b: Bar[], period: number) {
+  let current = b[0][4];
+  return b.map((x) => (current += (2 * (x[4] - current)) / (period + 1)));
+}
+export function analyse(key: string, b: Bar[]) {
+  const fast = line(b, t.fast),
+    slow = line(b, t.slow);
+  let pos = 0,
+    neg = 0,
+    sum = 0;
+  const ranges: number[] = [],
+    rsiValues: number[] = [],
+    atrValues: number[] = [];
+  for (let i = 0; i < b.length; i++) {
+    const [, o, h, l, c] = b[i],
+      prev = i ? b[i - 1][4] : o,
+      delta = c - prev;
+    const n = Math.max(1, Math.min(t.rsi, i));
+    pos += (Math.max(delta, 0) - pos) / n;
+    neg += (Math.max(-delta, 0) - neg) / n;
+    rsiValues.push(pos + neg ? (100 * pos) / (pos + neg) : 50);
+    const range = Math.max(h, prev) - Math.min(l, prev);
+    ranges.push(range);
+    sum += range - (ranges[i - t.atr] ?? 0);
+    atrValues.push(sum / Math.min(i + 1, t.atr));
+  }
+  const [at, o, h, l, c] = b.at(-1)!,
+    f = fast.at(-1)!,
+    s = slow.at(-1)!,
+    atr = atrValues.at(-1)!,
+    rsi = rsiValues.at(-1)!;
+  const prior = b.slice(-21, -1),
+    older = b.slice(-41, -21);
+  const hi = (a: Bar[]) => Math.max(...a.map((x) => x[2])),
+    lo = (a: Bar[]) => Math.min(...a.map((x) => x[3]));
+  const support = lo(prior),
+    resistance = hi(prior);
+  const structure =
+    support > lo(older) && resistance > hi(older)
+      ? "HH/HL"
+      : support < lo(older) && resistance < hi(older)
+        ? "LH/LL"
+        : "konsolidasi";
+  const direction = f > s && c > f ? 1 : f < s && c < f ? -1 : 0;
+  const pattern =
+    Math.abs(c - o) < (h - l) * 0.1
+      ? "doji"
+      : Math.min(o, c) - l > (h - l) * 0.6
+        ? "penolakan bawah"
+        : h - Math.max(o, c) > (h - l) * 0.6
+          ? "penolakan atas"
+          : c > o
+            ? "bullish"
+            : "bearish";
+  const strength = atr ? Math.abs(f - s) / atr : 0;
+  const series = b
+    .map((bar, i) => ({
+      bar,
+      fast: fast[i],
+      slow: slow[i],
+      rsi: rsiValues[i],
+      atr: atrValues[i],
+    }))
+    .slice(-48);
+  return {
+    key,
+    role: t.roles[key],
+    at,
+    close: c,
+    fast: f,
+    slow: s,
+    rsi,
+    atr,
+    fastDistance: c - f,
+    slowDistance: c - s,
+    support,
+    resistance,
+    structure,
+    direction,
+    strength,
+    regime: strength < 0.3 ? "rentang" : "tren",
+    momentum:
+      rsi >= t.high
+        ? "jenuh beli"
+        : rsi <= t.low
+          ? "jenuh jual"
+          : rsi > 50
+            ? "positif"
+            : "negatif",
+    volatility: atr > atrValues.at(-11)! ? "meningkat" : "menurun/stabil",
+    pattern,
+    breakout: c > resistance ? 1 : c < support ? -1 : 0,
+    pullback: Math.abs(c - f) < atr * 0.5,
+    exhaustion: rsi >= t.high || rsi <= t.low,
+    series,
+  };
+}
+export type Frame = ReturnType<typeof analyse>;
+export function visual(
+  q: Snapshot,
+  views: Frame[],
+  required = native || cfg.mode === "demo",
+) {
+  const conflicts: string[] = [];
+  for (const v of views) {
+    const e = q.inspection.charts?.[v.key];
+    if (!required && !e) continue;
+    const expected = [v.close, v.fast, v.slow, v.rsi, v.atr];
+    if (
+      !e ||
+      e.at !== v.at ||
+      !["prepared", "verified"].includes(e.status) ||
+      e.values?.length !== 5 ||
+      expected.some(
+        (n, i) =>
+          !Number.isFinite(e.values[i]) ||
+          Math.abs(n - e.values[i]) > (i === 3 ? 0.5 : q.tick * 2),
+      )
+    )
+      conflicts.push(v.key);
+  }
+  return conflicts;
+}
+export function align(views: Frame[]) {
+  const setup = views.find((v) => v.key === t.setup)!,
+    timing = views.find((v) => v.key === t.timing)!;
+  const side = setup.direction;
+  const supporting = views
+    .filter((v) => side && v.direction === side)
+    .map((v) => v.key);
+  const contrary = views
+    .filter((v) => side && v.direction === -side)
+    .map((v) => v.key);
+  const eligible =
+    side !== 0 &&
+    timing.direction === side &&
+    !timing.exhaustion &&
+    !setup.exhaustion &&
+    side * (timing.rsi - 50) > 0 &&
+    side * (setup.rsi - 50) > 0;
+  return { setup, timing, side, eligible, supporting, contrary };
+}
+export function experience(s: Store, regime: string) {
+  return s
+    .find(cfg.symbol + " " + regime)
+    .filter((x) => x.category === "outcome" && x.source === "journal")
+    .slice(0, 3)
+    .map((m) => ({ id: m.id, text: m.content.slice(0, 300) }));
+}
+export function candidate(
+  q: Snapshot,
+  a: ReturnType<typeof initial>,
+  alignment: ReturnType<typeof align>,
+  history: ReturnType<typeof experience>,
+  holding: boolean,
+) {
+  const { side, setup, timing, eligible } = alignment;
+  const base = {
+    instrument: cfg.symbol,
+    strategy: "trend/2." + t.version,
+    template: t.id,
+    bar: q.bars.at(-1)![0],
+    side,
+    history,
+    conditions: t.setup + " dan " + t.timing + " searah, momentum belum jenuh",
+    thesis: setup.structure + " · " + setup.regime + " · " + timing.momentum,
+    invalidation: "Harga menembus struktur atau tren berbalik",
+    management:
+      cfg.mode === "demo"
+        ? "SL/TP tetap. Pantau perlindungan dan eskalasi bila berubah."
+        : "Tinjau impas pada 1R dan trailing pada 1,5R. Keluar saat tren berbalik.",
+  };
+  if (holding || !eligible || !timing.atr || !setup.atr)
+    return { ...base, action: holding ? "HOLD" : "WAIT", order: null };
+  const entry = side === 1 ? q.ask : q.bid;
+  const anchor = side === 1 ? timing.support : timing.resistance;
+  const distance = Math.max(
+    (entry - anchor) * side + 0.25 * timing.atr,
+    1.5 * timing.atr,
+    q.distance + q.ask - q.bid + q.tick,
+  );
+  const round = (x: number, dir: number) =>
+    (dir > 0 ? Math.ceil(x / q.tick) : Math.floor(x / q.tick)) * q.tick;
+  const stop = round(entry - side * distance, -side);
+  const loss = (Math.abs(entry - stop) / q.tick) * q.value + 7 + 2 * q.value;
+  const needed = ((risk.rr * loss + 7 + 2 * q.value) * q.tick) / q.value;
+  const barrier = side === 1 ? setup.resistance : setup.support;
+  const room = (barrier - entry) * side;
+  const target = round(
+    entry + side * Math.max(needed, Math.min(room, setup.atr * 3)),
+    side,
+  );
+  return {
+    ...base,
+    action: side === 1 ? "BUY" : "SELL",
+    order: {
+      entry,
+      stop,
+      target,
+      stopPips: Math.abs(entry - stop) * 10000,
+      targetPips: Math.abs(entry - target) * 10000,
+      anchor,
+      barrier,
+      realistic:
+        Math.abs(target - entry) <= setup.atr * 5 &&
+        (room <= 0 || room + q.tick >= needed),
+      equity: a.equity,
+    },
+  };
+}
+export type Candidate = ReturnType<typeof candidate>;
+export function assess(
+  q: Snapshot,
+  a: ReturnType<typeof initial>,
+  plan: Candidate,
+  now: number,
+  conflicts: string[],
+) {
+  if (!plan.order)
+    return { approved: false, reason: plan.action, proposal: null };
+  const { stop, target, entry, realistic } = plan.order;
+  const p = size(q, a, plan.side, stop, target, now);
+  const reward =
+    (Math.abs(target - entry) / q.tick) * q.value - 7 - 2 * q.value;
+  const reason = conflicts.length
+    ? "visual"
+    : (p.reason ??
+      (!realistic
+        ? "structure"
+        : q.demo.positions || q.demo.pending
+          ? "exposure"
+          : plan.bar <= a.lastBar
+            ? "duplicate"
+            : p.volume * q.margin * 2 > q.demo.free
+              ? "margin"
+              : null));
+  return {
+    approved: !reason,
+    reason,
+    proposal: {
+      ...p,
+      reason,
+      costs: (7 + 2 * q.value) * p.volume,
+      estimatedRisk: p.loss * p.volume,
+      estimatedReward: reward * p.volume,
+      ratio: reward / p.loss,
+      margin: p.volume * q.margin,
+    },
+  };
+}
+export function report(
+  q: Snapshot,
+  views: Frame[],
+  alignment: ReturnType<typeof align>,
+  history: ReturnType<typeof experience>,
+  source: string,
+) {
+  const { side, supporting, contrary, eligible } = alignment;
+  const n = (x: number) => x.toFixed(5);
+  const outlook = side > 0 ? "naik" : side < 0 ? "turun" : "netral";
+  const next = "Penutupan M5 berikutnya atau perubahan risiko";
+  const invalidation = "Perubahan arah setup atau pelanggaran struktur";
+  const message = [
+    cfg.symbol + " · " + new Date(q.at).toISOString() + " · " + source,
+    "Bid " + n(q.bid) + " / Ask " + n(q.ask) + " · spread " + n(q.ask - q.bid),
+    ...views.map((v) =>
+      [
+        v.key,
+        v.role,
+        v.direction > 0 ? "naik" : v.direction < 0 ? "turun" : "netral",
+        v.structure,
+        "EMA " + t.fast + " " + n(v.fast) + " (Δ " + n(v.fastDistance) + ")",
+        "EMA " + t.slow + " " + n(v.slow) + " (Δ " + n(v.slowDistance) + ")",
+        "RSI " + t.rsi + " " + v.rsi.toFixed(2) + " " + v.momentum,
+        "ATR " + t.atr + " " + n(v.atr) + " " + v.volatility,
+        "dukungan " + n(v.support),
+        "resistansi " + n(v.resistance),
+        v.pattern,
+      ].join(" · "),
+    ),
+    "Prospek " +
+      outlook +
+      ". Searah " +
+      (supporting.join(", ") || "—") +
+      ". Berlawanan " +
+      (contrary.join(", ") || "—") +
+      ".",
+    eligible
+      ? "Sinyal perlu validasi risiko."
+      : "Tunggu konfirmasi atau momentum yang belum jenuh.",
+    ...history.map((m) => "Riwayat " + m.text),
+    invalidation,
+    next,
+  ].join("\n");
+  return {
+    instrument: cfg.symbol,
+    at: q.at,
+    source,
+    frames: views.map(
+      ({
+        key,
+        at,
+        close,
+        fast,
+        slow,
+        fastDistance,
+        slowDistance,
+        rsi,
+        atr,
+        structure,
+        support,
+        resistance,
+        direction,
+        momentum,
+        volatility,
+        pattern,
+      }) => ({
+        key,
+        at,
+        close,
+        fast,
+        slow,
+        fastDistance,
+        slowDistance,
+        rsi,
+        atr,
+        structure,
+        support,
+        resistance,
+        direction,
+        momentum,
+        volatility,
+        pattern,
+      }),
+    ),
+    bid: q.bid,
+    ask: q.ask,
+    spread: q.ask - q.bid,
+    outlook,
+    supporting,
+    contrary,
+    history,
+    invalidation,
+    next,
+    message,
+  };
+}

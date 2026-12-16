@@ -11,6 +11,8 @@ import {
 import { root } from "./config.js";
 import { Store } from "./store.js";
 const views = {
+  MARKET_ANALYSIS: "market-analysis",
+  POST_TRADE: "post-trade",
   TRADING_JOURNAL: "close",
   TRADING_EXPERIMENTS: "experiment",
   STRATEGY_LEARNINGS: "evaluation",

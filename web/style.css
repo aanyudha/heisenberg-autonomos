@@ -1,3 +1,30 @@
+.workspace svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 12px 0 20px;
+}
+.workspace .grid {
+  gap: 16px;
+  margin: 18px 0;
+}
+.frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+.workspace .bar span:first-child {
+  color: #609afa;
+}
+.workspace .bar span:nth-child(2) {
+  color: #f59e0b;
+}
+.workspace pre {
+  line-height: 1.65;
+  padding: 12px;
+  font-size: 13px;
+}
 * {
   box-sizing: border-box;
 }

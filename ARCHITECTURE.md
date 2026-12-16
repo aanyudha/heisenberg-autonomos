@@ -14,3 +14,13 @@ The experimental EURUSD cost assumption is USD 7 per round-trip lot plus two tic
 ## Execution and trust
 
 The model receives bounded advisory context and has no tool authority. A separate deterministic adapter requires an expiring demo authorization. It records an intent before calling the Python worker. The worker checks account type and identity again before submission. Entries are never retried after ambiguous transport failure. Position metadata or linked closing deals are required for reconciliation. See the [MT5 order interface](https://www.mql5.com/en/docs/python_metatrader5/mt5ordersend_py) and [structured output interface](https://developers.openai.com/api/docs/guides/structured-outputs).
+
+## Section 53 workspace and decision cycle
+
+The immutable workspace.json version is bound to the symbol and hashed. SQLite state stores approved and active templates, the latest workflow checkpoint, per-frame evidence, a plan, current monitors and the last post-trade report. Historical analysis, decisions, setup, risk and execution events share the append-only journal. The existing key-value schema supports these records without a destructive database migration.
+
+The Python worker verifies a dedicated USD demo and collects completed OHLC bars. The optional terminal-local manager reads only bounded configuration requests through fixed filenames and creates marked charts. Its indicator buffers and timestamps provide independent checks against TypeScript calculations. The numerical broker feed remains authoritative. The dashboard renders candlesticks directly. Optional image analysis can veto a plan but cannot authorize it.
+
+Cycle enforces the 17 ordered stages in Section 53. A cancellation, exception or timeout prevents advancement. Polling uses capped backoff and always restarts with inspection. Interrupted work is logged. Outstanding intents and managed position records survive restart. A new cycle never replays an old submission. A second snapshot and independent review precede the durable demo intent. A definitive preflight refusal is distinguished from any failure after submission may have started. Pending intents remain locked until a matching position is observed.
+
+Paper and demo results remain separate. Demo monitoring proposes management actions while retaining the fixed broker protection policy. Paper management can tighten protection and exit. Closure triggers outcome memory, evaluation and an entry pause. Observed excursions are sampled. See docs/WORKSPACE.md for operational boundaries.

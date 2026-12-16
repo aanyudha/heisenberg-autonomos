@@ -13,6 +13,8 @@ import {
   statfsSync,
 } from "node:fs";
 import { freemem, totalmem, cpus } from "node:os";
+import { preview } from "./illustration.js";
+import { native } from "./template.js";
 import { simulate } from "./experiments.js";
 import { Store } from "./store.js";
 import { root, cfg, risk } from "./config.js";
@@ -145,9 +147,23 @@ app.get("/api/ws", { websocket: true }, (ws, req) => {
   ws.send("connected");
 });
 const runtime = new Runtime(s, refresh);
+app.get("/api/illustration", () => preview());
 app.get("/api/state", () => {
   const disk = statfsSync(root);
   return {
+    workspace: {
+      template: s.get("workspace", null),
+      native,
+      inspection: s.get("inspection", null),
+      analysis: s.get("analysis", null),
+      vision: s.get("vision", null),
+      workflow: s.get("workflow", null),
+      post: s.get("postTrade", null),
+      monitor: s.get(
+        cfg.mode === "demo" ? "demoMonitor" : "paperMonitor",
+        null,
+      ),
+    },
     mode: cfg.mode,
     symbol: cfg.symbol,
     risk,

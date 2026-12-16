@@ -2003,3 +2003,418 @@ Do not automatically push to GitHub.
 Update documentation, implement actual functionality, run tests, and report remaining limitations.
 
 Start building the actual application now. Do not respond with only an implementation proposal.
+
+# 53. Autonomous Trading Workspace Preparation and End-to-End Analysis Workflow
+
+Project: Heisenberg Autonomos
+
+This section is a mandatory extension of the existing unified 52-section Master Development Prompt.
+
+## 53.1. Autonomous Environment Inspection
+
+Before performing market analysis, the AI agent must inspect:
+
+- MetaTrader 5 availability.
+- Terminal connection status.
+- Broker connection status.
+- Verified account identity.
+- Demo or live account classification.
+- Balance, equity, margin, and free margin.
+- Existing positions and pending orders.
+- Market session.
+- Symbol availability.
+- Market data freshness.
+- Interactive desktop availability.
+- Existing chart configuration.
+
+If critical prerequisites are unavailable, block new trading actions and notify the owner.
+
+## 53.2. Automatic Trading Workspace Preparation
+
+Implement an Autonomous Chart Setup Engine.
+
+The system must be capable of preparing its own MetaTrader 5 analysis workspace without requiring the owner to manually configure charts.
+
+Support:
+
+- Opening the configured trading instrument.
+- Selecting chart timeframes.
+- Selecting candlestick chart mode.
+- Inspecting existing indicators.
+- Adding missing indicators.
+- Correcting incorrect indicator parameters.
+- Preventing duplicate indicators.
+- Applying approved chart templates.
+- Saving chart templates.
+- Restoring chart templates.
+- Verifying chart configuration after restart.
+- Capturing chart screenshots after preparation.
+
+Initial instrument: EURUSD.
+
+Initial analysis timeframes:
+
+- D1.
+- H4.
+- H1.
+- M30.
+- M15.
+- M5.
+
+Additional timeframes must remain configurable.
+
+## 53.3. Default Indicator Configuration
+
+EMA 20:
+
+- Indicator: Moving Average.
+- Period: 20.
+- Method: Exponential.
+- Applied price: Close.
+- Shift: 0.
+- Color: Blue (#3B82F6).
+- Purpose: Short-term trend analysis.
+
+EMA 50:
+
+- Indicator: Moving Average.
+- Period: 50.
+- Method: Exponential.
+- Applied price: Close.
+- Shift: 0.
+- Color: Orange (#F59E0B).
+- Purpose: Medium-term trend analysis.
+
+RSI 14:
+
+- Indicator: Relative Strength Index.
+- Period: 14.
+- Applied price: Close.
+- Oversold level: 30.
+- Overbought level: 70.
+- Purpose: Momentum analysis.
+
+ATR 14:
+
+- Indicator: Average True Range.
+- Period: 14.
+- Purpose: Volatility analysis and risk-aware stop placement.
+
+All indicator parameters must be configurable and versioned.
+
+These initial parameters are experimental and must not be treated as a validated profitable strategy.
+
+## 53.4. Chart Automation Implementation
+
+Use the most reliable supported mechanism available:
+
+1. Approved MetaTrader chart templates.
+2. Optional dedicated MQL5 chart-management bridge.
+3. Windows UI Automation.
+4. Controlled visual desktop automation.
+
+The official MetaTrader5 Python package remains the primary market data and trading execution adapter.
+
+Do not assume that the Python package exposes native chart-indicator configuration functions.
+
+If MQL5 is required, implement a narrowly scoped chart-management component with no independent trading authority.
+
+Do not bypass the independent Risk Engine.
+
+All chart automation must be idempotent, auditable, and verifiable.
+
+## 53.5. Dual Analysis Pipeline
+
+Implement two complementary analysis pipelines.
+
+### Numerical Analysis
+
+Retrieve actual broker market data and calculate:
+
+- EMA 20.
+- EMA 50.
+- RSI 14.
+- ATR 14.
+- Support and resistance.
+- Market structure.
+- Trend strength.
+- Momentum.
+- Volatility.
+- Spread.
+- Candlestick patterns.
+
+### Visual Analysis
+
+Capture or generate charts and allow the AI to inspect:
+
+- Candlestick formations.
+- Indicator alignment.
+- Trend structure.
+- Breakouts.
+- Pullbacks.
+- Rejections.
+- Support and resistance.
+- Visual anomalies.
+
+Numerical broker data is authoritative for prices, calculations, and execution.
+
+Visual analysis provides complementary contextual evidence.
+
+When numerical and visual evidence conflict, investigate the discrepancy before execution.
+
+Never execute a trade using an unverified screenshot-derived price.
+
+## 53.6. Multi-Timeframe Analysis
+
+Use configurable timeframe roles.
+
+Initial experimental configuration:
+
+- D1: Primary market direction.
+- H4: Dominant trend and major market structure.
+- H1: Trading setup analysis.
+- M30: Intermediate confirmation.
+- M15: Entry timing.
+- M5: Optional execution refinement.
+
+Evaluate:
+
+- Trend alignment.
+- Trend disagreement.
+- EMA alignment.
+- Momentum.
+- Volatility.
+- Support and resistance.
+- Market regime.
+- Entry timing.
+- Risk of pullback.
+- Risk of entering an exhausted trend.
+
+Do not require every timeframe to agree unless the active strategy explicitly requires it.
+
+## 53.7. Human-Readable AI Analysis Report
+
+Generate an analysis report after each meaningful analysis cycle.
+
+Include:
+
+- Instrument.
+- Analysis timestamp.
+- Market data source.
+- Current bid and ask.
+- Spread.
+- Timeframe.
+- EMA 20 value.
+- EMA 50 value.
+- RSI 14 value.
+- ATR 14 value.
+- Distance between price and moving averages.
+- Market structure.
+- Support levels.
+- Resistance levels.
+- Trend direction.
+- Momentum condition.
+- Volatility condition.
+- Relevant historical experience.
+- Supporting evidence.
+- Contradictory evidence.
+- Market outlook.
+- Proposed action.
+- Invalidation conditions.
+- Next evaluation trigger.
+
+Provide both structured JSON and a human-readable Indonesian report.
+
+Display the report in the AI Chat, Market Analysis, and AI Activity dashboard sections.
+
+Generate charts using actual market data.
+
+Clearly label illustrative, historical, simulated, and real-time charts.
+
+## 53.8. Autonomous Trading Plan
+
+Before any proposed trade, generate a structured Trading Plan containing:
+
+- Instrument.
+- BUY, SELL, HOLD, or WAIT.
+- Entry conditions.
+- Proposed entry price.
+- Stop Loss.
+- Take Profit.
+- Stop Loss distance in pips.
+- Take Profit distance in pips.
+- Proposed position size.
+- Estimated monetary risk.
+- Estimated monetary reward.
+- Estimated transaction costs.
+- Reward-to-risk ratio.
+- Required margin.
+- Available risk budget.
+- Strategy version.
+- Entry thesis.
+- Invalidation conditions.
+- Position management plan.
+- Relevant historical evidence.
+
+Stop Loss must be derived from the strategy, market structure, volatility, and invalidation conditions.
+
+Take Profit must consider market structure, realistic target distance, transaction costs, and the approved minimum reward-to-risk ratio.
+
+Position size must be calculated using actual broker specifications and the independent Risk Engine.
+
+Do not use arbitrary fixed pip distances as the only basis for Stop Loss or Take Profit.
+
+## 53.9. Execution and Verification
+
+Submit the Trading Plan to the independent Risk Engine.
+
+The AI must not execute orders directly without validated execution authorization.
+
+When approved:
+
+- Refresh market data.
+- Revalidate spread and entry conditions.
+- Revalidate account identity and available risk budget.
+- Generate a single-use execution intent.
+- Execute through the approved broker adapter.
+- Verify actual execution price and volume.
+- Verify Stop Loss and Take Profit.
+- Record the execution result.
+- Start position monitoring.
+
+If the plan is no longer valid, cancel the execution intent and reassess.
+
+If protective orders are missing, block further entries and initiate the approved emergency protection procedure.
+
+## 53.10. Continuous Position Monitoring
+
+After execution, monitor:
+
+- Current price.
+- Floating profit or loss.
+- Current risk.
+- Peak floating profit.
+- MFE and MAE.
+- Remaining distance to Stop Loss.
+- Remaining distance to Take Profit.
+- Trend changes.
+- Momentum changes.
+- Volatility changes.
+- Entry thesis validity.
+
+Evaluate:
+
+- HOLD.
+- CLOSE.
+- PARTIAL_CLOSE.
+- MOVE_TO_BREAK_EVEN.
+- TRAILING_STOP.
+- MODIFY_TAKE_PROFIT.
+
+All modifications must comply with the approved strategy and independent risk policies.
+
+Never widen Stop Loss.
+
+Do not modify a position merely because the AI has completed another analysis cycle.
+
+## 53.11. Post-Trade Evaluation
+
+After position closure:
+
+- Retrieve broker-confirmed deal history.
+- Verify actual exit reason.
+- Calculate realized net profit or loss.
+- Evaluate original market analysis.
+- Evaluate entry timing.
+- Evaluate Stop Loss placement.
+- Evaluate Take Profit placement.
+- Evaluate position management.
+- Evaluate execution quality.
+- Compare expected and actual outcomes.
+- Record lessons learned.
+- Consolidate relevant persistent memories.
+- Generate a post-trade report.
+
+Evaluate losing trades and winning trades equally.
+
+Do not automatically re-enter the market after Take Profit or Stop Loss.
+
+## 53.12. Mandatory Autonomous Workflow
+
+Implement the following workflow as an explicit, persistent state machine:
+
+INSPECT_ENVIRONMENT
+→ PREPARE_WORKSPACE
+→ VERIFY_CHART_CONFIGURATION
+→ COLLECT_MARKET_DATA
+→ CALCULATE_INDICATORS
+→ CAPTURE_AND_ANALYZE_CHARTS
+→ ANALYZE_MULTIPLE_TIMEFRAMES
+→ RETRIEVE_HISTORICAL_MEMORY
+→ GENERATE_MARKET_ANALYSIS
+→ GENERATE_TRADING_PLAN
+→ VALIDATE_RISK
+→ EXECUTE_OR_WAIT
+→ VERIFY_EXECUTION
+→ MONITOR_POSITION
+→ EVALUATE_OUTCOME
+→ CONSOLIDATE_MEMORY
+→ SCHEDULE_NEXT_OBSERVATION.
+
+Support safe transitions, cancellation, timeout handling, retry policies, and restart recovery.
+
+HOLD, WAIT, and REJECT_TRADE must be valid outcomes.
+
+A completed analysis cycle must not require a trade.
+
+## 53.13. Additional Dashboard Requirements
+
+Add:
+
+- Trading Workspace Status.
+- Automatic Chart Setup.
+- Indicator Configuration.
+- Multi-Timeframe Analysis.
+- AI Market Analysis.
+- Visual Chart Analysis.
+- Trading Plan Preview.
+- Risk Validation Result.
+- Active Position Management.
+- Post-Trade Evaluation.
+
+Show the owner exactly what the AI observed, what evidence it used, what action it proposed, and whether the Risk Engine approved it.
+
+## 53.14. Acceptance Criteria
+
+Demonstrate that the system can:
+
+- Detect an unconfigured trading workspace.
+- Prepare the required charts.
+- Configure EMA 20, EMA 50, RSI 14, and ATR 14.
+- Prevent duplicate indicators.
+- Verify indicator parameters.
+- Restore chart configuration.
+- Calculate indicator values from actual market data.
+- Analyze multiple timeframes.
+- Generate human-readable market conclusions.
+- Retrieve relevant historical experience.
+- Generate a complete trading plan.
+- Calculate Stop Loss, Take Profit, position size, and reward-to-risk.
+- Reject invalid trading plans.
+- Execute approved demo orders.
+- Verify protective orders.
+- Monitor positions.
+- Evaluate closed trades.
+- Preserve operational experience across restarts.
+
+Add automated tests and real-environment verification procedures.
+
+Update AGENTS.md, SCOPE.md, ARCHITECTURE.md, ROADMAP.md, and the implementation checklist.
+
+Preserve all existing requirements from Sections 1–52.
+
+Do not enable live trading.
+
+Do not automatically push to GitHub.
+
+Implement actual functionality, not placeholder interfaces.

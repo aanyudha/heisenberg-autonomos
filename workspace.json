@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "fast": 20,
+  "slow": 50,
+  "fastColor": "#3B82F6",
+  "slowColor": "#F59E0B",
+  "rsi": 14,
+  "low": 30,
+  "high": 70,
+  "atr": 14,
+  "roles": {
+    "D1": "arah utama",
+    "H4": "tren dominan",
+    "H1": "setup",
+    "M30": "konfirmasi",
+    "M15": "waktu masuk",
+    "M5": "penyempurnaan"
+  },
+  "setup": "H1",
+  "timing": "M15"
+}

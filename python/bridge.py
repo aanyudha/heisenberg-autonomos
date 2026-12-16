@@ -1,4 +1,5 @@
 """Restricted JSON line worker. Demo-only execution requires explicit arming."""
+import workspace
 import base64
 import ctypes
 import json
@@ -35,7 +36,7 @@ import MetaTrader5 as mt
 ready = False
 
 
-def snapshot(symbol):
+def snapshot(symbol, template, native):
     global ready
     if not ready:
         path = os.getenv("MT5_TERMINAL_PATH")
@@ -51,15 +52,36 @@ def snapshot(symbol):
             or account.server != os.getenv("MT5_SERVER")
             or account.currency != "USD"):
         raise ValueError()
+    if template['symbol'] != symbol or not mt.symbol_select(symbol, True):
+        raise ValueError()
     spec = mt.symbol_info(symbol)
     tick = mt.symbol_info_tick(symbol)
-    bars = mt.copy_rates_from_pos(symbol, mt.TIMEFRAME_M5, 1, 500)
     if spec.currency_base != 'EUR' or spec.currency_profit != 'USD':
         raise ValueError()
     positions = mt.positions_get()
     orders = mt.orders_get()
     if positions is None or orders is None:
         raise ValueError()
+    available = desktop()
+    inspection = dict(terminal=True, connected=True, identity=True, classification='demo',
+                      symbol=symbol, session=spec.trade_mode == mt.SYMBOL_TRADE_MODE_FULL,
+                      desktop=available, template=template['id'], charts=None)
+    if native and available:
+        try:
+            inspection['charts'] = workspace.inspect(terminal.data_path, template)
+        except (OSError, ValueError):
+            pass
+    frames = workspace.collect(mt, symbol, template['roles'])
+    tick = mt.symbol_info_tick(symbol)
+    current = mt.account_info()
+    if not current or current.login != account.login or current.server != account.server or current.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO:
+        raise ValueError()
+    account = current
+    positions, orders = mt.positions_get(), mt.orders_get()
+    if positions is None or orders is None:
+        raise ValueError()
+    inspection['trading'] = bool(terminal.trade_allowed and not terminal.tradeapi_disabled
+                                 and account.trade_allowed and account.trade_expert)
     details = dict(owned=0)
     if len(positions) == 1:
         p = positions[0]
@@ -75,7 +97,8 @@ def snapshot(symbol):
                 if deal.symbol == symbol and deal.entry == mt.DEAL_ENTRY_OUT:
                     group = mt.history_deals_get(position=deal.position_id)
                     if group and len(group) == 2 and group[0].comment.startswith('HA-'):
-                        details.update(exitTag=group[0].magic,
+                        details.update(exitTag=group[0].magic, exitReason=deal.reason, exitPrice=deal.price,
+                                       exitAt=deal.time_msc, exitDeal=deal.ticket,
                                        exitPnl=sum(d.profit+d.commission+d.swap+d.fee for d in group))
                     break
     return dict(at=tick.time_msc, bid=tick.bid, ask=tick.ask,
@@ -83,18 +106,29 @@ def snapshot(symbol):
                 minimum=spec.volume_min, maximum=spec.volume_max, step=spec.volume_step,
                 margin=mt.order_calc_margin(mt.ORDER_TYPE_BUY, symbol, 1., tick.ask),
                 distance=max(spec.trade_stops_level, spec.trade_freeze_level)*spec.point,
-                bars=[[int(b['time'])*1000, float(b['open']), float(b['high']),
-                       float(b['low']), float(b['close'])] for b in bars],
+                bars=frames['M5'], frames=frames, inspection=inspection,
                 demo=dict(balance=account.balance, equity=account.equity,
                           margin=account.margin, free=account.margin_free,
                           floating=account.profit, positions=len(positions),
                           pending=len(orders), **details))
 
 
-def execute(symbol, intent):
+def execute(symbol, intent, template, native):
     if os.getenv("DEMO_EXECUTION") != "true":
         raise ValueError()
-    q = snapshot(symbol)
+    if (not native or intent['template'] != template['id']
+            or set(intent['lastBars']) != set(template['roles'])):
+        raise ValueError()
+    q = snapshot(symbol, template, native)
+    if (q['inspection']['charts'] is None or not q['inspection']['session']
+            or not q['inspection']['trading']
+            or q['demo']['equity'] < intent['equity']
+            or any(q['inspection']['charts'][k]['values'] != intent['evidence'][k]
+                   or q['inspection']['charts'][k]['at'] != q['frames'][k][-1][0]
+                   for k in template['roles'])
+            or q['bars'][-1][0] != intent['bar']
+            or any(q['frames'][key][-1] != value for key, value in intent['lastBars'].items())):
+        raise ValueError()
     d = q['demo']
     info = mt.symbol_info(symbol)
     if (d['positions'] or d['pending'] or intent['side'] not in (-1, 1)
@@ -115,7 +149,7 @@ def execute(symbol, intent):
     loss = -mt.order_calc_profit(kind, symbol, qty, price, sl)+cost
     reward = mt.order_calc_profit(kind, symbol, qty, price, tp)-cost
     margin = mt.order_calc_margin(kind, symbol, qty, price)
-    if not (0 < loss <= .005*d['equity'] and reward >= 2*loss and 0 < margin <= d['free']/2):
+    if not (0 < loss <= min(intent['budget'], .005*d['equity']) and reward >= intent['rr']*loss and 0 < margin <= d['free']/2):
         raise ValueError()
     order = dict(action=mt.TRADE_ACTION_DEAL, symbol=symbol, volume=float(qty),
                  type=kind, price=price, sl=round(sl, info.digits), tp=round(tp, info.digits),
@@ -124,12 +158,26 @@ def execute(symbol, intent):
     check = mt.order_check(order)
     if not check or check.retcode != 0:
         raise ValueError()
+    latest = mt.symbol_info_tick(symbol)
+    if (not latest or latest.bid != q['bid'] or latest.ask != q['ask']
+            or not 0 <= time.time()*1000-intent['at'] <= 8000):
+        raise ValueError()
     acct = mt.account_info()
     if (not acct or acct.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO
             or str(acct.login) != os.getenv("MT5_ACCOUNT_LOGIN")
             or acct.server != os.getenv("MT5_SERVER")
+            or acct.equity < intent['equity'] or acct.margin_free < 2*margin
             or mt.positions_get() != () or mt.orders_get() != ()):
         raise ValueError()
+    return order
+
+
+def submit(symbol, intent, template, native):
+    # Only a failure before order_send is positively known to be unsent.
+    try:
+        order = execute(symbol, intent, template, native)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return dict(unsent=True)
     response = mt.order_send(order)
     return dict(retcode=response.retcode, order=response.order, deal=response.deal)
 
@@ -167,18 +215,21 @@ def capture(focus=False):
         return base64.b64encode(mss.tools.to_png(img.rgb, img.size)).decode()
 
 
-for line in sys.stdin:
+for line in (sys.stdin if __name__ == '__main__' else ()):
     req = {}
     try:
         req = json.loads(line)
-        if req['op'] == 'snapshot':
-            result = snapshot(req['symbol'])
+        template, native = req['template'], req['native']
+        if req['op'] == 'chart' and ready and native:
+            result = workspace.screenshot(mt.terminal_info().data_path, req['intent'])
+        elif req['op'] == 'snapshot':
+            result = snapshot(req['symbol'], template, native)
         elif req['op'] == 'demo' and ready:
-            result = execute(req['symbol'], req['intent'])
+            result = submit(req['symbol'], req['intent'], template, native)
         elif req['op'] in ('capture', 'focus') and ready:
             result = capture(req['op'] == 'focus')
         elif req['op'] == 'history' and ready:
-            snapshot(req['symbol'])
+            snapshot(req['symbol'], template, native)
             end = datetime.datetime.now(datetime.timezone.utc)
             start = end-datetime.timedelta(days=30)
             result = []

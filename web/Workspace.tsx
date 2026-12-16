@@ -1,0 +1,310 @@
+import React, { useState } from "react";
+import type { Review } from "../src/workflow.js";
+import type { Frame } from "../src/analysis.js";
+export type WorkspaceState = {
+  analysis: Review | null;
+  inspection: unknown;
+  workflow: { stage: string; action: string; trace: string[] } | null;
+  template: Review["template"];
+  native: boolean;
+  post: unknown;
+  vision: { message: string } | null;
+  monitor: unknown;
+};
+function json(label: string, value: unknown) {
+  return (
+    <details>
+      <summary>{label}</summary>
+      <pre>{JSON.stringify(value, null, 2)}</pre>
+    </details>
+  );
+}
+function Chart({ v, t }: { v: Frame; t: Review["template"] }) {
+  const bars = v.series;
+  const low = Math.min(
+    v.support,
+    ...bars.flatMap((p) => [p.bar[3], p.fast, p.slow]),
+  );
+  const high = Math.max(
+    v.resistance,
+    ...bars.flatMap((p) => [p.bar[2], p.fast, p.slow]),
+  );
+  const x = (i: number) => 10 + i * 14;
+  const y = (n: number) => 18 + (210 * (high - n)) / (high - low || 1);
+  const atr = Math.max(...bars.map((p) => p.atr)) || 1;
+  const rsiY = (n: number) => 329 - n * 0.62;
+  return (
+    <svg
+      viewBox="0 0 770 409"
+      role="img"
+      aria-label={v.key + " · candlestick · EMA · RSI · ATR"}
+    >
+      {[0, 0.25, 0.5, 0.75, 1].map((r) => {
+        const n = low + r * (high - low);
+        return (
+          <g key={r}>
+            <line x2="680" y1={y(n)} y2={y(n)} stroke="#253848" />
+            <text x="690" y={y(n) + 4} fill="#90a7bc" fontSize="13">
+              {n.toFixed(5)}
+            </text>
+          </g>
+        );
+      })}
+      {[v.support, v.resistance].map((n, i) => (
+        <line
+          key={i}
+          x2="680"
+          y1={y(n)}
+          y2={y(n)}
+          stroke={i ? "#fb898a" : "#4bd8b2"}
+          strokeDasharray="5 5"
+        />
+      ))}
+      {bars.map(({ bar: [time, o, h, l, c] }, i) => {
+        const color = o > c ? "#fc858d" : "#45dbb0";
+        return (
+          <g key={time}>
+            <title>
+              {new Date(time).toISOString()} · O {o} H {h} L {l} C {c}
+            </title>
+            <line x1={x(i)} x2={x(i)} y1={y(h)} y2={y(l)} stroke={color} />
+            <rect
+              x={x(i) - 4}
+              y={y(Math.max(o, c))}
+              width="8"
+              height={Math.max(1, Math.abs(y(c) - y(o)))}
+              fill={color}
+            />
+          </g>
+        );
+      })}
+      {(["fast", "slow"] as const).map((k) => (
+        <polyline
+          key={k}
+          points={bars.map((p, i) => x(i) + "," + y(p[k])).join(" ")}
+          stroke={k === "fast" ? t.fastColor : t.slowColor}
+          strokeWidth="2"
+          fill="none"
+        />
+      ))}
+      {[t.low, t.high].map((n) => (
+        <g key={n}>
+          <line
+            x2="680"
+            y1={rsiY(n)}
+            y2={rsiY(n)}
+            stroke="#425375"
+            strokeDasharray="4 5"
+          />
+          <text x="690" y={rsiY(n) + 4} fill="#9bb2c8">
+            {n}
+          </text>
+        </g>
+      ))}
+      <polyline
+        points={bars.map((p, i) => x(i) + "," + rsiY(p.rsi)).join(" ")}
+        stroke="#b39afa"
+        strokeWidth="2"
+        fill="none"
+      />
+      <polyline
+        points={bars
+          .map((p, i) => x(i) + "," + (388 - (36 * p.atr) / atr))
+          .join(" ")}
+        stroke="#67cce3"
+        strokeWidth="2"
+        fill="none"
+      />
+      <g fill="#9bb2c8" fontSize="13">
+        <text y="260">
+          RSI {t.rsi} · {v.rsi.toFixed(2)}
+        </text>
+        <text y="345">
+          ATR {t.atr} · {v.atr.toFixed(5)}
+        </text>
+        {[0, 16, 32].map((i) => (
+          <text key={i} x={x(i)} y="405">
+            {new Date(bars[i].bar[0])
+              .toISOString()
+              .slice(5, 16)
+              .replace("T", " ")}{" "}
+            UTC
+          </text>
+        ))}
+      </g>
+    </svg>
+  );
+}
+export function Workspace({
+  w,
+  en,
+  connected,
+}: {
+  w: WorkspaceState;
+  en: boolean;
+  connected: boolean;
+}) {
+  const [demo, show] = useState<Review | null>(null),
+    [key, select] = useState("H1");
+  const t = (id: string, eng: string) => (en ? eng : id);
+  const r = demo ?? w.analysis;
+  const v = r?.views.find((f) => f.key === key) ?? r?.views[0];
+  const plan = r?.plan,
+    p = r?.validation.proposal;
+  const quote = (n: number) => n.toFixed(5);
+  return (
+    <div className="workspace">
+      <article>
+        <div className="bar">
+          <h2>{t("Ruang kerja perdagangan", "Trading workspace")}</h2>
+          <button
+            onClick={async () => {
+              if (demo) show(null);
+              else {
+                const res = await fetch("/api/illustration");
+                if (res.ok) show(await res.json());
+              }
+            }}
+          >
+            {demo
+              ? t("Kembali ke MT5", "Return to MT5")
+              : t("Contoh sintetis", "Synthetic example")}
+          </button>
+        </div>
+        <small>
+          {connected ? "MT5 ●" : "MT5 ○"} ·{" "}
+          {w.native ? "MT5 + dashboard" : "Dashboard"} · v{w.template.version} ·{" "}
+          {w.workflow?.action ?? "WAIT"}
+        </small>
+        {json(
+          t("Pemeriksaan lingkungan", "Environment inspection"),
+          w.inspection,
+        )}
+        {json(
+          t(
+            "Pengaturan grafik otomatis dan indikator",
+            "Automatic chart setup and indicators",
+          ),
+          w.template,
+        )}
+        {json(t("Tahapan analisis", "Analysis stages"), w.workflow)}
+      </article>
+      {r && v && plan ? (
+        <>
+          <article>
+            <div className="bar">
+              <h2>
+                {r.analysis.instrument} · {v.key}
+              </h2>
+              <strong>
+                {demo
+                  ? "SIMULASI · SYNTHETIC"
+                  : connected && Date.now() - r.analysis.at < 15000
+                    ? "MT5 · REAL TIME"
+                    : "MT5 · HISTORICAL"}
+              </strong>
+            </div>
+            <small>
+              {new Date(r.analysis.at).toISOString()} · Bid{" "}
+              {quote(r.analysis.bid)} / Ask {quote(r.analysis.ask)}
+            </small>
+            <div className="frames">
+              {r.views.map((f) => (
+                <button
+                  key={f.key}
+                  className={v.key === f.key ? "selected" : ""}
+                  onClick={() => select(f.key)}
+                >
+                  {f.key}{" "}
+                  {f.direction === 1 ? "↗" : f.direction === -1 ? "↘" : "→"}
+                </button>
+              ))}
+            </div>
+            <Chart v={v} t={r.template} />
+            <div className="bar">
+              <span>
+                EMA {r.template.fast} · {quote(v.fast)}
+              </span>
+              <span>
+                EMA {r.template.slow} · {quote(v.slow)}
+              </span>
+              <span>
+                {v.role} · {v.pattern}
+              </span>
+            </div>
+            <strong>
+              {v.structure} · {v.momentum} · {v.volatility}
+            </strong>
+            <div>
+              {v.breakout ? "Breakout " : ""}
+              {v.pullback ? "Pullback " : ""}
+              {v.exhaustion ? "⚠ Momentum jenuh" : ""}
+            </div>
+            {r.conflicts.length > 0 && (
+              <p>Konflik · {r.conflicts.join(", ")}</p>
+            )}
+            {!demo && w.vision && <p>{w.vision.message}</p>}
+            {json(
+              t("Bukti visual dan struktur", "Visual evidence and structure"),
+              { ...v, series: undefined },
+            )}
+          </article>
+          <article>
+            <h2>
+              {t("Rencana perdagangan", "Trading plan")} · {plan.action}
+            </h2>
+            <p>
+              {t("Validasi risiko", "Risk validation")} ·{" "}
+              {r.validation.approved ? "APPROVED" : r.validation.reason}{" "}
+              {demo ? "· SIMULASI" : ""}
+            </p>
+            {plan.order && p && (
+              <div className="grid">
+                {[
+                  ["Entry", quote(plan.order.entry)],
+                  ["SL", quote(plan.order.stop)],
+                  ["TP", quote(plan.order.target)],
+                  ["Lot", p.volume],
+                  ["Risk USD", p.estimatedRisk.toFixed(2)],
+                  ["Reward USD", p.estimatedReward.toFixed(2)],
+                  ["R:R", p.ratio.toFixed(2)],
+                  ["Margin USD", p.margin.toFixed(2)],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <small>{label}</small>
+                    <h2>{value}</h2>
+                  </div>
+                ))}
+              </div>
+            )}
+            {json("Plan · JSON", plan)}
+            {json("Risk · JSON", r.validation)}
+          </article>
+          <article>
+            <h2>
+              {t("Analisis lintas kerangka waktu", "Multi-timeframe analysis")}
+            </h2>
+            <pre>{r.analysis.message}</pre>
+            {json("JSON", r.analysis)}
+          </article>
+        </>
+      ) : (
+        <article>
+          {t(
+            "Menunggu data MT5 terverifikasi. Entri diblokir.",
+            "Waiting for verified MT5 data. Entries blocked.",
+          )}
+        </article>
+      )}
+      {!demo && (
+        <article>
+          {json(
+            t("Manajemen posisi aktif", "Active position management"),
+            w.monitor,
+          )}
+          {json(t("Evaluasi pascatransaksi", "Post-trade evaluation"), w.post)}
+        </article>
+      )}
+    </div>
+  );
+}
