@@ -36,22 +36,28 @@ import MetaTrader5 as mt
 ready = False
 
 
+class Unavailable(Exception):
+    pass
+
+
 def snapshot(symbol, template, native):
     global ready
     if not ready:
         path = os.getenv("MT5_TERMINAL_PATH")
         ready = mt.initialize(*([path] if path else []), timeout=8000)
+    if not ready:
+        raise Unavailable('IPC_TIMEOUT' if mt.last_error()[0] == -10005 else 'NOT_CONNECTED')
     account = mt.account_info()
     terminal = mt.terminal_info()
     if not ready or not account or not terminal or not terminal.connected:
         mt.shutdown()
         ready = False
-        raise ValueError()
+        raise Unavailable('NOT_CONNECTED')
     if (account.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO
             or str(account.login) != os.getenv("MT5_ACCOUNT_LOGIN")
             or account.server != os.getenv("MT5_SERVER")
             or account.currency != "USD"):
-        raise ValueError()
+        raise Unavailable('ACCOUNT_CHANGED')
     if template['symbol'] != symbol or not mt.symbol_select(symbol, True):
         raise ValueError()
     spec = mt.symbol_info(symbol)
@@ -220,7 +226,16 @@ for line in (sys.stdin if __name__ == '__main__' else ()):
     try:
         req = json.loads(line)
         template, native = req['template'], req['native']
-        if req['op'] == 'chart' and ready and native:
+        if req['op'] == 'ping':
+            result = 'pong'
+        elif req['op'] == 'chart' and ready and native:
+            current = mt.account_info()
+            if (not current or current.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO
+                    or current.server != os.getenv('MT5_SERVER')
+                    or str(current.login) != os.getenv('MT5_ACCOUNT_LOGIN')):
+                raise Unavailable('ACCOUNT_CHANGED')
+            if not desktop() or not mt.terminal_info().connected:
+                raise Unavailable('CHART_UNAVAILABLE')
             result = workspace.screenshot(mt.terminal_info().data_path, req['intent'])
         elif req['op'] == 'snapshot':
             result = snapshot(req['symbol'], template, native)
@@ -244,5 +259,7 @@ for line in (sys.stdin if __name__ == '__main__' else ()):
             raise ValueError()
         print(json.dumps(dict(id=req['id'], result=result, at=int(time.time()*1000)),
                          allow_nan=False), flush=True)
+    except Unavailable as exc:
+        print(json.dumps(dict(id=req.get('id'), error=True, code=str(exc))), flush=True)
     except Exception:
         print(json.dumps(dict(id=req.get('id'), error=True)), flush=True)

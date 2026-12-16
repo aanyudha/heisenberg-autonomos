@@ -1,7 +1,8 @@
-import { writeFileSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { root, cfg } from "./config.js";
+import { writeFileSync } from "node:fs";
+import { diagnostics } from "./diagnostics.js";
+import { root } from "./config.js";
 import { simulate } from "./experiments.js";
+import { verifyHistory } from "./verification.js";
 import { Store } from "./store.js";
 import { backup, restore, ingest, reports } from "./files.js";
 const [cmd, arg, confirm] = process.argv.slice(2);
@@ -13,6 +14,9 @@ if (cmd === "restore") {
   const s = new Store();
   try {
     switch (cmd) {
+      case "verify:history":
+        console.log(verifyHistory(s));
+        break;
       case "backtest":
         console.log(simulate(s, arg ?? "synthetic"));
         break;
@@ -43,25 +47,7 @@ if (cmd === "restore") {
         s.consolidate();
         break;
       case "doctor": {
-        const py = spawnSync(
-          process.platform === "win32"
-            ? ".venv/Scripts/python.exe"
-            : ".venv/bin/python",
-          ["python/bridge.py", "doctor"],
-          { encoding: "utf8", timeout: 15000 },
-        );
-        console.log({
-          node: process.version,
-          database: s.db.pragma("quick_check"),
-          mode: cfg.mode,
-          ai: cfg.ai,
-          mt5: cfg.mt5,
-          terminal: existsSync(
-            process.env.MT5_TERMINAL_PATH ||
-              "C:/Program Files/MetaTrader 5/terminal64.exe",
-          ),
-          worker: py.stdout || "Run npm run setup and check Python",
-        });
+        console.log(await diagnostics(s, arg === "--probe"));
         break;
       }
       default:

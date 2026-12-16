@@ -57,5 +57,6 @@ Thumbs.db
 !mql5/HAWorkspace.mq5
 !mql5/HAOverlay.mq5
 !mql5/HAMomentum.mq5
+!tests/mt5/HAOffline.mq5
 *.html
 !web/index.html

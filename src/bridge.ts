@@ -11,13 +11,14 @@ export class Bridge {
     this.child = undefined;
   }
   async call(
-    op: "chart" | "snapshot" | "capture" | "demo" | "history" | "focus",
+    op:
+      "ping" | "chart" | "snapshot" | "capture" | "demo" | "history" | "focus",
     intent?: unknown,
   ): Promise<unknown> {
     if (
       (op === "demo" && cfg.mode !== "demo") ||
       this.busy ||
-      !cfg.mt5 ||
+      (!cfg.mt5 && op !== "ping") ||
       process.platform !== "win32" ||
       (["capture", "focus"].includes(op) && !cfg.desktop)
     )
@@ -58,18 +59,36 @@ export class Bridge {
           },
         );
         this.child.stderr.resume();
-        this.child.stdin.on("error", () => this.stop());
+        const worker = this.child;
+        worker.once("exit", () => {
+          if (this.child === worker) this.child = undefined;
+        });
+        worker.stdin.on("error", () => {
+          if (this.child === worker) this.stop();
+        });
       }
       const child = this.child,
         id = ++this.seq;
       return await new Promise((resolve, reject) => {
         const lines = createInterface({ input: child.stdout });
-        const fail = () => {
+        const fail = (reason?: unknown) => {
           clean();
           this.stop();
-          reject(Error("Worker failure"));
+          reject(
+            Error(
+              typeof reason === "string"
+                ? reason
+                : "Worker failure. Run npm run doctor.",
+            ),
+          );
         };
-        const timer = setTimeout(fail, 12000);
+        const timer = setTimeout(
+          () =>
+            fail(
+              "Python timeout. Check MT5 and run npm run doctor -- --probe.",
+            ),
+          18000,
+        );
         function clean() {
           clearTimeout(timer);
           lines.close();
@@ -81,6 +100,16 @@ export class Bridge {
         lines.once("line", (line) => {
           try {
             const data = JSON.parse(line);
+            if (
+              data.error &&
+              [
+                "ACCOUNT_CHANGED",
+                "NOT_CONNECTED",
+                "CHART_UNAVAILABLE",
+                "IPC_TIMEOUT",
+              ].includes(data.code)
+            )
+              return fail(data.code);
             if (
               data.id !== id ||
               data.error ||

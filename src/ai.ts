@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { Type as T } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { cfg, risk } from "./config.js";
+import { experience } from "./analysis.js";
 import { Store } from "./store.js";
 const decision = T.Object(
   {
@@ -121,8 +122,18 @@ export async function inspectVision(
 export async function advise(s: Store, signal: AbortSignal) {
   if (!cfg.ai || !reserve(s)) return;
   const memories = retrieve(s);
+  const references = experience(s, "tren");
+  for (const m of references)
+    s.db
+      .prepare("UPDATE memory SET hits=hits+1,retrieved=? WHERE id=?")
+      .run(Date.now(), m.id);
   const context = {
     memories,
+    references: references.map((m) => ({
+      category: m.category,
+      status: m.status,
+      text: m.text,
+    })),
     utc: new Date().toISOString(),
     mode: cfg.mode,
     analysis: s.get<{ analysis: { message: string } } | null>("analysis", null)
@@ -169,7 +180,7 @@ export async function advise(s: Store, signal: AbortSignal) {
   s.log("ai", {
     ...body,
     model: cfg.model,
-    memories: memories.map((m) => m.id),
+    memories: [...memories, ...references].map((m) => m.id),
     execution: "advisory only",
     tokens: result.usage?.total_tokens,
   });

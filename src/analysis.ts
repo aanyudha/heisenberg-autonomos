@@ -182,6 +182,8 @@ export function analyse(key: string, b: Bar[]) {
   };
 }
 export type Frame = ReturnType<typeof analyse>;
+// MT5 writes eight decimals. Allow rounding plus bounded seeding error.
+export const deltaLimits = [5.1e-9, 1e-7, 1e-7, 1e-4, 1e-7];
 export function visual(
   q: Snapshot,
   views: Frame[],
@@ -200,7 +202,7 @@ export function visual(
       expected.some(
         (n, i) =>
           !Number.isFinite(e.values[i]) ||
-          Math.abs(n - e.values[i]) > (i === 3 ? 0.5 : q.tick * 2),
+          Math.abs(n - e.values[i]) > deltaLimits[i],
       )
     )
       conflicts.push(v.key);
@@ -227,11 +229,31 @@ export function align(views: Frame[]) {
   return { setup, timing, side, eligible, supporting, contrary };
 }
 export function experience(s: Store, regime: string) {
-  return s
+  const recent = s
     .find(cfg.symbol + " " + regime)
-    .filter((x) => x.category === "outcome" && x.source === "journal")
-    .slice(0, 3)
-    .map((m) => ({ id: m.id, text: m.content.slice(0, 300) }));
+    .filter((m) => m.category === "outcome" && m.source === "journal")
+    .slice(0, 3);
+  const manual = s
+    .find("EURUSD")
+    .filter(
+      (m) =>
+        m.category === "manual" &&
+        m.status === "unverified" &&
+        m.source !== "MT5-order" &&
+        m.source !== "MT5-deal",
+    )
+    .slice(0, 2);
+  return [...recent, ...manual].map((m) => {
+    const isManual = m.category === "manual";
+    return {
+      id: m.id,
+      category: m.category,
+      status: m.status,
+      text: isManual
+        ? "Observasi manual EURUSD, belum diverifikasi. Tidak termasuk kinerja otomatis."
+        : m.content.slice(0, 300),
+    };
+  });
 }
 export function candidate(
   q: Snapshot,

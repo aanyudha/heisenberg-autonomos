@@ -5,6 +5,8 @@ test("owner setup, authorization, stream, controls and private memory", async ({
   request,
 }) => {
   expect((await request.get("/api/state")).status()).toBe(401);
+  expect((await request.get("/api/chart/historical/M5")).status()).toBe(401);
+  expect((await request.get("/api/diagnostics")).status()).toBe(401);
   await page.goto("/");
   const denied = await page.evaluate(
     () =>
@@ -59,6 +61,9 @@ test("owner setup, authorization, stream, controls and private memory", async ({
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+  await page.getByText("Sistem", { exact: true }).click();
+  await page.getByText("Diagnostik", { exact: true }).click();
+  await expect(page.getByText(/"journal": "wal"/)).toBeVisible();
   await page.getByText("Keluar").click();
   await expect(page.getByText("Masuk")).toBeVisible();
   expect((await page.request.get("/api/state")).status()).toBe(401);

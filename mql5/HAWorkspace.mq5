@@ -41,7 +41,14 @@ bool setup(string symbol,string key,int fast,int slow,int rsi,int atr,int low,in
   ObjectSetString(chart,mark,OBJPROP_TEXT,"Heisenberg Autonomos "+key);
   changed=true;
  }
- if(ChartGetString(chart,CHART_EXPERT_NAME)!="")return false;
+ string expert;
+ if(!ChartGetString(chart,CHART_EXPERT_NAME,expert)||StringLen(expert)>0)return false;
+ if(ObjectGetInteger(chart,mark,OBJPROP_YDISTANCE)!=22){
+  ObjectSetInteger(chart,mark,OBJPROP_YDISTANCE,22);
+  ObjectSetInteger(chart,mark,OBJPROP_XDISTANCE,8);
+  ObjectSetInteger(chart,mark,OBJPROP_COLOR,clrSilver);
+  changed=true;
+ }
  if(ChartSymbol(chart)!=symbol||ChartPeriod(chart)!=tf){
   if(!ChartSetSymbolPeriod(chart,symbol,tf))return false;
   changed=true;

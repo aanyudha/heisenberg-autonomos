@@ -19,6 +19,7 @@
     "audit": "npm audit",
     "setup": "node scripts/setup.mjs",
     "backtest": "tsx src/cli.ts backtest",
+    "verify:history": "tsx src/cli.ts verify:history",
     "doctor": "tsx src/cli.ts doctor",
     "backup": "tsx src/cli.ts backup",
     "restore": "tsx src/cli.ts restore",

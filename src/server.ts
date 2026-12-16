@@ -4,7 +4,12 @@ import helmet from "@fastify/helmet";
 import websocket from "@fastify/websocket";
 import rate from "@fastify/rate-limit";
 import { Type as T } from "@sinclair/typebox";
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import {
   readFileSync,
   readdirSync,
@@ -14,11 +19,12 @@ import {
 } from "node:fs";
 import { freemem, totalmem, cpus } from "node:os";
 import { preview } from "./illustration.js";
-import { native } from "./template.js";
+import { native, frames } from "./template.js";
 import { simulate } from "./experiments.js";
 import { Store } from "./store.js";
 import { root, cfg, risk } from "./config.js";
 import { backup, reports } from "./files.js";
+import { diagnostics } from "./diagnostics.js";
 import { Runtime } from "./runtime.js";
 const s = new Store();
 const app = Fastify({
@@ -148,12 +154,58 @@ app.get("/api/ws", { websocket: true }, (ws, req) => {
 });
 const runtime = new Runtime(s, refresh);
 app.get("/api/illustration", () => preview());
+app.get(
+  "/api/diagnostics",
+  { config: { rateLimit: { max: 8, timeWindow: 60000 } } },
+  async () => ({
+    ...(await diagnostics(s)),
+    lastProbe: s.get("lastProbe", null),
+  }),
+);
+app.get<{ Params: { kind: string; key: string } }>(
+  "/api/chart/:kind/:key",
+  async (req, res) => {
+    const { kind, key } = req.params;
+    if (!frames.includes(key)) return res.code(404).send();
+    const historical = s.get<{
+      verified: boolean;
+      images?: Record<string, string>;
+    } | null>("historicalVerification", null);
+    if (kind === "historical" && historical?.verified) {
+      const png = readFileSync(
+        root + "/mt5-check/MQL5/Files/HA53_" + key + ".png",
+      );
+      if (
+        createHash("sha256").update(png).digest("hex") !==
+        historical.images?.[key]
+      )
+        return res.code(409).send();
+      return res.type("image/png").send(png);
+    }
+    if (
+      kind !== "native" ||
+      !native ||
+      !runtime.connected ||
+      runtime.armed ||
+      runtime.bridge.busy
+    )
+      return res.code(409).send();
+    const image = await runtime.bridge.call("chart", key);
+    if (typeof image !== "string" || !image.startsWith("iVBOR"))
+      return res.code(422).send();
+    return res.type("image/png").send(Buffer.from(image, "base64"));
+  },
+);
 app.get("/api/state", () => {
   const disk = statfsSync(root);
   return {
     workspace: {
       template: s.get("workspace", null),
       native,
+      historical: s.get<{ message: string } | null>(
+        "historicalVerification",
+        null,
+      )?.message,
       inspection: s.get("inspection", null),
       analysis: s.get("analysis", null),
       vision: s.get("vision", null),
@@ -174,7 +226,7 @@ app.get("/api/state", () => {
     market: s.get("market", null),
     paper: s.get("paper", null),
     stats: s.get("stats", null),
-    demo: s.get("demo", null),
+    demo: runtime.connected ? s.get("demo", null) : null,
     armed: runtime.armed,
     connected: runtime.connected,
     usage: s.get("usage", null),

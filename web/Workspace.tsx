@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import type { Review } from "../src/workflow.js";
 import type { Frame } from "../src/analysis.js";
 export type WorkspaceState = {
+  historical?: string;
   analysis: Review | null;
   inspection: unknown;
   workflow: { stage: string; action: string; trace: string[] } | null;
@@ -145,6 +146,7 @@ export function Workspace({
   connected: boolean;
 }) {
   const [demo, show] = useState<Review | null>(null),
+    [historical, choose] = useState(""),
     [key, select] = useState("H1");
   const t = (id: string, eng: string) => (en ? eng : id);
   const r = demo ?? w.analysis;
@@ -187,7 +189,30 @@ export function Workspace({
           ),
           w.template,
         )}
+        <p>{w.workflow?.stage ?? "INSPECT_ENVIRONMENT"}</p>
         {json(t("Tahapan analisis", "Analysis stages"), w.workflow)}
+        {!demo && w.historical && (
+          <details>
+            <summary>
+              {t(
+                "Bukti historis MT5 · tanpa koneksi broker",
+                "Historical MT5 evidence · offline",
+              )}
+            </summary>
+            <pre>{w.historical}</pre>
+            {Object.keys(w.template.roles).map((frame) => (
+              <button key={frame} onClick={() => choose(frame)}>
+                {frame}
+              </button>
+            ))}
+            {historical && (
+              <img
+                src={"/api/chart/historical/" + historical}
+                alt={"Historical MT5 " + historical}
+              />
+            )}
+          </details>
+        )}
       </article>
       {r && v && plan ? (
         <>
@@ -221,6 +246,16 @@ export function Workspace({
               ))}
             </div>
             <Chart v={v} t={r.template} />
+            {!demo && w.native && connected && (
+              <details key={v.key}>
+                <summary>MT5 · {v.key}</summary>
+                <img
+                  loading="lazy"
+                  alt={"MT5 " + v.key}
+                  src={"/api/chart/native/" + v.key + "?bar=" + v.at}
+                />
+              </details>
+            )}
             <div className="bar">
               <span>
                 EMA {r.template.fast} · {quote(v.fast)}
@@ -243,7 +278,7 @@ export function Workspace({
             {r.conflicts.length > 0 && (
               <p>Konflik · {r.conflicts.join(", ")}</p>
             )}
-            {!demo && w.vision && <p>{w.vision.message}</p>}
+            {!demo && w.vision && <p>AI · {w.vision.message}</p>}
             {json(
               t("Bukti visual dan struktur", "Visual evidence and structure"),
               { ...v, series: undefined },
@@ -284,6 +319,9 @@ export function Workspace({
             <h2>
               {t("Analisis lintas kerangka waktu", "Multi-timeframe analysis")}
             </h2>
+            <small>
+              {t("Kuantitatif deterministik", "Deterministic analysis")}
+            </small>
             <pre>{r.analysis.message}</pre>
             {json("JSON", r.analysis)}
           </article>

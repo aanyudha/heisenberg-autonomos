@@ -59,6 +59,7 @@ function App() {
     [online, net] = useState(false),
     [memory, show] = useState<Memory[]>([]),
     [shot, image] = useState(""),
+    [diagnostic, diagnose] = useState<unknown>(null),
     [captured, stamp] = useState(0);
   const t = (id: string, eng: string) => (en ? eng : id);
   const tabs = en
@@ -389,7 +390,12 @@ function App() {
                 en={en}
                 connected={state.connected}
               />
-              <Details data={state.demo} />
+              {state.demo != null && (
+                <article>
+                  <h2>MT5 · Demo · USD</h2>
+                  <Details data={state.demo} />
+                </article>
+              )}
             </>
           )}
           {page === 2 && (
@@ -484,6 +490,17 @@ function App() {
           {page === 9 && (
             <>
               <Details data={{ ...state.health, usage: state.usage }} />
+              <button
+                onClick={() =>
+                  api("api/diagnostics")
+                    .then(diagnose)
+                    .catch(() => fail("Diagnostics unavailable"))
+                }
+              >
+                {t("Diagnostik", "Diagnostics")}
+              </button>
+              {diagnostic != null && <Details data={diagnostic} />}
+              <Details data={state.workspace.inspection} />
               <button onClick={() => act("backup")}>Backup</button>
               <button onClick={() => act("reports")}>
                 {t("Buat laporan", "Generate reports")}

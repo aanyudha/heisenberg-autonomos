@@ -72,6 +72,11 @@ export class Runtime {
       s.log("decision", { action: "WAIT", reason: "Awaiting verified quote" });
       if (!cfg.mt5) {
         s.set("inspection", { terminal: false, reason: "MT5 nonaktif" });
+        if (s.get<string>("control", "running") !== "stopped") {
+          const cycle = new Cycle(s);
+          cycle.enter("INSPECT_ENVIRONMENT");
+          cycle.end("WAIT", 15000);
+        }
         s.alert("MT5 belum terhubung. Entri dinonaktifkan.");
       }
     })();
@@ -416,6 +421,15 @@ export class Runtime {
     let cycle: Cycle | undefined;
     let inspected: Snapshot | undefined;
     try {
+      if (
+        !cfg.mt5 &&
+        s.get<string>("control", "running") !== "stopped" &&
+        s.get("workflow", { next: 0 }).next <= Date.now()
+      ) {
+        cycle = new Cycle(s);
+        cycle.enter("INSPECT_ENVIRONMENT");
+        cycle.end("WAIT", 15000);
+      }
       if (
         cfg.mt5 &&
         s.get<string>("control", "running") !== "stopped" &&

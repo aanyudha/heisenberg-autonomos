@@ -10,6 +10,74 @@ import { analyse, experience, collect } from "../src/analysis.js";
 import { Demo, identity } from "../src/demo.js";
 const original = cfg.mode;
 const stores: Store[] = [];
+it("retrieves relevant manual provenance without forwarding raw case data", () => {
+  const s = db();
+  s.importManual("EURUSD synthetic private note", "example.md");
+  const m = experience(s, "tren");
+  expect(m).toHaveLength(1);
+  expect(m[0]).toMatchObject({ category: "manual", status: "unverified" });
+  expect(JSON.stringify(m)).not.toContain("synthetic private note");
+  s.db.prepare("UPDATE memory SET status='disabled'").run();
+  expect(experience(s, "tren")).toEqual([]);
+});
+it("invalidates old analysis and disarms after a worker failure", async () => {
+  const s = db(),
+    r = new Runtime(s, () => {});
+  const old = cfg.mt5;
+  try {
+    cfg.mt5 = true;
+    r.demo.armed = true;
+    r.connected = true;
+    s.set("analysis", { outdated: true });
+    vi.spyOn(r.bridge, "call").mockRejectedValue(Error("NOT_CONNECTED"));
+    await r.poll();
+    expect(r.connected).toBe(false);
+    expect(r.armed).toBe(false);
+    expect(s.get("analysis", null)).toBeNull();
+    expect(s.get("workflow", null)).toMatchObject({ action: "WAIT" });
+    expect(s.get("intent", null)).toBeNull();
+  } finally {
+    cfg.mt5 = old;
+    r.stop();
+  }
+});
+it("blocks a live account classification even if the worker says connected", () => {
+  const s = db(),
+    q = snap();
+  q.inspection.classification = "live";
+  expect(() => review(s, q, initial(), q.at, begin(s))).toThrow("Identitas");
+});
+it("does not accept mismatched chart buffers within the former broad tolerance", () => {
+  const s = db(),
+    q = snap();
+  q.inspection.charts!.M5.values[3] += 0.01;
+  q.inspection.charts!.H4.values[1] += 0.000001;
+  expect(
+    review(s, q, initial(), q.at, begin(s), "MT5", true).conflicts,
+  ).toEqual(["H4", "M5"]);
+});
+it("records an advisory outage without signal execution and releases the request slot", async () => {
+  const s = db(),
+    r = new Runtime(s, () => {});
+  const old = { ai: cfg.ai, model: cfg.model };
+  vi.stubEnv("OPENAI_API_KEY", "offline-test-only");
+  const request = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", request);
+  try {
+    cfg.ai = true;
+    cfg.model = "synthetic";
+    await r.reason();
+    expect(request).toHaveBeenCalled();
+    expect(r.request).toBeUndefined();
+    expect(s.recent("alert")).toHaveLength(1);
+    expect(s.recent("ai")).toHaveLength(0);
+    expect(s.get("intent", null)).toBeNull();
+  } finally {
+    Object.assign(cfg, old);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
 it("verifies a mock demo fill, monitors it and links a confirmed exit to the plan", async () => {
   const q = snap(),
     s = db();

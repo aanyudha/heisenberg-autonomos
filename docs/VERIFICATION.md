@@ -1,0 +1,109 @@
+# Heisenberg Autonomos · Windows verification
+
+17 December 2026, Asia/Jakarta. Baseline 1fb11ab. Scope is observer-only. Evidence applies to the named check, never to profitability or live readiness. Local tests and native historical results do not certify a broker or paid provider.
+
+| Scope | Classification | Evidence and open work |
+|---|---|---|
+| 1 | IMPLEMENTED_AND_VERIFIED | Windows checkout, name, MIT license, local modular server and package identity inspected. |
+| 2 | PARTIALLY_IMPLEMENTED | Observation, simulation and protection exist. Continuous broker autonomy and full learning remain open. |
+| 3 | PARTIALLY_IMPLEMENTED | Node, TS, Fastify, React, Vite, SQLite, Drizzle, Python and Playwright exercised. SDK provider calls and full desktop automation unverified. |
+| 4 | PARTIALLY_IMPLEMENTED | Windows setup, build, startup and doctor work. Logon task, Ubuntu deployment, reboot and VPS resource targets unverified. |
+| 5 | PARTIALLY_IMPLEMENTED | Runtime, bounded worker, persistent stages, cancellation and backoff exist. General durable job recovery and adaptive resource limits incomplete. |
+| 6 | PARTIALLY_IMPLEMENTED | Structured advisory and vision requests, reservation budget and response validation exist. Tool calling, actual billing and context compression incomplete. |
+| 7 | PARTIALLY_IMPLEMENTED | Restricted focus and capture code, native chart capture verified offline. General element interaction, verified redaction and GUI intents incomplete. |
+| 8 | PARTIALLY_IMPLEMENTED | Interactive desktop detected. Lock, RDP transitions, user switching and Session 0 recovery unverified. |
+| 9 | PARTIALLY_IMPLEMENTED | SDK and worker load. Broker reads and gated market transport exist. Pending operations, partial closing and all account types incomplete. |
+| 10 | PARTIALLY_IMPLEMENTED | Six offline histories, closed candles and stale checks. Streaming broker data, full gap handling, aggregation and retention incomplete. |
+| 11 | PARTIALLY_IMPLEMENTED | Four requested indicators verified in MT5. Other studies and cross-market analysis incomplete. |
+| 12 | NOT_IMPLEMENTED | No authorized fundamentals, news or sentiment provider implemented. |
+| 13 | PARTIALLY_IMPLEMENTED | Quantitative signals and experimental comparisons exist. Independent AI and hybrid strategy engines incomplete. |
+| 14 | PARTIALLY_IMPLEMENTED | Deterministic sizing and loss gates exercised with fixtures. Cash-flow adjustment, cross-currency, correlation and news controls incomplete. |
+| 15 | PARTIALLY_IMPLEMENTED | Paper exits and tightening exercised. Demo monitoring is advisory with fixed protection. Partial exits and dynamic broker changes absent. |
+| 16 | PARTIALLY_IMPLEMENTED | Capital review and minimum-size rejection tested locally. Full cost ledger and reserve monitoring incomplete. |
+| 17 | PARTIALLY_IMPLEMENTED | Local chat, acknowledgment and deduplicated alerts present. Expiring approval workflows and full localization incomplete. |
+| 18 | PARTIALLY_IMPLEMENTED | SQLite, FTS, provenance, local deletion and preferences available. Comprehensive retention and layered retrieval incomplete. |
+| 19 | PARTIALLY_IMPLEMENTED | Sampled excursions, closure records, summaries and feedback exist. Full lifecycle attribution incomplete. |
+| 20 | PARTIALLY_IMPLEMENTED | Local replay, conservative ambiguous exits and chronological holdout tested on fixtures. Walk-forward, Monte Carlo and full financing absent. |
+| 21 | PARTIALLY_IMPLEMENTED | Basic win, loss, expectancy, drawdown and profit factor metrics exist. Advanced ratios and after-cost comparisons incomplete. |
+| 22 | PARTIALLY_IMPLEMENTED | Observer verified. Paper exercised on fixtures. Demo submission unverified. Copilot incomplete and live mode unavailable by design. |
+| 23 | PARTIALLY_IMPLEMENTED | Authenticated responsive dashboard, real-time refresh and controls tested. Complete page coverage and current connected views unverified. |
+| 24 | PARTIALLY_IMPLEMENTED | Authentication, origin, session and rate controls implemented. Remote TLS, comprehensive redaction and external review outstanding. |
+| 25 | PARTIALLY_IMPLEMENTED | Restart, heartbeat, backup and failure handling exercised locally. Watchdog, long outage, log rotation and broker recovery incomplete. |
+| 26 | PARTIALLY_IMPLEMENTED | Bounded polling, retry and daily maintenance present. Load-aware scheduling incomplete. |
+| 27 | IMPLEMENTED_AND_VERIFIED | Project tree, separated runtime, public sources and generated artifact exclusions inspected. |
+| 28 | PARTIALLY_IMPLEMENTED | Current options validated. Broader target configuration not fully supported. |
+| 29 | PARTIALLY_IMPLEMENTED | Test suites pass locally. Remaining gaps include actual session switching, partial fills, currency conversion and paid provider behavior. |
+| 30 | PARTIALLY_IMPLEMENTED | Lockfile, CI, secret scanner and Dependabot present. Hosted enforcement and hosted workflow run unverified. |
+| 31 | PARTIALLY_IMPLEMENTED | All eight phase checklists still have open items. |
+| 32 | PARTIALLY_IMPLEMENTED | Local install, build, authentication, persistence, WebSocket, indicators and stop verified. External release gates below remain open. |
+| 33 | IMPLEMENTED_AND_VERIFIED | Session followed owner-only Git, observer-only testing, no broker submission and reporting requirements. |
+| 34 | PARTIALLY_IMPLEMENTED | Local memory survives process restarts. Reboot, provider replacement and VPS continuity not demonstrated. |
+| 35 | PARTIALLY_IMPLEMENTED | Typed categories, recent context and summaries exist. Semantic, procedural and contradiction workflows incomplete. |
+| 36 | PARTIALLY_IMPLEMENTED | Memory metadata schema present. Several optional evidence, relationship and lifecycle fields remain unpopulated. |
+| 37 | PARTIALLY_IMPLEMENTED | Local search and bounded context selection available. Manual record references verified locally. Full scoring, contradiction detection and real provider retrieval pending. |
+| 38 | PARTIALLY_IMPLEMENTED | Event counts, post-trade and daily consolidation exist. Weekly, monthly and evidence quality evolution incomplete. |
+| 39 | PARTIALLY_IMPLEMENTED | WAIT and other actions journaled. Full rejected alternatives and evidence fields not present on every record. |
+| 40 | PARTIALLY_IMPLEMENTED | Next-bar hypothetical outcomes exist. Flexible horizons and full counterfactual management comparisons incomplete. |
+| 41 | PARTIALLY_IMPLEMENTED | Separate replay candidates and holdout exist. No complete approval, shadow, rollback or walk-forward lifecycle. |
+| 42 | PARTIALLY_IMPLEMENTED | Aggregate loss pause tested with fixtures. Full rolling degradation analysis incomplete. |
+| 43 | PARTIALLY_IMPLEMENTED | Local text and JSON evidence import and broker import adapter exist. Images, typed CSV and full exports incomplete. |
+| 44 | IMPLEMENTED_AND_VERIFIED | Actual private manual record found, provenance checked, retrieval linked after restart and excluded from automated results. Underlying deal details remain unconfirmed. |
+| 45 | PARTIALLY_IMPLEMENTED | Rolling 100-result window exists. Structured demo milestone analysis, uncertainty and complete cost metrics incomplete. |
+| 46 | PARTIALLY_IMPLEMENTED | Minimum-capital review and alert exercised with fixtures. Continuous broker-specific cost attribution incomplete. |
+| 47 | IMPLEMENTED_AND_VERIFIED | Private report generation and template separation verified locally. Historical evidence files are private and reproducible from the local exports. |
+| 48 | PARTIALLY_IMPLEMENTED | SQLite backup and restore tested. Encrypted round-trip tested on fixtures. Machine migration, retention and OS key reprovisioning unverified. |
+| 49 | PARTIALLY_IMPLEMENTED | Stable identity and stored policy available. Full cross-model operational continuity unverified. |
+| 50 | PARTIALLY_IMPLEMENTED | Search, provenance, experiments and manual controls present. Rich learning timeline, correction and restore UI incomplete. |
+| 51 | PARTIALLY_IMPLEMENTED | Local persistence, evidence preservation, imports, degradation and review fixtures exercised. Reboot, real MT5 import and model replacement outstanding. |
+| 52 | PARTIALLY_IMPLEMENTED | Early persistence, native commands and ongoing checklist implemented. Completion depends on outstanding section gates. |
+| 53 | PARTIALLY_IMPLEMENTED | Native historical workspace and calculations verified. Full broker-linked observer workflow blocked. |
+| 53.1 | PARTIALLY_IMPLEMENTED | Installation, process, desktop, worker, storage and configuration inspected. Broker identity, class, currency, all balances, positions and orders unavailable. |
+| 53.2 | PARTIALLY_IMPLEMENTED | Native managed charts, duplicate repair, screenshot and restart verified in isolated MT5. Connected account workspace unverified. |
+| 53.3 | IMPLEMENTED_AND_VERIFIED | Default indicators, periods, colors, levels, close inputs, zero shift and native buffers verified for all six historical charts. |
+| 53.4 | PARTIALLY_IMPLEMENTED | Chart-only setup ran in actual MT5. The nonce exchange was tested separately. Arbitrary executable template import intentionally unavailable. |
+| 53.5 | PARTIALLY_IMPLEMENTED | Deterministic historical analysis and actual native chart evidence verified. Paid visual interpretation blocked. |
+| 53.6 | IMPLEMENTED_AND_VERIFIED | Historical D1, H4, H1, M30, M15 and M5 data evaluated with role-based alignment. Live timing remains unavailable. |
+| 53.7 | PARTIALLY_IMPLEMENTED | Historical Indonesian and JSON reports available. Current quote and model interpretation blocked. |
+| 53.8 | PARTIALLY_IMPLEMENTED | Complete example risk sizing and rejections tested on controlled fixtures. Historical report correctly waits with unknown fields null. |
+| 53.9 | IMPLEMENTED_BUT_UNVERIFIED | Demo gate and broker order verification code inspected. Only mocked submission paths exercised. No submission authorized this session. |
+| 53.10 | PARTIALLY_IMPLEMENTED | Sampled monitoring and paper management tested locally. Real exposure unverified. Automatic partial close and TP changes absent. |
+| 53.11 | IMPLEMENTED_BUT_UNVERIFIED | Closing deal lookup and outcome recording tested with fixtures only. No real broker closure verified. |
+| 53.12 | PARTIALLY_IMPLEMENTED | Ordered workflow tested in isolation. Actual offline WAIT and restart verified. No complete fresh broker-data run. |
+| 53.13 | PARTIALLY_IMPLEMENTED | Dashboard now exposes private historical charts, diagnostics, current stage, plan and analysis. Actual authenticated account and model views unverified. |
+| 53.14 | PARTIALLY_IMPLEMENTED | Native historical subset and local regressions passed. End-to-end demo acceptance remains open. |
+| MT5 | BLOCKED_BY_EXTERNAL_REQUIREMENT | No authenticated SDK session. Broker connectivity, identity, account type, currency, balance, equity, margin, free margin, exposure, EURUSD specifications, tick, spread and current history cannot be certified. |
+| OpenAI | BLOCKED_BY_EXTERNAL_REQUIREMENT | No key, model or spending authorization available. Connectivity, real structured response, Indonesian model report, numerical interpretation, vision, provider usage, billing, failure and timeout recovery unverified. |
+| Desktop | IMPLEMENTED_BUT_UNVERIFIED | Chart-independent desktop capture and focus code present. Physical lock, RDP and unavailable desktop recovery tested only through guards or fixtures. |
+| Recovery | IMPLEMENTED_AND_VERIFIED | Actual server restart and SQLite reopen retained WAIT evidence. Stopping the isolated Python worker resulted in a fresh worker responding to ping. |
+| OrderSafety | IMPLEMENTED_BUT_UNVERIFIED | No actual broker duplicate, fill or protection experiment. Controlled timeout, changed quote, duplicate, rejection and reconciliation tests passed. |
+
+## Native verification evidence
+
+Windows 11 build 22621, Node 24.6.0, 64-bit Python 3.14.3 in .venv, MT5 Python 5.0.6231, terminal and MetaEditor build 6411. One installed terminal process with an interactive desktop was detected. A diagnostic sample showed 8 logical processors, 16,262 MiB RAM with roughly 4 GiB available and 216 GiB available on the project drive. SQLite quick_check returned ok and journal mode was WAL. Two worker heartbeats succeeded. The existing terminal did not return an authorized account. SDK initialization returned [internal timeout −10005](https://www.mql5.com/en/docs/python_metatrader5/mt5lasterror_py). A timeout alone does not establish why the broker connection was unavailable.
+
+Used a separate disconnected portable instance under ignored data/mt5-check with the vendor's default history, no copied credentials, automated trading and DLLs disabled. The test-only HAOffline harness calls the actual chart setup function and two compiled custom indicators. It cannot run outside its isolated path or on a connected terminal. The production account guard and live Python-to-manager exchange were not exercised here. No user profile edits were needed.
+
+Native testing exposed an empty EA name comparison rejecting blank charts. The corrected getter checks success and string length. The marker was moved below the chart title. Six managed charts persisted through a separate terminal restart. An M15 duplicate injection raised the overlay count to three. The first repair returned unverified, then a subsequent read verified two main overlays and one indicator in each lower pane. Saved chart files showed exactly one managed marker per timeframe and the expected settings. Six 960×600 native PNGs passed structure, CRC, pixel-stream and size checks.
+
+## Historical indicator comparison
+
+The bundled series ends in August 2024. Shift 1 excludes the rightmost forming candle. Labels on a screenshot can reflect the forming candle. Compare the native shift-1 buffers against the matching terminal bar timestamps, not those labels. Terminal timestamps are compared as raw epoch values with second-to-millisecond conversion. No broker timezone offset was inferred.
+
+| Frame | Closed bars | Absolute EMA20 error | EMA50 | RSI14 | ATR14 |
+|---|---:|---:|---:|---:|---:|
+| D1 | 280 | 4.007e-9 | 3.847e-9 | 2.839e-10 | 2.857e-9 |
+| H4 | 500 | 3.749e-9 | 1.878e-9 | 3.603e-9 | 4.286e-9 |
+| H1 | 500 | 2.910e-9 | 2.994e-9 | 4.597e-9 | 1.429e-9 |
+| M30 | 500 | 2.666e-9 | 2.213e-9 | 1.426e-9 | 4.286e-9 |
+| M15 | 500 | 3.209e-9 | 1.343e-11 | 4.196e-9 | 4.286e-9 |
+| M5 | 500 | 3.830e-9 | 3.949e-9 | 3.266e-9 | 2.857e-9 |
+
+Each native buffer is exported to eight decimals, giving rounding up to 5e-9. Close tolerance is 5.1e-9. EMA and ATR tolerance is 1e-7 price units, one hundredth of a five-decimal tick. RSI tolerance is 1e-4 points. These allow small initialization residuals while rejecting materially different series. EMA seeds from the first close and uses 2/(period+1), RSI uses initial mean gains and losses then Wilder smoothing, ATR uses the trailing arithmetic mean of true ranges. The default slow EMA retains roughly 0.0014% of its seed after 279 updates and under 0.000001% after 499. All 24 observed differences were inside the output rounding envelope. For other histories, investigate longer warm-up, timestamp alignment, broker gaps and applied price before changing limits.
+
+## Reproduction and owner checks
+
+1. Run npm run doctor, then npm run doctor -- --probe with the intended terminal open. The latter checks an existing session only. Sign in directly in MT5. Do not send credentials in chat. Check terminal dialogs, connectivity and Windows session if IPC still times out. Never infer a demo account from a terminal title.
+2. Use npm run verify:history to repeat the comparison against this machine's private exports. This is a local evidence check, not a feed. On another machine, use a clean isolated portable MT5 directory at data/mt5-check with the default vendor history. Compile HAOverlay and HAMomentum into its MQL5/Indicators. Copy HAWorkspace.mq5 beside tests/mt5/HAOffline.mq5 in its MQL5/Experts and compile the harness. Run the harness on a separate EURUSD controller chart with no broker session and no automated trading permission. Allow it to complete its checks. Do not use a personal profile.
+3. Open data/reports/MT5_HISTORY.md or MT5_HISTORY.json locally. The historical setup had upward D1/H4/H1/M30, neutral M15 and opposing M5. It returned WAIT. No current entry, stop, target, volume, costs, margin, risk, reward or ratio can be established from these files.
+4. Start the dashboard with npm run build and npm start. Open http://127.0.0.1:3000. Use Sistem → Diagnostik and Analisis pasar → Bukti historis MT5. The initial token is in data/setup.token until owner setup. Keep private reports, hashes, screenshots, terminal files and account metadata off Git.
+5. After the SDK probe confirms a dedicated authenticated USD demo, follow the observer-only steps in WORKSPACE.md. Keep TRADING_MODE=observer, DEMO_EXECUTION=false, GUI_TRADING_ENABLED=false, LIVE_TRADING_ENABLED=false and AI_ENABLED=false. Configure the pin and server locally. If live, leave the feed disconnected. A paid test requires separate authorization, an approved model, credential storage and an explicit budget. No paid calls were made.

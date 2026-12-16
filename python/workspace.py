@@ -4,6 +4,42 @@ import time
 import uuid
 import base64
 import math
+import struct
+import zlib
+
+
+def chart_png(path):
+    """Validate a bounded, non-interlaced 960x600 MT5 PNG before use."""
+    if not 100 < path.stat().st_size < 3000000:
+        raise ValueError()
+    raw = path.read_bytes()
+    if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError()
+    data = bytearray()
+    offset = 8
+    while offset + 12 <= len(raw):
+        length, kind = struct.unpack_from('>I4s', raw, offset)
+        end = offset + 8 + length
+        if end + 4 > len(raw) or zlib.crc32(raw[offset+4:end]) != int.from_bytes(raw[end:end+4], 'big'):
+            raise ValueError()
+        body = raw[offset+8:end]
+        if offset == 8 and (kind != b'IHDR' or body != struct.pack('>IIBBBBB', 960, 600, 8, 6, 0, 0, 0)):
+            raise ValueError()
+        if kind == b'IDAT':
+            data.extend(body)
+        offset = end + 4
+        if kind == b'IEND' and not length and offset == len(raw):
+            decoder = zlib.decompressobj()
+            expected = (960*4+1)*600
+            try:
+                pixels = decoder.decompress(data, expected+1)
+            except zlib.error as exc:
+                raise ValueError() from exc
+            if (not decoder.eof or decoder.unused_data or len(pixels) != expected
+                    or max(pixels[::3841]) > 4 or len(set(pixels)) < 6):
+                raise ValueError()
+            return raw
+    raise ValueError()
 
 FRAMES = ('M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1')
 
@@ -38,11 +74,7 @@ def inspect(directory, template):
                 if frame != key or status not in ('prepared', 'verified') or not all(map(math.isfinite, values)):
                     raise ValueError()
                 image = root / ('HA53_'+key+'.png')
-                if not image.is_file() or not 100 < image.stat().st_size < 3000000:
-                    raise ValueError()
-                with image.open('rb') as fp:
-                    if fp.read(8) != b'\x89PNG\r\n\x1a\n':
-                        raise ValueError()
+                chart_png(image)
                 evidence[key] = dict(at=int(stamp)*1000, values=values, status=status)
             return evidence
         except OSError:
@@ -54,11 +86,7 @@ def screenshot(directory, key):
     if key not in FRAMES:
         raise ValueError()
     path = Path(directory) / 'MQL5' / 'Files' / ('HA53_'+key+'.png')
-    if path.stat().st_size > 3000000:
-        raise ValueError()
-    raw = path.read_bytes()
-    if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
-        raise ValueError()
+    raw = chart_png(path)
     return base64.b64encode(raw).decode('ascii')
 
 

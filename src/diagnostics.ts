@@ -1,0 +1,88 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { statfsSync, existsSync } from "node:fs";
+import { cpus, totalmem, freemem } from "node:os";
+import { cfg, root } from "./config.js";
+import { Bridge } from "./bridge.js";
+import { native, frames } from "./template.js";
+import type { Store } from "./store.js";
+export async function diagnostics(s: Store, probe = false) {
+  const disk = statfsSync(root);
+  const win = process.platform === "win32";
+  const python = win ? ".venv/Scripts/python.exe" : ".venv/bin/python";
+  const {
+    PATH,
+    SystemRoot,
+    TEMP,
+    TMP,
+    USERPROFILE,
+    APPDATA,
+    LOCALAPPDATA,
+    MT5_ACCOUNT_LOGIN,
+    MT5_SERVER,
+    MT5_TERMINAL_PATH,
+  } = process.env;
+  let worker: Record<string, unknown>;
+  try {
+    const { stdout } = await promisify(execFile)(
+      python,
+      ["python/diagnostics.py", ...(probe ? ["--probe"] : [])],
+      {
+        windowsHide: true,
+        timeout: 20000,
+        env: {
+          PATH,
+          SystemRoot,
+          TEMP,
+          TMP,
+          USERPROFILE,
+          APPDATA,
+          LOCALAPPDATA,
+          MT5_ACCOUNT_LOGIN,
+          MT5_SERVER,
+          MT5_TERMINAL_PATH,
+          DEFAULT_SYMBOL: cfg.symbol,
+        },
+      },
+    );
+    worker = JSON.parse(stdout);
+  } catch {
+    worker = {
+      error: "Python unavailable. Run npm run setup with 64-bit Python.",
+    };
+  }
+  if (win && worker.sdk) {
+    const child = new Bridge();
+    try {
+      worker.ipcHeartbeat =
+        (await child.call("ping")) === "pong" &&
+        (await child.call("ping")) === "pong";
+    } catch {
+      worker.ipcHeartbeat = false;
+    } finally {
+      child.stop();
+    }
+  }
+  const result = {
+    at: new Date().toISOString(),
+    node: process.version,
+    cpu: cpus().length,
+    ramFreeMB: Math.floor(freemem() / 1048576),
+    ramTotalMB: Math.floor(totalmem() / 1048576),
+    diskFreeGB: Math.floor((disk.bavail * disk.bsize) / 1073741824),
+    database: s.db.pragma("quick_check", { simple: true }),
+    journal: s.db.pragma("journal_mode", { simple: true }),
+    mode: cfg.mode,
+    mt5: cfg.mt5,
+    symbol: cfg.symbol,
+    frames,
+    native,
+    ai: cfg.ai,
+    keyConfigured:
+      !!process.env.OPENAI_API_KEY || existsSync(root + "/openai.enc"),
+    modelConfigured: !!cfg.model,
+    worker,
+  };
+  if (probe) s.set("lastProbe", result);
+  return result;
+}
