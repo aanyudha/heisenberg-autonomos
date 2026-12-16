@@ -1,0 +1,16 @@
+# Heisenberg Autonomos
+ADR 1. One loopback Fastify process serves static Vite output, authenticated JSON and WebSocket invalidations. SQLite WAL transactions serialize journal and state changes.
+ADR 2. Python runs out of process for Windows integrations. Fail closed on unavailable evidence. Keep deterministic execution policy independent of model latency.
+ADR 3. Separate paper state, broker snapshots and imported evidence. Preserve provenance. Owner controls remain local.
+
+## State and risk
+
+The SQLite database uses schema version 1. Store owns SQL migrations, indexed memory and Drizzle journal operations. Runtime consumes serial worker results, applies deterministic paper rules and commits account and decision changes together. Events are the evidence source for generated reports. The scheduler persists daily maintenance progress. One backend instance per database is supported. Do not run concurrent backends.
+
+The UTC day and Monday-based week start with the last observed equity at rollover. Remaining loss capacity equals current marked equity minus the period baseline times one minus the loss fraction. Drawdown uses peak observed equity and the same calculation. Entry loss capacity is the minimum of those three capacities and the per-trade equity fraction. Floating losses reduce available equity. Risk counters survive ordinary restart. Transactions outside this system, deposits and withdrawals are not adjusted yet. Suspend operation for any external cash flow and review baselines. Do not use this build for real capital.
+
+The experimental EURUSD cost assumption is USD 7 per round-trip lot plus two ticks, with quoted bid and ask. The spread ceiling is 0.00025. The model limits exposure to one lot and one position, requires twice the estimated margin, and floors quantity to the volume step. It uses a one-hour cooldown after losses. Weekend filtering is only an approximation. Tick gaps, execution failures, financing and unobserved moves can invalidate simulated outcomes.
+
+## Execution and trust
+
+The model receives bounded advisory context and has no tool authority. A separate deterministic adapter requires an expiring demo authorization. It records an intent before calling the Python worker. The worker checks account type and identity again before submission. Entries are never retried after ambiguous transport failure. Position metadata or linked closing deals are required for reconciliation. See the [MT5 order interface](https://www.mql5.com/en/docs/python_metatrader5/mt5ordersend_py) and [structured output interface](https://developers.openai.com/api/docs/guides/structured-outputs).

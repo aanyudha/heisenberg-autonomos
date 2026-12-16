@@ -1,0 +1,4 @@
+MetaTrader5>=5.0.5500,<6; sys_platform=="win32"
+mss>=10,<11
+pywinauto==0.6.9; sys_platform=="win32"
+PyAutoGUI==0.9.54; sys_platform=="win32"

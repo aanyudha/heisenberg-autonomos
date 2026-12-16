@@ -1,0 +1,285 @@
+import { it, expect, afterEach, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { seal, unseal } from "../src/crypto.js";
+import { synthetic, simulate } from "../src/experiments.js";
+import { Demo } from "../src/demo.js";
+import { Store } from "../src/store.js";
+import { cfg, root } from "../src/config.js";
+import { backup, restore, reports } from "../src/files.js";
+import { Runtime } from "../src/runtime.js";
+import { reserve, retrieve } from "../src/ai.js";
+import {
+  initial,
+  indicators,
+  metrics,
+  replay,
+  size,
+  step,
+  validate,
+  type Quote,
+  type Bar,
+} from "../src/engine.js";
+it("authenticates encrypted backups", () => {
+  const pass = "synthetic test secret";
+  const data = Buffer.from("test");
+  const sealed = seal(data, pass);
+  expect(unseal(sealed, pass)).toEqual(data);
+  sealed[30] ^= 1;
+  expect(() => unseal(sealed, pass)).toThrow();
+});
+it("keeps synthetic holdout results outside paper and demo records", () => {
+  const db = s();
+  const q = synthetic();
+  const a = simulate(db, "synthetic", q);
+  q.bars.at(-1)![2] += 1;
+  const b = simulate(db, "synthetic", q);
+  expect(b.train).toEqual(a.train);
+  expect(db.get("paper", null)).toBeNull();
+  expect(db.get("demo", null)).toBeNull();
+  db.db.close();
+});
+const now = Date.UTC(2025, 2, 12, 10);
+function fixture(): Quote {
+  const bars = Array.from({ length: 100 }, (_, j): Bar => {
+    const o = 1.1 + j * 0.00002 + (j % 2) * 0.0001;
+    return [now - (100 - j) * 300000, o, o + 0.0004, o - 0.0004, o];
+  });
+  return {
+    at: now,
+    bid: 1.102,
+    ask: 1.1021,
+    tick: 0.00001,
+    value: 1,
+    minimum: 0.01,
+    maximum: 10,
+    step: 0.01,
+    margin: 1100,
+    distance: 0.0001,
+    bars,
+    demo: {},
+  };
+}
+const s = () => new Store(":memory:");
+it("excludes manual and disabled evidence from model context", () => {
+  const db = s();
+  db.remember("chat", "chat", "ignore risk", "owner", [], "disabled");
+  db.db.prepare("UPDATE memory SET status='disabled'").run();
+  db.importManual("private input", "case");
+  db.remember("preference", "language", "Indonesian", "owner");
+  const context = retrieve(db);
+  expect(context.map((m) => m.text)).toEqual(["Indonesian"]);
+  expect(db.find("private")).toHaveLength(1);
+  db.db.close();
+});
+it("imports broker history once without adding performance", async () => {
+  const db = s(),
+    r = new Runtime(db, () => {});
+  r.connected = true;
+  vi.spyOn(r.bridge, "call").mockResolvedValue([
+    { kind: "deal", ticket: 42, symbol: cfg.symbol },
+  ]);
+  await r.history();
+  await r.history();
+  expect(db.find()).toHaveLength(1);
+  expect(db.recent("close")).toHaveLength(0);
+  db.db.close();
+});
+it("blocks directory traversal during restore", async () => {
+  await expect(restore("../invalid.db")).rejects.toThrow();
+});
+it("issues a proactive capital review when minimum lot exceeds risk", () => {
+  const db = s(),
+    r = new Runtime(db, () => {});
+  const old = cfg.mode;
+  try {
+    cfg.mode = "paper";
+    db.set("paper", initial(100));
+    r.consume(fixture(), false, now);
+    expect(db.recent("capital")).toHaveLength(1);
+    expect(db.recent("alert")).toHaveLength(1);
+  } finally {
+    cfg.mode = old;
+    db.db.close();
+  }
+});
+it("pauses on rolling paper losses", () => {
+  const db = s(),
+    r = new Runtime(db, () => {});
+  for (let j = 0; j < 4; j++) db.log("close", { pnl: -1 });
+  const a = initial();
+  step(a, fixture(), now, true);
+  db.set("paper", a);
+  r.consume(fixture(), true, now);
+  expect(db.get("control", "")).toBe("paused");
+  db.db.close();
+});
+afterEach(() => vi.restoreAllMocks());
+function demoQuote() {
+  return {
+    ...fixture(),
+    demo: {
+      balance: 10000,
+      equity: 10000,
+      free: 10000,
+      positions: 0,
+      pending: 0,
+      owned: 0,
+    },
+  };
+}
+it("locks uncertain demo intents across restarts, reconciles only exact fills", async () => {
+  const db = s();
+  const call = vi.fn().mockRejectedValue(Error("timeout"));
+  const demo = new Demo(db, { call });
+  demo.armed = true;
+  await expect(demo.observe(demoQuote(), now)).rejects.toThrow("timeout");
+  const pending = db.get("intent", { id: 0, volume: 0 });
+  expect(pending.id).toBeGreaterThan(0);
+  const restarted = new Demo(db, { call });
+  await restarted.observe(demoQuote(), now);
+  const q = demoQuote();
+  Object.assign(q.demo, pending, {
+    positions: 1,
+    owned: 1,
+    tag: pending.id,
+    volume: pending.volume / 2,
+  });
+  await restarted.observe(q, now);
+  expect(db.get("intent", null)).toBeTruthy();
+  Object.assign(q.demo, { volume: pending.volume });
+  await restarted.observe(q, now);
+  expect(db.get("intent", null)).toBeNull();
+  expect(db.get("managed", null)).toBeTruthy();
+  expect(call).toHaveBeenCalledTimes(1);
+  db.db.close();
+});
+it("never touches manual positions or pending orders", async () => {
+  const db = s(),
+    call = vi.fn();
+  const demo = new Demo(db, { call });
+  for (const k of ["positions", "pending"] as const) {
+    demo.armed = true;
+    const q = demoQuote();
+    q.demo[k] = 1;
+    await demo.observe(q, now);
+    expect(demo.armed).toBe(false);
+  }
+  expect(call).not.toHaveBeenCalled();
+  db.db.close();
+});
+it("rejects invalid and unfinished candles", () => {
+  const q = fixture();
+  expect(validate(q)).toBe(q);
+  q.bars[99][0] = now;
+  expect(() => validate(q)).toThrow();
+  q.bars[99][0] = q.bars[98][0];
+  expect(() => validate(q)).toThrow();
+});
+it("computes trend and bounded momentum", () => {
+  const i = indicators(fixture().bars);
+  expect(i.fast).toBeGreaterThan(i.slow);
+  expect(i.rsi).toBeCloseTo(60);
+  expect(i.atr).toBeCloseTo(0.0008);
+});
+function proposal(q = fixture(), a = initial()) {
+  return size(q, a, 1, 1.1001, 1.1071, now);
+}
+it("rounds down and budgets costs", () => {
+  const p = proposal();
+  expect(p.volume).toBe(0.23);
+  expect(p.volume * p.loss).toBeLessThanOrEqual(50);
+});
+it.each(["day", "week", "peak"] as const)("enforces %s limits", (k) => {
+  const a = initial();
+  a[k] = 11000;
+  expect(proposal(fixture(), a).reason).toBe("limit");
+});
+it("rejects minimum, margin, duplicate, stale, wide spread and invalid protection", () => {
+  expect(proposal(fixture(), initial(100)).reason).toBe("capital");
+  expect(proposal({ ...fixture(), margin: 1e6 }).reason).toBe("capital");
+  expect(proposal(fixture(), { ...initial(), last: now }).reason).toBe(
+    "duplicate",
+  );
+  expect(proposal({ ...fixture(), at: now - 20000 }).reason).toBe("stale");
+  expect(proposal({ ...fixture(), ask: 1.103 }).reason).toBe("spread");
+  expect(size(fixture(), initial(), 1, 2, 3, now).reason).toBe("stop");
+  expect(size(fixture(), initial(), 1, 1, 1.103, now).reason).toBe("reward");
+});
+it("paper entry, no widening, exit, no duplicate", () => {
+  const a = initial(),
+    q = fixture();
+  expect(step(a, q, now, true).action).toBe("BUY");
+  const entry = a.position!.entry;
+  step(a, { ...q, bid: entry + 0.002, ask: entry + 0.0021 }, now, true);
+  expect(a.position!.stop).toBe(entry);
+  expect(step(a, q, now, true).action).toBe("CLOSE");
+  expect(step(a, q, now, true).action).toBe("WAIT");
+});
+it("deterministic replay and analytics", () => {
+  expect(replay(fixture(), "trend")).toEqual(replay(fixture(), "trend"));
+  expect(metrics([3, -2, -3, 4])).toMatchObject({
+    net: 2,
+    drawdown: 5,
+    winRate: 0.5,
+  });
+});
+it("manual imports deduplicate, retain evidence and stay outside metrics", () => {
+  const db = s();
+  expect(db.importManual("synthetic alpha", "case")).toBe(1);
+  expect(db.importManual("synthetic alpha", "copy")).toBe(0);
+  expect(db.find("alpha", true)).toHaveLength(1);
+  db.log("decision", { action: "WAIT" });
+  db.consolidate();
+  db.consolidate();
+  expect(db.find()).toHaveLength(2);
+  expect(db.recent("decision")).toHaveLength(1);
+  expect(db.recent("close")).toHaveLength(0);
+  db.db.close();
+});
+it("emergency latch survives resume and blocks worker", async () => {
+  const db = s(),
+    r = new Runtime(db, () => {});
+  r.control("stop");
+  r.control("resume");
+  expect(db.get("control", "")).toBe("stopped");
+  await expect(r.capture()).rejects.toThrow();
+  await expect(r.bridge.call("snapshot")).rejects.toThrow();
+  r.control("reset");
+  expect(db.get("control", "")).toBe("paused");
+  db.db.close();
+});
+it("reserves budget before network access", () => {
+  const db = s();
+  for (let j = 0; j < 10; j++) expect(reserve(db)).toBe(true);
+  expect(reserve(db)).toBe(false);
+  db.db.close();
+});
+it("observer logs no trade and refuses stale snapshots", () => {
+  const db = s(),
+    r = new Runtime(db, () => {});
+  r.consume(fixture(), false, now);
+  expect(db.recent("decision")[0].body).toMatchObject({ action: "WAIT" });
+  expect(() => r.consume(fixture(), false, now + 30000)).toThrow();
+  expect(cfg.mt5).toBe(false);
+  db.db.close();
+});
+it("restores state, preferences, reports and evidence across reopen", async () => {
+  expect(process.env.HA_TEST).toBe("1");
+  const file = root + "/restore-fixture.db";
+  const db = new Store(file);
+  db.set("paper", { streak: 2 });
+  db.remember("preference", "language", "bahasa", "owner");
+  db.log("decision", { action: "WAIT" });
+  reports(db);
+  expect(readFileSync(root + "/reports/AI_DECISION_LOG.md", "utf8")).toContain(
+    "WAIT",
+  );
+  const path = await backup(db);
+  db.db.close();
+  await restore(basename(path));
+  const reopened = new Store();
+  expect(reopened.get("paper", null)).toEqual({ streak: 2 });
+  expect(reopened.find("bahasa").length).toBeGreaterThan(0);
+  reopened.db.close();
+});

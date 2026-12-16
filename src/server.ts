@@ -1,0 +1,271 @@
+import Fastify from "fastify";
+import cookie from "@fastify/cookie";
+import helmet from "@fastify/helmet";
+import websocket from "@fastify/websocket";
+import rate from "@fastify/rate-limit";
+import { Type as T } from "@sinclair/typebox";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  rmSync,
+  statfsSync,
+} from "node:fs";
+import { freemem, totalmem, cpus } from "node:os";
+import { simulate } from "./experiments.js";
+import { Store } from "./store.js";
+import { root, cfg, risk } from "./config.js";
+import { backup, reports } from "./files.js";
+import { Runtime } from "./runtime.js";
+const s = new Store();
+const app = Fastify({
+  logger: {
+    name: "Heisenberg Autonomos",
+    redact: ["req.headers.cookie", "body"],
+  },
+  logController: new Fastify.LogController({ disableRequestLogging: true }),
+  bodyLimit: 8192,
+  ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+});
+const host = "127.0.0.1:" + cfg.port;
+const token = () => randomBytes(32).toString("hex");
+const setup = root + "/setup.token";
+const bootstrap = s.get("owner", null) ? "" : token();
+if (bootstrap) writeFileSync(setup, bootstrap, { mode: 0o600 });
+const sessions = new Map<string, number>();
+const valid = (id = "") => (sessions.get(id) ?? 0) > Date.now();
+const refresh = () => {
+  for (const socket of app.websocketServer.clients)
+    if (socket.readyState === 1) socket.send("refresh");
+};
+await app.register(cookie);
+await app.register(helmet, {
+  contentSecurityPolicy: {
+    directives: {
+      "upgrade-insecure-requests": null,
+      "connect-src": ["'self'", "ws://" + host],
+    },
+  },
+});
+await app.register(rate, { max: 240, timeWindow: 60000 });
+await app.register(websocket, { options: { maxPayload: 256 } });
+app.addHook("onRequest", async (req, res) => {
+  if (
+    req.headers.host !== host ||
+    ((req.method === "POST" || req.headers.upgrade) &&
+      req.headers.origin !== "http://" + host)
+  )
+    return res.code(403).send();
+  res.header("Cache-Control", "no-store");
+  if (req.routeOptions.url?.startsWith("/api/") && !valid(req.cookies.sid))
+    return res.code(401).send();
+});
+app.setErrorHandler((err: Error & { statusCode?: number }, _, res) => {
+  res.code(err.statusCode ?? 500).send({ error: "Request failed" });
+});
+for (const name of [
+  "index.html",
+  ...readdirSync("web/dist/assets")
+    .filter((x) => /^[\w.-]+\.(css|js)$/.test(x))
+    .map((x) => "assets/" + x),
+]) {
+  const bytes = readFileSync("web/dist/" + name);
+  app.get(name === "index.html" ? "/" : "/" + name, (_, r) =>
+    r
+      .type(
+        name.endsWith("js")
+          ? "text/javascript"
+          : name.endsWith("css")
+            ? "text/css"
+            : "text/html",
+      )
+      .send(bytes),
+  );
+}
+app.get("/setup", () => ({ needed: !s.get("owner", null) }));
+app.post<{ Body: { password: string; code: string } }>(
+  "/login",
+  {
+    config: { rateLimit: { max: 6, timeWindow: 60000 } },
+    schema: {
+      body: T.Object(
+        {
+          password: T.String({ minLength: 14, maxLength: 160 }),
+          code: T.String({ maxLength: 64 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+  },
+  async (req, res) => {
+    const owner = s.get<{ salt: string; hash: string } | null>("owner", null);
+    const salt = owner?.salt ?? token();
+    const key = scryptSync(req.body.password, salt, 64, {
+      N: 65536,
+      maxmem: 128 * 1024 * 1024,
+    });
+    if (
+      owner
+        ? !timingSafeEqual(key, Buffer.from(owner.hash, "hex"))
+        : !bootstrap || req.body.code !== bootstrap
+    ) {
+      s.log("auth", { ok: false });
+      return res.code(401).send();
+    }
+    if (!owner) {
+      s.set("owner", { salt, hash: key.toString("hex") });
+      rmSync(setup, { force: true });
+    }
+    for (const id of sessions.keys()) if (!valid(id)) sessions.delete(id);
+    const sid = token();
+    sessions.set(sid, Date.now() + 8 * 3600000);
+    s.log("auth", { ok: true });
+    return res
+      .setCookie("sid", sid, {
+        httpOnly: true,
+        sameSite: "strict",
+        path: "/",
+        maxAge: 28800,
+      })
+      .send({ ok: true });
+  },
+);
+app.post("/api/logout", (req, res) => {
+  sessions.delete(req.cookies.sid!);
+  res.clearCookie("sid", { path: "/" }).send({ ok: true });
+});
+app.get("/api/ws", { websocket: true }, (ws, req) => {
+  const timer = setInterval(() => {
+    if (!valid(req.cookies.sid)) ws.close(1008);
+    else ws.ping();
+  }, 15000);
+  ws.on("message", () => ws.close(1008));
+  ws.on("close", () => clearInterval(timer));
+  ws.send("connected");
+});
+const runtime = new Runtime(s, refresh);
+app.get("/api/state", () => {
+  const disk = statfsSync(root);
+  return {
+    mode: cfg.mode,
+    symbol: cfg.symbol,
+    risk,
+    ai: cfg.ai,
+    control: s.get("control", "running"),
+    ack: s.get("ack", 0),
+    events: s.recent(undefined, 80),
+    market: s.get("market", null),
+    paper: s.get("paper", null),
+    stats: s.get("stats", null),
+    demo: s.get("demo", null),
+    armed: runtime.armed,
+    connected: runtime.connected,
+    usage: s.get("usage", null),
+    health: {
+      cpu: cpus().length,
+      ram: Math.round(100 * (1 - freemem() / totalmem())),
+      diskGB: Math.round((disk.bavail * disk.bsize) / 1e9),
+      uptime: Math.round(process.uptime()),
+    },
+  };
+});
+app.get<{ Querystring: { q?: string } }>(
+  "/api/memory",
+  {
+    schema: {
+      querystring: T.Object({ q: T.Optional(T.String({ maxLength: 80 })) }),
+    },
+  },
+  (req) => s.find(req.query.q),
+);
+app.post<{ Body: { action: string; value?: string } }>(
+  "/api/action",
+  {
+    schema: {
+      body: T.Object(
+        {
+          action: T.String({ maxLength: 30 }),
+          value: T.Optional(T.String({ maxLength: 4000 })),
+        },
+        { additionalProperties: false },
+      ),
+    },
+  },
+  async (req, res) => {
+    const { action, value = "" } = req.body;
+    switch (action) {
+      case "arm-demo":
+        runtime.arm();
+        break;
+      case "pause":
+      case "resume":
+      case "stop":
+      case "reset":
+      case "close":
+        runtime.control(action);
+        break;
+      case "chat":
+      case "preference":
+      case "manual":
+        if (!value.trim() || /sk-[\w-]{16,}|password\s*[:=]/i.test(value))
+          return res.code(400).send();
+        if (action === "manual") s.importManual(value, "dashboard");
+        else {
+          s.remember(action, "Owner", value, "owner");
+          s.log(action, { message: value });
+          if (action === "chat") void runtime.reason();
+        }
+        break;
+      case "disable":
+        s.db
+          .prepare(
+            "UPDATE memory SET status='disabled', updated=?,version=version+1 WHERE id=?",
+          )
+          .run(Date.now(), value);
+        break;
+      case "delete":
+        s.db.prepare("DELETE FROM memory WHERE id=?").run(value);
+        break;
+      case "ack":
+        s.set("ack", Date.now());
+        break;
+      case "backup":
+        await backup(s);
+        break;
+      case "reports":
+        reports(s);
+        break;
+      case "history":
+        await runtime.history();
+        break;
+      case "focus":
+      case "capture":
+        return {
+          image: await runtime.capture(action === "focus"),
+          at: Date.now(),
+        };
+      case "synthetic":
+        simulate(s, "synthetic");
+        break;
+      case "backtest":
+        runtime.replay();
+        break;
+      default:
+        return res.code(400).send();
+    }
+    s.log("audit", { action });
+    refresh();
+    return { ok: true };
+  },
+);
+await app.listen({ host: "127.0.0.1", port: cfg.port });
+runtime.start();
+async function shutdown() {
+  runtime.stop();
+  for (const ws of app.websocketServer.clients) ws.terminate();
+  await app.close();
+  s.db.close();
+}
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
