@@ -1,4 +1,8 @@
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { verifiedBackup } from "./database-backup.js";
+import { basename, dirname, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.js";
@@ -16,7 +20,7 @@ type Pending = {
 };
 
 export function validateNewPassword(password: string, confirm: string) {
-  if (password.length < passwordLimits.minLength)
+  if (Array.from(password).length < passwordLimits.minLength)
     throw Error(
       `Password must be at least ${passwordLimits.minLength} characters`,
     );
@@ -28,7 +32,11 @@ export function validateNewPassword(password: string, confirm: string) {
     throw Error("New password and confirmation do not match");
 }
 
-export function resetOwnerPassword(s: Store, password: string, confirm: string) {
+export function resetOwnerPassword(
+  s: Store,
+  password: string,
+  confirm: string,
+) {
   validateNewPassword(password, confirm);
   if (!s.get<Owner | null>("owner", null))
     throw Error("No owner account exists; complete owner setup first");
@@ -126,7 +134,9 @@ function readerFor(input: Input): Reader {
             pending.lastIndexOf("\n"),
             pending.lastIndexOf("\r"),
           );
-          if (pending.length > last + 1) pending = pending.slice(0, -1);
+          if (filtered) filtered = Array.from(filtered).slice(0, -1).join("");
+          else if (pending.length > last + 1)
+            pending = Array.from(pending).slice(0, -1).join("");
           continue;
         }
         if (ch < " " && ch !== "\r" && ch !== "\n") continue;
@@ -210,8 +220,63 @@ export function releaseInput(input: NodeJS.ReadableStream) {
   readers.get(input)?.close();
 }
 
+function requireOwner(file: string) {
+  const stat = lstatSync(file);
+  if (!stat.isFile() || stat.nlink !== 1 || realpathSync.native(file) !== file)
+    throw Error("Unsafe storage");
+  if (process.platform !== "win32") {
+    if (process.getuid?.() !== stat.uid) throw Error("Owner required");
+    return;
+  }
+  const system = process.env.SystemRoot;
+  if (!system) throw Error("Missing system");
+  execFileSync(
+    resolve(system, "System32/WindowsPowerShell/v1.0/powershell.exe"),
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `
+    $ErrorActionPreference='Stop'
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    $owner=(Get-Acl -LiteralPath $env:OWNER_DB).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    $principal=[Security.Principal.WindowsPrincipal]::new($identity)
+    if ($owner -ne $identity.User.Value -and !($owner -eq 'S-1-5-32-544' -and $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))) { exit 1 }
+  `,
+    ],
+    {
+      windowsHide: true,
+      stdio: "ignore",
+      env: { SystemRoot: system, OWNER_DB: file },
+    },
+  );
+}
+
 async function main() {
-  const store = new Store(process.env.HA_DB ?? root + "/forex.db");
+  const test = process.env.HA_TEST === "1";
+  const file = resolve(test ? (process.env.HA_DB ?? "") : root + "/forex.db");
+  const dir = dirname(file);
+  if (
+    test &&
+    (dirname(dir) !== resolve(tmpdir()) ||
+      !/^ha-owner-reset-[a-z0-9-]+$/i.test(basename(dir)) ||
+      basename(file) !== "forex.db")
+  )
+    throw Error("Invalid fixture");
+  if (
+    process.argv.length !== 2 ||
+    (!test &&
+      (!process.stdin.isTTY ||
+        !process.stdout.isTTY ||
+        !process.stdin.setRawMode ||
+        process.env.HA_DB))
+  )
+    throw Error("Local terminal required");
+  requireOwner(file);
+  const backups = resolve(dir, "backups");
+  mkdirSync(backups, { recursive: true, mode: 0o700 });
+  if (realpathSync.native(backups) !== backups) throw Error("Unsafe storage");
+  const store = new Store(file, true);
   const input = process.stdin as Input;
   try {
     if (!store.get<Owner | null>("owner", null))
@@ -232,6 +297,17 @@ async function main() {
         process.stdout.write((error as Error).message + "\n");
       }
     }
+    const original = store.db
+      .prepare("SELECT v FROM state WHERE k='owner'")
+      .pluck()
+      .get();
+    if (typeof original !== "string") throw Error("Missing owner");
+    await verifiedBackup(
+      store.db,
+      backups,
+      process.env.HA_BACKUP_PASSWORD,
+      original,
+    );
     resetOwnerPassword(store, password, confirm);
     process.stdout.write(
       "Owner password updated. All existing sessions were invalidated. Sign in with the new password.\n",
@@ -256,10 +332,10 @@ if (
   };
   process.once("SIGINT", emergency);
   process.once("SIGTERM", emergency);
-  main().catch((error: unknown) => {
+  main().catch(() => {
     console.error(
       "Owner password reset failed:",
-      error instanceof Error ? error.message : String(error),
+      "Use a local terminal as database owner, stop the server and verify storage and backup permissions.",
     );
     process.exitCode = 1;
   });

@@ -2426,3 +2426,9 @@ Mermaid supplies local numerical research and shadow assessment within the authe
 Research starts with completed EURUSD H1 bars. Validate lineage, timestamps, multi-frame availability and cost units. Compare fixed rules and local classifiers through purged chronological windows and a frozen holdout. Require separate evidence for strategy exits. Preserve uncertainty and mark unavailable results.
 
 Store model versions, decisions and outcomes locally. Separate simulated, archived, imported and observed data. Require explicit approval for shadow promotion or rollback. Automation may collect evidence and train challengers. No Mermaid operation can change risk limits or submit an order. Maintain authenticated controls, diagnostics, restart recovery and regression evidence.
+
+# 55. Automatic Historical Data Acquisition and Real Market Learning
+
+Extend the authenticated Mermaid Data & Indikator workspace with demo-pinned, read-only EURUSD acquisition. Support bounded pages, dates, availability checks, automatic and manual synchronization, missing interval replay, persisted pause/resume/cancel and recovery. Default closed-bar targets are D1 500, H4 1250, H1 4000, M30 8000, M15 16000 and M5 48000. Preserve observed timestamps and original research data.
+
+Display per-frame progress, overlapping coverage after warm-up, validation losses, readiness, current failures, recovery and historical notifications. Require at least 600 H1, 350 synchronized eligible decisions and two target classes. Keep chronological evaluation, frozen holdout, seven strategies, candidate artifacts and manual shadow approval. No synthetic fallback or trading authority. Verify on desktop and mobile with isolated fixtures.

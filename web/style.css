@@ -325,3 +325,47 @@ label,
     padding: 14px;
   }
 }
+.ml .history {
+  background: none;
+  text-align: left;
+  color: inherit;
+  padding: 1rem 0;
+  margin-top: 1.25rem;
+  border-top: 1px solid #275654;
+}
+.history .coverage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+  margin: 1rem 0;
+}
+.history .coverage div {
+  padding: 12px;
+  border: 1px solid #253344;
+  border-radius: 10px;
+  display: grid;
+  gap: 6px;
+  background: #101f2d;
+  font-variant-numeric: tabular-nums;
+}
+.history strong {
+  color: #6edec9;
+}
+.history label {
+  display: grid;
+  gap: 4px;
+  max-width: 100%;
+}
+.history input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  color-scheme: dark;
+}
+.history .frames {
+  margin: 12px 0;
+}
+.history button {
+  white-space: normal;
+  max-width: 100%;
+}

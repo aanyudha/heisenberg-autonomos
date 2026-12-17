@@ -42,7 +42,8 @@ class Unavailable(Exception):
     pass
 
 
-def snapshot(symbol, template, native):
+def connect(symbol, template):
+    """Initialize once and re-verify demo pins. Read-only preparation for data access."""
     global ready
     if not ready:
         path = configured_path()
@@ -65,9 +66,14 @@ def snapshot(symbol, template, native):
     if template['symbol'] != symbol or not mt.symbol_select(symbol, True):
         raise ValueError()
     spec = mt.symbol_info(symbol)
-    tick = mt.symbol_info_tick(symbol)
     if spec.currency_base != 'EUR' or spec.currency_profit != 'USD':
         raise ValueError()
+    return account, terminal, spec
+
+
+def snapshot(symbol, template, native):
+    account, terminal, spec = connect(symbol, template)
+    tick = mt.symbol_info_tick(symbol)
     positions = mt.positions_get()
     orders = mt.orders_get()
     if positions is None or orders is None:
@@ -203,6 +209,55 @@ def submit(symbol, intent, template, native):
     return dict(retcode=response.retcode, order=response.order, deal=response.deal)
 
 
+FRAME_MINUTES = dict(D1=1440, H4=240, H1=60, M30=30, M15=15, M5=5)
+MAX_PAGE = 5000
+
+
+def rates(symbol, intent, template):
+    """Fetch closed historical bars for one timeframe. Use the independently verified session offset from the observer."""
+    connect(symbol, template)
+    frame = intent.get('frame')
+    if frame not in FRAME_MINUTES:
+        raise ValueError()
+    start, end = intent.get('from'), intent.get('to')
+    period = FRAME_MINUTES[frame] * 60000
+    now = int(time.time() * 1000)
+    if (type(start) is not int or type(end) is not int
+            or not 946684800000 <= start < end <= now + 60000
+            or end - start > (MAX_PAGE - 10) * period):
+        raise ValueError()
+    offset = intent.get('offsetMs')
+    if type(offset) is not int or offset % 900000 or not -43200000 <= offset <= 50400000:
+        raise Unavailable('NO_CLOCK')
+    start, end = start + offset, end + offset
+    now += offset
+    bars = mt.copy_rates_range(symbol, getattr(mt, 'TIMEFRAME_' + frame),
+                               datetime.datetime.fromtimestamp((start + 999) // 1000, datetime.timezone.utc),
+                               datetime.datetime.fromtimestamp((end - 1) / 1000, datetime.timezone.utc))
+    connect(symbol, template)
+    if bars is None:
+        raise Unavailable('HISTORY_UNAVAILABLE')
+    if len(bars) > MAX_PAGE:
+        raise ValueError()
+    rows, last = [], 0
+    for b in bars:
+        stamp = int(b['time']) * 1000
+        if not start <= stamp < end:
+            raise ValueError()
+        if stamp + period > now:
+            if stamp > now:
+                raise ValueError()
+            continue
+        o, h, l, c = float(b['open']), float(b['high']), float(b['low']), float(b['close'])
+        if (stamp - last < period or stamp % min(period, 900000)
+                or not all(map(math.isfinite, (o, h, l, c)))
+                or not 0 < l <= min(o, c) <= max(o, c) <= h < 10):
+            raise ValueError()
+        rows.append([stamp, o, h, l, c])
+        last = stamp
+    return rows
+
+
 def capture(focus=False):
     import mss
     import mss.tools
@@ -254,6 +309,11 @@ for line in (sys.stdin if __name__ == '__main__' else ()):
             result = workspace.screenshot(mt.terminal_info().data_path, req['intent'])
         elif req['op'] == 'snapshot':
             result = snapshot(req['symbol'], template, native)
+        elif req['op'] == 'rates':
+            try:
+                result = rates(req['symbol'], req['intent'], template)
+            except ValueError:
+                raise Unavailable('INVALID_RATES')
         elif req['op'] == 'demo' and ready:
             result = submit(req['symbol'], req['intent'], template, native)
         elif req['op'] in ('capture', 'focus') and ready:

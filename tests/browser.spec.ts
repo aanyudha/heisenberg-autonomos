@@ -239,3 +239,121 @@ if (process.env.HA_VERIFY_RESTART === "1")
     expect(end.job.error).toBeUndefined();
     expect(end.counts).toEqual(s.counts);
   });
+test("offline rates fixture · authenticated history, candidate and responsive controls", async ({
+  page,
+}) => {
+  test.setTimeout(300000);
+  await page.goto("/");
+  await page.locator("[name=password]").fill("synthetic local test password");
+  if (await page.locator("[name=code]").count())
+    await page
+      .locator("[name=code]")
+      .fill(
+        readFileSync(
+          "data/browser-" + process.env.HA_RUN_ID + "/setup.token",
+          "utf8",
+        ),
+      );
+  await page.getByText("Lanjutkan").click();
+  await page.locator(".mlCard").click();
+  await page
+    .getByRole("button", { name: "Data & Indikator", exact: true })
+    .click();
+  await page.locator(".ml select").selectOption("observed");
+  await page.evaluate(() => {
+    const marker = document.createElement("strong");
+    marker.textContent = "FIXTURE OFFLINE · DATA SINTETIS";
+    document.body.prepend(marker);
+  });
+  const panel = page.locator(".history");
+  const status = async () =>
+    await (await page.request.get("/api/mermaid/status")).json();
+  const click = async (name: string) => {
+    const button = panel.getByRole("button", { name, exact: true });
+    await expect(button).toBeEnabled({ timeout: 15000 });
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/mermaid/control"), {
+        timeout: 10000,
+      }),
+      button.click({ timeout: 10000 }),
+    ]);
+    expect(response.status(), name).toBe(202);
+  };
+  const done = async () => {
+    await expect(panel.locator("h2").first()).toContainText("complete", {
+      timeout: 30000,
+    });
+    await expect
+      .poll(
+        async () => {
+          const j = (await status()).job;
+          return !j || !!j.end;
+        },
+        { timeout: 90000, intervals: [1000, 2000] },
+      )
+      .toBe(true);
+  };
+  await expect(panel).toBeVisible();
+  await click("Unduh data historis");
+  await expect
+    .poll(async () => (await status()).versions.length, {
+      timeout: 90000,
+      intervals: [1000, 2000],
+    })
+    .toBe(1);
+  expect((await status()).versions[0].automatic).toBe(true);
+  for (const [index, width] of [1366, 390].entries()) {
+    await page.setViewportSize({ width, height: 844 });
+    await click("Periksa ketersediaan histori");
+    await done();
+    await click("Unduh data historis");
+    await click("Jeda");
+    await expect(panel.locator("h2").first()).toContainText("paused");
+    await click("Lanjutkan");
+    await click("Batalkan");
+    await expect(panel.locator("h2").first()).toContainText("idle");
+    await click("Sinkronisasi sekarang");
+    await done();
+    await click("Lengkapi data yang kurang");
+    await done();
+    const day = (d: number) =>
+      new Date(Date.now() - 86400000 * d).toISOString().slice(0, 10);
+    await panel.getByLabel("Dari UTC").fill(day(105 + index * 15));
+    await panel.getByLabel("Sampai UTC").fill(day(1));
+    await click("Unduh data historis");
+    await done();
+    await click("Validasi dataset");
+    await done();
+    const before = await status();
+    expect(before.info.ready).toBe(true);
+    expect(before.info.usable + before.info.rejected).toBe(
+      before.info.rows - 1,
+    );
+    await click("Latih kandidat");
+    await expect
+      .poll(async () => (await status()).versions.length, {
+        timeout: 90000,
+        intervals: [1000, 2000],
+      })
+      .toBe(index + 2);
+    const st = await status();
+    expect(st.active).toBeFalsy();
+    const result = await (
+      await page.request.get("/api/mermaid/comparison/" + st.versions[0].id)
+    ).json();
+    expect(result.folds).toHaveLength(4);
+    expect(Object.keys(result.holdout.scores)).toHaveLength(7);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path:
+        "data/browser-" +
+        process.env.HA_RUN_ID +
+        "/fixture-history-" +
+        width +
+        ".png",
+      fullPage: true,
+    });
+  }
+});

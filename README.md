@@ -23,13 +23,14 @@ The MIT-licensed repository contains public source and templates. All account hi
 
 ## Owner password recovery
 
-If the owner password is forgotten, run from the checkout in the same Windows session while the backend is stopped or running:
+If the owner password is forgotten, run from the checkout as the trusted Windows database owner. Stop the backend with Ctrl+C first and wait for it to exit. For a database owned by the Administrators group use an elevated owner terminal. In PowerShell run
 
 ```powershell
+Set-Location E:\heisenberg-autonomos
 npm run owner:reset-password
 ```
 
-Enter the new password and confirm it. Input is hidden in the terminal. The password must be 14 to 160 characters and both entries must match. The command updates only the existing owner account in data/forex.db, invalidates every existing session through the persisted auth epoch, and records an audit event that never contains the password, salt or hash. Sign in again with the new password. No other database records, configuration, trading history or models are changed. The actual reset must be performed interactively by the owner.
+The command requires an exclusive database lock and verifies a new backup under ignored data/backups before writing. Protect this directory with your OS account. Backups use HA_BACKUP_PASSWORD when configured and otherwise contain private plaintext. Never pass passwords on the command line or via pipes. Enter the new password and confirm it. Input is hidden in the terminal. The password must be 14 to 160 characters and both entries must match. The command updates only the existing owner account in data/forex.db, invalidates every existing session through the persisted auth epoch, and records an audit event that never contains the password, salt or hash. Restart with npm start and sign in again with the new password. No other database records, configuration, trading history or models are changed. The actual reset must be performed interactively by the owner.
 
 ## Section 53 workspace
 

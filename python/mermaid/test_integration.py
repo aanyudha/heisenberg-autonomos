@@ -66,3 +66,20 @@ class IntegrationTests(unittest.TestCase):
         self.assertNotIn('MetaTrader5',sys.modules)
         self.assertNotIn('openai',sys.modules)
         self.assertEqual(m.combine(dict(a=np.array([1]),b=np.array([-1]),c=np.array([0])),np.ones((1,6)),[])['majority'][0],0)
+
+    def test_reasons_partition_every_rejected_slot(self):
+        with patch.multiple(w,np=np,m=m,create=True):
+            b=np.zeros((600,5))
+            b[:,0]=np.arange(600)*m.HOUR+1.7e12
+            valid=np.ones(600,dtype=bool)
+            valid[:199]=False
+            valid[400]=False
+            b[300:,0]+=48*m.HOUR
+            r=w.reasons(b,valid)
+            self.assertEqual(r,dict(warmup=199,gap=1,frames=1))
+            frames={k:np.asarray(v,float) for k,v in m.simulation(2400).items()}
+            bh=frames['H1']
+            _,v,_=m.join(frames)
+            y=m.targets(bh,np.zeros((len(bh),1)),v,m.COST)[1]
+            r=w.reasons(bh,v)
+            self.assertEqual(sum(r.values()),len(bh)-1-len(y))

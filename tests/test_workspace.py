@@ -2,6 +2,7 @@
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -136,6 +137,90 @@ class WorkspaceTests(unittest.TestCase):
                 bridge.snapshot('EURUSD', self.t, True)
             mt.symbol_select.assert_not_called()
             mt.order_send.assert_not_called()
+
+    def _rates_env(self, mt, now):
+        mt.ACCOUNT_TRADE_MODE_DEMO = 0
+        mt.account_info.return_value = Mock(trade_mode=0, login=100, server='srv', currency='USD')
+        mt.terminal_info.return_value = Mock(connected=True)
+        mt.symbol_select.return_value = True
+        mt.symbol_info.return_value = Mock(currency_base='EUR', currency_profit='USD')
+        period = 3600000
+        closed = now - now % period - period
+        bars = [dict(time=(closed - i * period) // 1000, open=1.1, high=1.2, low=1.0, close=1.15)
+                for i in range(3)][::-1]
+        forming = dict(time=(closed + period) // 1000, open=1.1, high=1.2, low=1.0, close=1.1)
+        return bars, forming, period
+
+    def test_rates_reads_only_closed_history_and_never_sends_orders(self):
+        now = int(time.time() * 1000)
+        with patch.object(bridge, 'ready', True), \
+             patch.dict(bridge.os.environ, MT5_ACCOUNT_LOGIN='100', MT5_SERVER='srv'), \
+             patch.object(bridge, 'mt') as mt:
+            bars, forming, period = self._rates_env(mt, now)
+            mt.copy_rates_range.return_value = bars + [forming]
+            rows = bridge.rates('EURUSD', dict(frame='H1', offsetMs=0, **{'from': now - 10 * period, 'to': now}), self.t)
+            self.assertEqual([r[0] for r in rows], [b['time'] * 1000 for b in bars])
+            self.assertTrue(all(r[0] + period <= now for r in rows))
+            mt.copy_rates_range.assert_called_once()
+            mt.order_send.assert_not_called()
+            mt.history_deals_get.assert_not_called()
+            offset = 20700000
+            mt.copy_rates_range.return_value = [dict(b, time=b['time']+offset//1000) for b in bars+[forming]]
+            projected = bridge.rates('EURUSD', {'frame':'H1','from':now-10*period,'to':now,'offsetMs':offset}, self.t)
+            self.assertEqual([r[0]-offset for r in projected], [r[0] for r in rows])
+            mt.positions_get.assert_not_called()
+
+    def test_rates_rejects_bad_frames_windows_and_bars(self):
+        now = int(time.time() * 1000)
+        period = 3600000
+        with patch.object(bridge, 'ready', True), \
+             patch.dict(bridge.os.environ, MT5_ACCOUNT_LOGIN='100', MT5_SERVER='srv'), \
+             patch.object(bridge, 'mt') as mt:
+            bars, _forming, _ = self._rates_env(mt, now)
+            mt.copy_rates_range.return_value = bars
+            for intent in (dict(frame='M1', **{'from': now - 1000, 'to': now}),
+                           dict(frame='H1', offsetMs=0, **{'from': now, 'to': now}),
+                           dict(frame='H1', offsetMs=0, **{'from': now - 1000, 'to': now + 120000}),
+                           dict(frame='H1', offsetMs=0, **{'from': 'x', 'to': now})):
+                with self.assertRaises(ValueError):
+                    bridge.rates('EURUSD', intent, self.t)
+            mt.copy_rates_range.return_value = bars[:1] + [dict(time=bars[0]['time'] + 1, open=1.1,
+                                                               high=1.2, low=1.0, close=1.1)]
+            with self.assertRaises(ValueError):
+                bridge.rates('EURUSD', dict(frame='H1', offsetMs=0, **{'from': now - 10 * period, 'to': now}), self.t)
+            mt.copy_rates_range.return_value = None
+            with self.assertRaises(bridge.Unavailable):
+                bridge.rates('EURUSD', dict(frame='H1', offsetMs=0, **{'from': now - 10 * period, 'to': now}), self.t)
+
+    def test_rates_rechecks_pin_and_requires_offset(self):
+        now = int(time.time()*1000)
+        with patch.object(bridge, 'ready', True), \
+             patch.dict(bridge.os.environ, MT5_ACCOUNT_LOGIN='100', MT5_SERVER='srv'), \
+             patch.object(bridge, 'mt') as mt:
+            bars, _, period = self._rates_env(mt, now)
+            intent = {'frame':'H1', 'from':now-10*period, 'to':now}
+            with self.assertRaisesRegex(bridge.Unavailable, 'NO_CLOCK'):
+                bridge.rates('EURUSD', intent, self.t)
+            mt.copy_rates_range.assert_not_called()
+            mt.copy_rates_range.return_value = bars
+            mt.account_info.side_effect = [mt.account_info.return_value, Mock(trade_mode=2)]
+            with self.assertRaisesRegex(bridge.Unavailable, 'ACCOUNT_CHANGED'):
+                bridge.rates('EURUSD', dict(intent, offsetMs=0), self.t)
+
+    def test_rates_requires_demo_account_pin(self):
+        now = int(time.time() * 1000)
+        with patch.object(bridge, 'ready', True), \
+             patch.dict(bridge.os.environ, MT5_ACCOUNT_LOGIN='100', MT5_SERVER='srv'), \
+             patch.object(bridge, 'mt') as mt:
+            bars, _forming, period = self._rates_env(mt, now)
+            mt.copy_rates_range.return_value = bars
+            mt.account_info.return_value = Mock(trade_mode=2, login=100, server='srv', currency='USD')
+            with self.assertRaisesRegex(bridge.Unavailable, 'ACCOUNT_CHANGED'):
+                bridge.rates('EURUSD', dict(frame='H1', offsetMs=0, **{'from': now - 10 * period, 'to': now}), self.t)
+            mt.copy_rates_range.assert_not_called()
+            mt.account_info.return_value = Mock(trade_mode=0, login=100, server='other', currency='USD')
+            with self.assertRaisesRegex(bridge.Unavailable, 'ACCOUNT_CHANGED'):
+                bridge.rates('EURUSD', dict(frame='H1', offsetMs=0, **{'from': now - 10 * period, 'to': now}), self.t)
 
 
 if __name__ == '__main__':

@@ -24,6 +24,7 @@ import {
 } from "./engine.js";
 import { advise, inspectVision } from "./ai.js";
 import { backup, reports } from "./files.js";
+import { classify, type Failure } from "./failure.js";
 export class Runtime {
   bridge = new Bridge();
   connected = false;
@@ -117,6 +118,11 @@ export class Runtime {
       s.set("control", next);
       s.log("control", { action, old, next });
     })();
+    if (
+      next !== "running" &&
+      this.mermaid?.history?.state().status === "running"
+    )
+      this.mermaid.history.control("backfill-pause");
     if (next === "stopped") {
       this.connected = false;
       this.request?.abort();
@@ -479,12 +485,33 @@ export class Runtime {
         await backup(s);
         if (!this.ended) s.set("maintenance", today);
       }
+      const prior = s.get<Failure | null>("failure", null);
+      if (!this.ended && prior && inspected && this.connected) {
+        s.set("lastRecovered", {
+          ...classify(prior.reason),
+          at: prior.at,
+          recoveredAt: Date.now(),
+        });
+        s.set("failure", null);
+        s.log("failure-recovered", {
+          kind: prior.kind,
+          reason: prior.reason,
+          downMs: Date.now() - prior.at,
+        });
+      }
     } catch (err) {
       if (this.ended) return;
       this.failures = Math.min(5, this.failures + 1);
+      const failure = classify(
+        inspected?.inspection.clock?.status === "FUTURE"
+          ? "FUTURE"
+          : err instanceof Error
+            ? err.message
+            : "",
+      );
+      const { reason } = failure;
       if (s.get<string>("control", "running") !== "stopped") {
         cycle?.end("WAIT", Math.min(60000, 2000 * 2 ** this.failures));
-        const reason = err instanceof Error ? err.message : "Unavailable";
         s.set("inspection", {
           ...(inspected?.inspection ?? { terminal: false }),
           reason,
@@ -493,7 +520,19 @@ export class Runtime {
       }
       this.connected = false;
       this.demo.armed = false;
-      if (!this.ended) s.alert("Pemeriksaan sistem gagal. Entri diblokir.");
+      if (!this.ended) {
+        const prev = s.get<Failure | null>("failure", null);
+
+        if (!prev || prev.kind !== failure.kind || prev.reason !== reason) {
+          s.set("failure", { ...failure, reason, at: Date.now() });
+          s.log("failure", {
+            kind: failure.kind,
+            reason,
+            hint: failure.hint,
+          });
+          s.alert(failure.message);
+        }
+      }
     } finally {
       if (!this.ended) {
         this.refresh();

@@ -1,3 +1,36 @@
+# Section 55 · 2026-12-17 · current handoff
+
+Objective and status. Continue the 18 OpenCode changes on main at 76276ac and secure local owner recovery. M1–M7 implemented and verified offline. Earlier notes below are chronological evidence, superseded by this entry. No staged files, commits, branch changes or pushes by this session.
+
+Architecture. The separate demo-pinned rates bridge consumes verified observer clock evidence. Raw bars and the session offset stay in history.db. The Store checkpoints progress, restores interrupted work as paused and queues validation. Only closed synchronized decisions enter observed research. Training remains shadow-only with manual promotion. The owner CLI requires local ownership and an exclusive existing database, verifies a backup first, rotates credentials and revokes sessions atomically.
+
+Verification. Typecheck, lint, production build, both isolated doctor commands and git diff --check passed. Vitest 77/77, Python Mermaid 22/22, Python bridge 12/12 and Playwright 3/3 at 1366 and 390 widths passed. Additional full-target simulated run reached 3800 eligible decisions from 4000 H1 and seven holdout strategies with no active model. See docs/VERIFICATION.md. No owner reset, real acquisition, broker probe, order or paid API call performed.
+
+Pending external validation. No unfinished local compile or test fixes. Broker limits, seasonal offsets, availability of the native clock and actual synchronized sample count remain unverified. A current offset cannot reconstruct historical DST. Duplicate disagreements fail closed. Backups are plaintext unless HA_BACKUP_PASSWORD is configured. Keep all evidence private.
+
+Exact next steps. Owner stops the server and runs npm run owner:reset-password if required, then npm start. Use the existing demo terminal and HAObserver, check the owner pin and clock, open Mermaid → Data & Indikator → Observasi MT5. Probe availability, resume any paused checkpoint or download history, repair and validate, then inspect or train a candidate and compare. Preserve observer and shadow restrictions. See docs/MERMAID.md. No authorization to enable trading or promote a model.
+
+Added or recovered untracked files. python/mermaid/test_history_merge.py, src/failure.ts, src/history.ts, tests/failure.test.ts, tests/history.test.ts, web/HistoryPanel.tsx
+
+Modified files including preserved OpenCode edits. .env.example, AGENTS.md, ARCHITECTURE.md, README.md, ROADMAP.md, SCOPE.md, docs/ACCEPTANCE.md, docs/MERMAID.md, docs/SESSION_HANDOFF.md, docs/VERIFICATION.md, package.json, playwright.config.ts, python/bridge.py, python/mermaid/test_integration.py, python/mermaid/worker.py, src/analysis.ts, src/bridge.ts, src/diagnostics.ts, src/mermaid-worker.ts, src/mermaid.ts, src/reset-cli.ts, src/runtime.ts, src/server.ts, src/store.ts, tests/browser.spec.ts, tests/offline.mjs, tests/owner-reset.test.ts, tests/test_workspace.py, web/Mermaid.tsx, web/Workspace.tsx, web/main.tsx, web/style.css
+
+Deleted files. None.
+
+## Section 55 · M6 first pass
+Fixed transient dashboard refresh errors incorrectly showing setup, throttled WS refresh and tested both 1366 and 390 widths. Playwright 3/3 passed, observed fixture produced 3 candidates and no promotion. Both isolated doctors returned 0, broker not checked. Added storage isolation, interrupted checkpoint test, pin recheck and backup failure coverage. Next final regression and documentation.
+
+## Section 55 · M5
+HistoryPanel added to Mermaid Data & Indikator with range, acquisition, recovery, quality and training controls. Restart cleanup fixed. Vitest 74/74 and production build passed. Next run new Playwright isolated rates scenario and repeat all checks.
+
+## Section 55 · M1–3 revisions
+Dedicated bridge, session-offset ranges, persistent controls and bounded SQL merge wired to observed validation. Bridge 11/11 and Mermaid 22/22 passed. Typecheck and lint passed. Vitest 71/72 with shared Store closed before second history teardown. Next fix teardown and exercise authenticated UI.
+
+## Section 55 · M4 implementation
+Sanitized failure codes and recovery state, skipped-poll guard and typed raw time fixture in failure/runtime/server and workspace UI. Next verify together with rate pagination.
+
+## Recovery · 76276ac
+Owner reset hardened in store.ts and reset-cli.ts. Verified backup, exclusive WAL and OS identity checks. 9 isolated tests passed. No production reset. Next complete OpenCode Section 55 diagnostics and acquisition.
+
 # Section 54 · Mermaid
 
 Baseline 513c7df. Owner had committed the Section 53 work. Initial staged and unstaged diffs empty, only the owner specification was untracked. Preserve it locally and keep it out of Git. No broker contact, chart setup or paid calls for this task. Keep earlier evidence below historical. The local ML lifecycle has now been exercised in isolation. Earlier next-step notes below record the sequence of work.
@@ -24,6 +57,22 @@ Milestone 8. Final local checks passed on 17 December 2026. npm run mermaid:test
 
 - Root cause: package.json referenced src/reset-cli.ts and tests/owner-reset.test.ts but neither file existed. Added the interactive reset CLI on the existing scrypt owner-auth path, the auth epoch so a running server invalidates sessions across processes, and eight tests including two spawned CLI runs. npm run typecheck, npm run lint, npm test (63), npm run build and non-probing npm run doctor passed on Node 24.6.0. The command was exercised only with empty input and a fresh temporary database; both guard paths failed closed without writing.
 - Unresolved checks: the real interactive reset against data/forex.db must be performed by the owner. Session invalidation through the auth epoch requires the rebuilt server; a process running the previous build only invalidates its sessions on restart. Observer mode, demo-only execution and the owner-only Git policy are unchanged. All changes remain unstaged for owner review.
+
+## Section 55 historical backfill — Milestone 1, 17 December 2026
+
+- Root cause fixed at the source: python/workspace.py collect() snapshots only the latest 500 bars per timeframe, so M5 covered about 1.8 days while H1 covered about 20 days; common coverage collapsed to about 43 H1 bars, below the 600-sample warmup. Section 55 adds a bounded historical acquisition path instead of enlarging the snapshot.
+- python/bridge.py gained the `rates` operation: closed-bar-only reads through copy_rates_range, paginated at 5000 bars per page with a 4990-slot window, after a light demo-account pin check factored out of snapshot(). No charts, clock, order_send or history deals are touched. tests/test_workspace.py gained three tests (closed-bars-only, frame/window validation, pin requirement); the Python suite passes 11/11.
+- src/history.ts added the History engine: SQLite store data/mermaid/history.db keyed by (tf, raw broker UTC ms), owner-driven control through the existing Mermaid control boundary (backfill, backfill-pause, backfill-cancel), backward pagination from now, two-consecutive-empty-page or year-2000 floor exhaustion, restart recovery from running to paused, token-based loop termination so pause/cancel cannot race a second loop, and per-row validation that fails closed with INVALID_RATES. Targets: D1 500, H4 1250, H1 4000, M30 8000, M15 16000, M5 48000.
+- src/server.ts constructs History after Runtime, assigns mermaid.history and awaits history.stop() during shutdown. Mermaid.summary now returns the acquisition state as `history`.
+- tests/history.test.ts added six tests: full pagination to targets, pause/resume/cancel without losing bars, restart recovery, exhaustion at a simulated broker boundary, malformed-row fail-closed, and Mermaid control routing. The test script lists the file explicitly. npm test passes 69/69; typecheck, lint clean.
+- Unresolved checks: Mermaid dashboard acquisition controls (Milestone 5), worker merge of stored bars into the dataset (Milestone 2), readiness reason breakdown (Milestone 3), runtime failure classification (Milestone 4), full verification and documentation remain. Nothing has been run against a real broker; bridge `rates` was only exercised through mocks.
+
+## Section 55 historical backfill — Milestones 2 and 3, 17 December 2026
+
+- python/mermaid/worker.py now merges acquired history inside the worker process only, never over IPC, HTTP or WebSocket. history_rows() opens data/mermaid/history.db strictly read-only through a SQLite URI and rejects unknown frames or malformed rows with INVALID_ROWS. merge_history() projects stored raw broker times onto the observed UTC axis using one offset from the newest observed bar (zero when no observation exists, keeping the UTC axis), deduplicates by raw with observed rows winning, prefers observed rows on equal projected times, drops only history rows that break the frame grid or a 23-hour DST seam, and bounds each frame at max(HARD_CAP, observed length) so observed-only datasets are never truncated. HARD_CAPS are D1 500, H4 1250, H1 4900, M30 8000, M15 16000, M5 59000. observed.json stays unmerged on disk; only the in-memory return carries history.
+- python/mermaid/test_history_merge.py added nine tests: axis projection with observed winning on duplicates, observed-only input unchanged without a store, disk merge while saving observed unmerged, DST seam drop, future-bar fail-closed through m.check, cap bounds that never drop observed rows, store reads with unknown-frame rejection, a no-look-ahead features prefix property, and a full run() validate reporting reasons over merged data. tests/test_integration.py added the reasons partition test. npm run mermaid:test passes 22/22.
+- Readiness reasons (Milestone 3): worker.reasons() partitions every rejected decision slot by precedence — warmup (index below 199), gap (non-hourly H1 step), then frame availability — so warmup + gap + frames equals rejected exactly. info.reasons is emitted on every observed run and src/mermaid-worker.ts declares it optional on the Info type.
+- Unresolved checks: runtime failure classification (Milestone 4), dashboard acquisition controls (Milestone 5), full verification and documentation remain. The merge has only been exercised with synthetic and temporary SQLite fixtures, not a live terminal.
 
 ## Current scope, decisions and evidence
 

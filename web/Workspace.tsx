@@ -5,6 +5,14 @@ export type WorkspaceState = {
   historical?: string;
   analysis: Review | null;
   inspection: (Partial<Review["inspection"]> & { reason?: string }) | null;
+  recovered?: { reason: string; recoveredAt: number } | null;
+  failure: {
+    kind: string;
+    reason: string;
+    message: string;
+    hint: string;
+    at: number;
+  } | null;
   workflow: { stage: string; action: string; trace: string[] } | null;
   template: Review["template"];
   native: boolean;
@@ -229,6 +237,23 @@ export function Workspace({
               "Check the demo session, pin, HAObserver and Windows time. Run",
             )}{" "}
             <code>npm run doctor -- --probe</code>
+          </p>
+        )}
+        {!demo && w.recovered && (
+          <p>
+            {t("Pulih", "Recovered")} · {w.recovered.reason} ·{" "}
+            {new Date(w.recovered.recoveredAt).toLocaleString()}
+          </p>
+        )}
+        {!demo && w.failure && (
+          <p role="alert">
+            {t("Aktif", "Active")} · {w.failure.message}{" "}
+            <small>
+              {t("Sejak", "Since")} {new Date(w.failure.at).toISOString()} ·{" "}
+              {w.failure.reason}
+            </small>
+            <br />
+            <small>{w.failure.hint}</small>
           </p>
         )}
         {json(

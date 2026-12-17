@@ -35,7 +35,10 @@ export type Snapshot = Quote & {
     charts: Record<string, Evidence> | null;
   };
 };
-export function verifiedTime(q: Snapshot, now: number) {
+export function verifiedClock(
+  q: Pick<Snapshot, "inspection" | "at">,
+  now: number,
+) {
   const c = q.inspection?.clock;
   if (!c || c.status !== "CURRENT" || !c.sample) return false;
   const { gmt, trade, current } = c.sample,
@@ -59,7 +62,14 @@ export function verifiedTime(q: Snapshot, now: number) {
     c.at === q.at &&
     c.checkedAt - q.at === c.tickAgeMs &&
     c.tickAgeMs >= 0 &&
-    now - q.at <= 10000 &&
+    now - q.at <= 10000
+  );
+}
+export function verifiedTime(q: Snapshot, now: number) {
+  const offset = q.inspection?.clock?.offsetSeconds;
+  return (
+    offset !== undefined &&
+    verifiedClock(q, now) &&
     frames.every((key) => {
       const raw = q.rawTimes?.[key],
         chart = q.inspection.charts?.[key];

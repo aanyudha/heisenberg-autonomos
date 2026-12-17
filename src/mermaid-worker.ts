@@ -74,6 +74,9 @@ export type Info = {
   matured: number;
   rows: number;
   rejected: number;
+  missingByFrame?: Record<string, number>;
+  flat?: number;
+  reasons?: { warmup: number; gap: number; frames: number };
   gaps: number;
   longGaps: number;
   missing: string[];

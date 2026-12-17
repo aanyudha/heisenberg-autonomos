@@ -14,6 +14,7 @@ import {
   type Report,
   type Health,
 } from "./mermaid-worker.js";
+import { historyActions, type AcquireState, type History } from "./history.js";
 
 export const sources = ["observed", "archive", "import", "synthetic"] as const;
 export type Source = (typeof sources)[number];
@@ -31,6 +32,7 @@ export const actions = [
   "rollback",
   "predict",
   "advance",
+  ...historyActions,
 ] as const;
 export type Action = (typeof actions)[number];
 export const workspace = createHash("sha256")
@@ -83,6 +85,8 @@ type State = {
 };
 type Control = {
   action: Action;
+  from?: number;
+  to?: number;
   source?: Source;
   confirm?: boolean;
   version?: string;
@@ -223,6 +227,8 @@ export function summary(s: Store, key = source(s)) {
     shadow: true,
     execution: false,
     job,
+    historyUnavailable: s.get("ml:historyUnavailable", false),
+    history: s.get<AcquireState | null>("ml:history", null),
     health,
     cpuCount: cpus().length,
     freeMB: Math.floor(freemem() / 1048576),
@@ -317,6 +323,7 @@ function reason(e: unknown) {
 export class Mermaid {
   controller?: AbortController;
   running?: Promise<void>;
+  history?: History;
   constructor(
     public s: Store,
     public notify = () => {},
@@ -374,12 +381,26 @@ export class Mermaid {
     if (c.action === "pause" || c.action === "resume") {
       s.set("ml:paused", c.action === "pause");
       s.log("mermaid", { action: c.action });
+      if (c.action === "resume") this.flushHistory();
       this.notify();
       return;
     }
     if (s.db.prepare("SELECT 1 FROM mermaid_jobs WHERE id=?").get(c.request))
       return;
+    const command = historyActions.find((a) => a === c.action);
+    if (command) {
+      if (!this.history || !ml.enabled || !validConfig())
+        throw Error("DISABLED");
+      this.history.control(command, c.from, c.to);
+      return;
+    }
     if (this.controller) throw Error("BUSY");
+    if (
+      key === "observed" &&
+      ["train", "validate"].includes(c.action) &&
+      this.history?.state().status === "running"
+    )
+      throw Error("BUSY");
     if (c.action === "source") {
       if (!c.source || !sources.includes(c.source)) throw Error("SOURCE");
       s.set("ml:source", c.source);
@@ -422,6 +443,33 @@ export class Mermaid {
       throw Error("UNTRAINED");
     this.launch(key, c.action, c.request, undefined, c.version, c.hours);
   }
+  historyReady() {
+    this.s.set("ml:validateHistory", true);
+    this.flushHistory();
+  }
+  private flushHistory() {
+    if (
+      this.controller ||
+      this.s.get("ml:historyUnavailable", false) ||
+      !this.s.get("ml:validateHistory", false) ||
+      this.s.get("ml:paused", false) ||
+      this.s.get<string>("control", "running") !== "running" ||
+      !ml.enabled ||
+      !validConfig() ||
+      this.history?.state().status === "running"
+    )
+      return;
+    this.launch(
+      "observed",
+      "validate",
+      randomUUID(),
+      undefined,
+      undefined,
+      1,
+      true,
+    );
+    this.s.set("ml:validateHistory", false);
+  }
   observe(q: Snapshot, conflicts: string[]) {
     if (
       this.s.get<string>("control", "running") !== "running" ||
@@ -440,6 +488,9 @@ export class Mermaid {
       !verifiedTime(q, Date.now())
     )
       return;
+    this.flushHistory();
+    if (this.controller) return;
+    this.history?.tick();
     const st = state(this.s, "observed");
     const at = q.frames.H1.at(-1)![0];
     if (st.lastBar === at) return;
@@ -538,7 +589,13 @@ export class Mermaid {
             ].includes(st.error ?? "")
           )
             delete st.error;
-          if (r.info) st.info = r.info;
+          if (r.info) {
+            if (key === "observed" && !r.info.ready && st.info?.ready !== false)
+              s.alert(
+                "Mermaid · INSUFFICIENT_DATA · Periksa cakupan dan validasi di Data & Indikator.",
+              );
+            st.info = r.info;
+          }
           if (r.blocker === "STALE_MODEL") st.error = r.blocker;
           if (
             action === "collect" &&
@@ -571,6 +628,11 @@ export class Mermaid {
             s.db
               .prepare("INSERT INTO mermaid_models VALUES(?,?,?)")
               .run(modelId, key, JSON.stringify(r.report));
+            s.alert(
+              "Mermaid · " +
+                key +
+                " · Kandidat dan laporan tersedia. Tinjau sebelum persetujuan manual.",
+            );
           }
           if (
             (action === "compare" || action === "evaluate") &&
@@ -593,7 +655,10 @@ export class Mermaid {
             job: id,
           });
           schedule =
-            ["collect", "advance"].includes(action) &&
+            (["collect", "advance"].includes(action) ||
+              (auto && action === "validate")) &&
+            (key !== "observed" ||
+              this.history?.state().status !== "running") &&
             s.get<string>("control", "running") === "running" &&
             retrain(st, Date.now()) &&
             !s.get("ml:paused", false) &&
@@ -615,7 +680,7 @@ export class Mermaid {
               old.error = job.error;
               old.lastBar = undefined;
             }
-            if (approval || action === "collect")
+            if (auto || approval || action === "collect")
               s.alert("Mermaid · " + job.error + " · " + key);
           }
           s.set("ml:" + key, old);
@@ -635,6 +700,7 @@ export class Mermaid {
             1,
             true,
           );
+        else if (!controller.signal.aborted) this.flushHistory();
       }
     })();
   }

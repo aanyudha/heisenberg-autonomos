@@ -25,7 +25,7 @@ import { preview } from "./illustration.js";
 import { native, frames } from "./template.js";
 import { simulate } from "./experiments.js";
 import { Store } from "./store.js";
-import { root, cfg, risk } from "./config.js";
+import { root, cfg, risk, ml } from "./config.js";
 import { backup, reports } from "./files.js";
 import { diagnostics } from "./diagnostics.js";
 import { Runtime } from "./runtime.js";
@@ -155,8 +155,23 @@ app.get("/api/ws", { websocket: true }, (ws, req) => {
   ws.send("connected");
 });
 import { Mermaid, summary, actions, sources } from "./mermaid.js";
+import { History } from "./history.js";
 const mermaid = new Mermaid(s, refresh);
 const runtime = new Runtime(s, refresh, mermaid);
+import { Bridge } from "./bridge.js";
+if (ml.enabled) {
+  try {
+    mermaid.history = new History(s, new Bridge(), refresh, () =>
+      mermaid.historyReady(),
+    );
+    s.set("ml:historyUnavailable", false);
+  } catch {
+    s.set("ml:historyUnavailable", true);
+    s.alert(
+      "Histori · STORAGE · Periksa izin, ruang dan integritas history.db lalu mulai ulang.",
+    );
+  }
+}
 app.get("/api/mermaid/status", () => summary(s));
 app.get("/api/mermaid/jobs", () =>
   s.db
@@ -180,6 +195,8 @@ app.post<{ Body: Parameters<Mermaid["control"]>[0] }>(
           request: T.String({ format: "uuid" }),
           action: T.Union(actions.map((x) => T.Literal(x))),
           source: T.Optional(T.Union(sources.map((x) => T.Literal(x)))),
+          from: T.Optional(T.Integer()),
+          to: T.Optional(T.Integer()),
           version: T.Optional(T.String({ format: "uuid" })),
           confirm: T.Optional(T.Boolean()),
           hours: T.Optional(T.Union([T.Literal(1), T.Literal(24)])),
@@ -254,6 +271,8 @@ app.get("/api/state", () => {
       )?.message,
       inspection: s.get("inspection", null),
       analysis: s.get("analysis", null),
+      failure: s.get("failure", null),
+      recovered: s.get("lastRecovered", null),
       vision: s.get("vision", null),
       workflow: s.get("workflow", null),
       post: s.get("postTrade", null),
@@ -381,6 +400,7 @@ async function shutdown() {
   runtime.stop();
   mermaid.stop();
   await mermaid.running;
+  await mermaid.history?.stop();
   for (const ws of app.websocketServer.clients) ws.terminate();
   await app.close();
   s.db.close();

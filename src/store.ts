@@ -13,9 +13,24 @@ const events = sqliteTable("events", {
 export class Store {
   db: Database.Database;
   orm: ReturnType<typeof drizzle>;
-  constructor(file = root + "/forex.db") {
-    const db = (this.db = new Database(file));
+  constructor(file = root + "/forex.db", recovery = false) {
+    const db = (this.db = new Database(
+      file,
+      recovery ? { fileMustExist: true, timeout: 0 } : {},
+    ));
+    if (recovery) {
+      try {
+        db.pragma("locking_mode=EXCLUSIVE");
+        db.exec("BEGIN EXCLUSIVE; COMMIT");
+        if (db.pragma("user_version", { simple: true }) !== 1)
+          throw Error("Invalid database");
+      } catch {
+        db.close();
+        throw Error("Stop the server and check the database");
+      }
+    }
     this.orm = drizzle(db);
+    if (recovery) return;
     db.pragma("journal_mode=WAL");
     db.pragma("synchronous=FULL");
     const v = db.pragma("user_version", { simple: true });

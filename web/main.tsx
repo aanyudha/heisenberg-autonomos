@@ -98,9 +98,18 @@ function App() {
   async function load() {
     try {
       set(await api("api/state"));
-    } catch {
-      set(undefined);
-      first((await api("setup")).needed);
+    } catch (err) {
+      if (err instanceof Error && err.message === "401") {
+        set(undefined);
+        first((await api("setup")).needed);
+      } else {
+        fail(
+          t(
+            "Pembaruan tertunda. Periksa koneksi lokal.",
+            "Update delayed. Check local connectivity.",
+          ),
+        );
+      }
     }
   }
   const auth = !!state;
@@ -117,12 +126,17 @@ function App() {
     if (!auth) return;
     let done = false,
       ws: WebSocket,
-      timer: number;
+      timer: number,
+      pending: number | undefined;
     function connect() {
       ws = new WebSocket("ws://" + location.host + "/api/ws");
       ws.onmessage = () => {
         net(true);
-        void load();
+        if (pending === undefined)
+          pending = window.setTimeout(() => {
+            pending = undefined;
+            void load();
+          }, 250);
       };
       ws.onclose = () => {
         net(false);
@@ -133,6 +147,7 @@ function App() {
     return () => {
       done = true;
       clearTimeout(timer);
+      clearTimeout(pending);
       ws.close();
     };
   }, [auth]);
@@ -375,9 +390,20 @@ function App() {
             </button>
           )}
           {error && <p>{error}</p>}
+          {state.workspace.failure && (
+            <article role="alert">
+              <strong>
+                {t("Aktif", "Active")} · {state.workspace.failure.reason}
+              </strong>
+              <p>
+                {state.workspace.failure.message} {state.workspace.failure.hint}
+              </p>
+            </article>
+          )}
           {state.events.some((e) => e.kind === "alert" && e.at > state.ack) && (
             <article>
               <strong>
+                {t("Riwayat", "History")} ·{" "}
                 {state.events.find((e) => e.kind === "alert")?.body.message}
               </strong>{" "}
               <button onClick={() => act("ack")}>
@@ -572,7 +598,13 @@ function App() {
               <button onClick={() => act("reports")}>
                 {t("Buat laporan", "Generate reports")}
               </button>
-              {timeline(["audit", "auth", "alert"])}
+              {timeline([
+                "audit",
+                "auth",
+                "alert",
+                "failure",
+                "failure-recovered",
+              ])}
             </>
           )}
         </main>

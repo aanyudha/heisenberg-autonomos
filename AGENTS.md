@@ -46,3 +46,7 @@ Continue the current Section 53 implementation without creating any Git commits.
 ## Section 53 development
 
 Preserve the owner-only Git policy above. Keep workspace.json versioned and preserve every earlier scope section. Never give MQL5 chart components trading authority. Keep the Python adapter independent and demo-only. Test native changes with mocks, compile the three reviewed MQL5 sources when MetaEditor is available and document real-environment evidence separately. Use the verification procedure in docs/WORKSPACE.md. Do not attach components, enable a broker session or submit orders during development.
+
+## Section 55 development
+
+Preserve the Git policy, private data boundary and Sections 1–54. Keep historical EURUSD reads isolated from operational snapshots and require demo identity, measured session time and closed bars. Use deterministic offline fixtures under isolated test profiles for acquisition, restart and browser checks. Keep shadow promotion manual. Record real evidence separately from test results. Do not run password recovery against the owner's data during tests. Update docs/SESSION_HANDOFF.md at each milestone.

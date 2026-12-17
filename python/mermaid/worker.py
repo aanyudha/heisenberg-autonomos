@@ -70,6 +70,107 @@ def contract(value):
     return value
 
 
+# Stored bars are bounded per frame so the merged dataset stays inside the
+# worker JSON limits and below m.check's 60000 row guard.
+HARD_CAPS = dict(D1=500, H4=1250, H1=4900, M30=8000, M15=16000, M5=59000)
+
+
+def history_rows(with_offset=False):
+    """Read-only view of the owner's acquired bars keyed by frame."""
+    path = DATA / 'history.db'
+    if not path.is_file() or path.is_symlink():
+        return ({}, None) if with_offset else {}
+    import sqlite3
+    uri = path.resolve().as_uri() + '?mode=ro'
+    con = sqlite3.connect(uri, uri=True, timeout=5)
+    try:
+        con.execute('BEGIN')
+        if any(k not in HARD_CAPS for k, in con.execute("SELECT DISTINCT tf FROM bars")):
+            raise ValueError('INVALID_ROWS')
+        offset = None
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='projection'").fetchone():
+            meta = con.execute("SELECT offsetMs FROM projection WHERE id=1").fetchone()
+            if meta:
+                offset = meta[0]
+                if type(offset) is not int or offset % 900000 or not -43200000 <= offset <= 50400000:
+                    raise ValueError('INVALID_ROWS')
+        rows = []
+        for frame, cap in HARD_CAPS.items():
+            rows.extend(reversed(con.execute(
+                'SELECT tf,raw,o,h,l,c FROM bars WHERE tf=? ORDER BY raw DESC LIMIT ?',
+                (frame, cap)).fetchall()))
+    finally:
+        con.close()
+    out = {}
+    for tf, raw, o, h, l, c in rows:
+        if tf not in HARD_CAPS or type(raw) is not int \
+                or any(type(v) not in (int, float) for v in (o, h, l, c)):
+            raise ValueError('INVALID_ROWS')
+        out.setdefault(tf, []).append([raw, o, h, l, c])
+    return (out, offset) if with_offset else out
+
+
+def merge_history(prior, hist, projection=None):
+    """Project acquired history onto the observed UTC axis and merge it in.
+
+    One offset from the newest observed bar keeps every frame aligned.
+    Observed rows win on raw duplicates and on equal projected times, and
+    only history rows are ever dropped, so observed-only data is unchanged.
+    """
+    if not hist:
+        return prior
+    newest = None
+    for rows in prior.values():
+        for r in rows:
+            if newest is None or r[0] > newest[0]:
+                newest = r
+    offset = projection if projection is not None else ((newest[5] - newest[0]) if newest else 0)
+    merged = {}
+    for tf in set(prior) | set(hist):
+        obs = prior.get(tf, [])
+        ms = m.PERIOD[tf]
+        cap = max(HARD_CAPS[tf], len(obs))
+        seen = {r[5] for r in obs}
+        cand = [(r[0], 0, r) for r in obs]
+        for raw, o, h, l, c in hist.get(tf, []):
+            if raw not in seen:
+                at = raw - offset
+                cand.append((at, 1, [at, o, h, l, c, raw]))
+        cand.sort(key=lambda x: (x[0], x[1]))
+        out = []
+        for at, prio, row in cand:
+            if out and at - out[-1][0] < ms:
+                if prio:
+                    # A history bar that breaks the frame grid or a DST seam.
+                    continue
+                # Observed evidence is never dropped to make room for history.
+                while out and out[-1][1] and at - out[-1][0] < ms:
+                    out.pop()
+            out.append((at, prio, row))
+        drop = max(0, len(out) - cap)
+        if drop:
+            kept = []
+            for at, prio, row in out:
+                if drop and not prio:
+                    kept.append((at, prio, row))
+                elif drop:
+                    drop -= 1
+                else:
+                    kept.append((at, prio, row))
+            out = kept
+        merged[tf] = [r for _, _, r in out]
+    return merged
+
+
+def reasons(b, valid):
+    """Partition every rejected decision slot: warmup, gap, then frames."""
+    warm = np.arange(len(b) - 1) < 199
+    gap = np.diff(b[:, 0]) != m.HOUR
+    return dict(warmup=int(warm.sum()),
+                gap=int((~warm & gap).sum()),
+                frames=int((~warm & ~gap & ~valid[:-1]).sum()))
+
+
 def inputs():
     if SOURCE=='synthetic':
         return m.simulation(REQ['cursor']),m.SPEC,'synthetic UTC',None
@@ -113,8 +214,13 @@ def inputs():
             m.check(np.asarray(merged,float)[:,:5],m.PERIOD[key])
             prior[key]=merged
         save(path,prior)
-    return ({k:[r[:5] for r in rows] for k,rows in prior.items()},None,'terminal session projection',
-            {k:[r[5] for r in rows] for k,rows in prior.items()})
+    # Observed rows stay unmerged on disk; acquired bars join only in memory.
+    hist,projection=history_rows(True)
+    if hist and projection is None and not any(prior.values()):
+        raise ValueError('ARCHIVE_CLOCK_REQUIRED')
+    merged=merge_history(prior,hist,projection)
+    return ({k:[r[:5] for r in rows] for k,rows in merged.items()},None,'terminal session projection',
+            {k:[r[5] for r in rows] for k,rows in merged.items()})
 
 
 def run():
@@ -136,6 +242,18 @@ def run():
         raise ValueError('SIZE_LIMIT')
     joined=m.join(frames,spec['spread'] if spec else None)
     x,valid,names=joined
+    missing_by_frame={}
+    decision=b[:,0]+m.HOUR
+    for key,period in m.PERIOD.items():
+        if key not in frames:
+            mask=np.ones(len(b),dtype=bool)
+        else:
+            closed=frames[key][:,0]+period
+            ix=np.searchsorted(closed,decision,side='right')-1
+            mask=(ix<59)|(decision-closed[np.maximum(ix,0)]>=period)
+        missing_by_frame[key]=int(mask[199:-1].sum())
+        if SOURCE=='observed':
+            valid &= ~mask
     cost=sum(spec[k] for k in ('spread','commission','latency','slippage','swap')) if spec else m.COST
     _,y,move,t,idx=m.targets(b,x,valid,cost)
     gaps=np.diff(b[:,0])
@@ -157,6 +275,7 @@ def run():
               rows=len(b),usable=len(y),matured=int((t>=REQ.get('since',0)).sum()),rejected=len(b)-1-len(y),cost=cost,contract=spec,
               classes=[int((y==k).sum()) for k in (-1,0,1)],missing=sorted(set(m.PERIOD)-set(frames)),
               gaps=int((gaps>m.HOUR).sum()),longGaps=int((gaps>=40*m.HOUR).sum()),
+              reasons=reasons(b,valid),missingByFrame=missing_by_frame,flat=int((b[199:-1,2]==b[199:-1,3]).sum()),
               ready=bool(len(b)>=600 and len(y)>=350 and len(set(y.tolist()))>=2),
               latest=bool(valid[-1]),workspace=REQ['workspace'],basis='EURUSD H1 bid')
     result=dict(health=health,info=info)

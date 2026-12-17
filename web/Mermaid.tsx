@@ -5,6 +5,7 @@ import type {
   Decision,
   MermaidStatus,
 } from "../src/mermaid.js";
+import { HistoryPanel } from "./HistoryPanel.js";
 import type { Report, Score } from "../src/mermaid-worker.js";
 
 type Props = { s: MermaidStatus; en: boolean };
@@ -437,7 +438,18 @@ export function MermaidPanel({
           {s.source === "import" && (
             <p>data/imports/mermaid.json · EURUSD · UTC · bid</p>
           )}
-          {button("validate", t("Validasi data", "Validate data"))}
+          {s.source === "observed" && s.historyUnavailable ? (
+            <p role="alert">
+              {t(
+                "Penyimpanan histori gagal. Periksa izin dan integritas history.db lalu mulai ulang.",
+                "History storage unavailable. Check history.db permissions and integrity then restart.",
+              )}
+            </p>
+          ) : s.source === "observed" && s.history ? (
+            <HistoryPanel s={s} en={en} run={run} />
+          ) : (
+            button("validate", t("Validasi data", "Validate data"))
+          )}
           {i && (
             <>
               <h2>

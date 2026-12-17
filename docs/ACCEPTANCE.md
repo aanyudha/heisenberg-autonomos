@@ -38,3 +38,10 @@ All automated execution tests use synthetic or mocked data. No market performanc
 - [ ] NOT_IMPLEMENTED for licensed fundamentals and sentiment.
 
 See [the complete Sections 1–53 classification and verification record](VERIFICATION.md). The resumed run passed 49 Vitest tests, seven Python tests, one Playwright scenario, type checking, lint, build and five native compilations. Confirmed observer isolation for incomplete AI or pin settings, WAIT without a matching terminal and two connected read-only observation cycles. The earlier dependency audit was separate.
+
+## Section 55 and local recovery
+
+- Authenticated observed controls probe without inserting, paginate an explicit UTC interval or configured targets, sync, replay holes, pause, resume, cancel and retain prior bars across restart. An interrupted running task becomes paused. Invalid rates, time or account evidence fail closed.
+- Verify the six-frame training threshold, target gaps and warm-up counts. A candidate must preserve four chronological folds, a separate holdout, seven scores, a persisted model and manual-only activation. Inspect desktop and phone widths. Keep synthetic browser profiles separate from owner evidence.
+- Check active versus recovered failures, deduplication and suggested remediation. A skipped poll cannot prove recovery.
+- Owner recovery requires the stopped server, trusted local account, hidden matching password of at least 14 characters, verified backup, fresh scrypt salt, session revocation and sanitized audit. Refuse concurrent or missing databases and preserve all other state. Never run recovery against owner data as a test.

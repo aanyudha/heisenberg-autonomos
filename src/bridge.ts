@@ -1,6 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { template, native } from "./template.js";
+import { verifiedClock, type Snapshot } from "./analysis.js";
+import type { Store } from "./store.js";
 import { cfg } from "./config.js";
 export class Bridge {
   child?: ChildProcessWithoutNullStreams;
@@ -10,9 +12,34 @@ export class Bridge {
     this.child?.kill();
     this.child = undefined;
   }
+  historyOffset(s: Store) {
+    if (!cfg.mt5 || cfg.mode !== "observer") throw Error("NOT_CONNECTED");
+    const inspection = s.get<
+      (Snapshot["inspection"] & { reason?: string }) | null
+    >("inspection", null);
+    const c = inspection?.clock;
+    if (inspection?.reason) throw Error(inspection.reason);
+    if (
+      !inspection?.identity ||
+      !inspection.connected ||
+      inspection.classification !== "demo" ||
+      inspection.symbol !== cfg.symbol
+    )
+      throw Error("ACCOUNT_CHANGED");
+    if (!c || !verifiedClock({ inspection, at: c.at }, Date.now()))
+      throw Error("NO_CLOCK");
+    return c.offsetSeconds * 1000;
+  }
   async call(
     op:
-      "ping" | "chart" | "snapshot" | "capture" | "demo" | "history" | "focus",
+      | "ping"
+      | "chart"
+      | "snapshot"
+      | "capture"
+      | "demo"
+      | "history"
+      | "focus"
+      | "rates",
     intent?: unknown,
   ): Promise<unknown> {
     if (
@@ -112,6 +139,8 @@ export class Bridge {
                 "NO_TICK",
                 "CLOCK_DRIFT",
                 "TICK_MISMATCH",
+                "INVALID_RATES",
+                "HISTORY_UNAVAILABLE",
               ].includes(data.code)
             )
               return fail(data.code);

@@ -55,3 +55,9 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] Resumed the existing workspace, isolated incomplete observer configuration and checked terminal discovery. Two further pinned observer cycles passed. See [session handoff](docs/SESSION_HANDOFF.md).
 - [ ] Verify an actual seasonal offset transition, RDP changes and Windows reboot separately. See [status by scope section](docs/VERIFICATION.md).
 - [ ] Verify model vision, real demo fill, protection, exit history and reconciliation. Review richer position modifications separately. Automatic partial exits and TP changes are not authorized by the current strategy.
+
+## Section 55 · 2026-12-17
+
+- [x] Recovered the 18 OpenCode changes and corrected the optional raw time fixture. Added separate read-only history, range pagination, replay, recovery, synchronized validation and manual-only candidate promotion.
+- [x] Verified isolated TypeScript, Python and browser workflows including all nine controls, signed-in updates, four folds and seven holdout strategy scores. Local owner recovery now verifies a backup and requires exclusive database access.
+- [ ] Owner evidence still required for actual availability, historical depth, eligible counts, seasonal offset changes and real candidate evaluation. Keep historical data and screenshots private.
