@@ -1,10 +1,12 @@
 """Local inspection only. No credential storage, account switching or broker writes."""
 import json
 import os
-from pathlib import Path
+from terminal_session import configured_path, running_count
 import struct
 import sys
 import time
+import market_clock
+import workspace
 
 
 def diagnose(probe):
@@ -14,30 +16,17 @@ def diagnose(probe):
     if sys.platform != 'win32':
         result['next'] = 'MT5 requires an interactive Windows session.'
         return result
-    import win32gui
-    import win32process
     import win32api
     import MetaTrader5 as mt
     from bridge import desktop
-    path = Path(os.getenv('MT5_TERMINAL_PATH') or 'C:/Program Files/MetaTrader 5/terminal64.exe')
-    pids = set()
-
-    def find(hwnd, _):
-        if win32gui.GetClassName(hwnd) == 'MetaQuotes::MetaTrader::5.00':
-            pid = win32process.GetWindowThreadProcessId(hwnd)[1]
-            try:
-                proc = win32api.OpenProcess(0x0410, False, pid)
-                if Path(win32process.GetModuleFileNameEx(proc, 0)) == path:
-                    pids.add(pid)
-            except OSError:
-                pass
-    win32gui.EnumWindows(find, None)
+    path = configured_path()
+    running = running_count(path)
     result.update(desktop=desktop(), sdk=mt.__version__, terminal=path.is_file(),
-                  running=len(pids), metaEditor=path.with_name('MetaEditor64.exe').is_file())
+                  running=running, metaEditor=path.with_name('MetaEditor64.exe').is_file())
     if path.is_file():
         ver = win32api.GetFileVersionInfo(str(path), '\\')
         result['terminalBuild'] = ver['FileVersionLS'] & 65535
-    if len(pids) != 1:
+    if running != 1:
         result['next'] = 'Open one configured MT5 terminal in this session and sign in directly.'
         return result
     if not probe:
@@ -59,10 +48,19 @@ def diagnose(probe):
                       positionsAvailable=mt.positions_get() is not None, ordersAvailable=mt.orders_get() is not None)
         symbol = os.getenv('DEFAULT_SYMBOL') or 'EURUSD'
         info = mt.symbol_info(symbol)
+        clock = None
+        if pinned and a.trade_mode == 0:
+            try:
+                _, clock = workspace.inspect(t.data_path)
+            except (OSError, ValueError):
+                pass
         tick = mt.symbol_info_tick(symbol)
-        result.update(symbolAvailable=bool(info), tickAgeMs=int(time.time()*1000)-tick.time_msc if tick else None)
+        result.update(symbolAvailable=bool(info))
+        if tick:
+            result.update(market_clock.normalize(tick, clock, int(time.time()*1000)))
         result['next'] = ('Observer only. Do not enable execution.' if a.trade_mode != 0 else
                           'Verify MT5_ACCOUNT_LOGIN and MT5_SERVER locally.' if not pinned else
+                          'Check HAObserver, Windows clock and fresh quotes.' if result.get('status') != 'CURRENT' else
                           'Check chart evidence in Market analysis.')
         return result
     finally:

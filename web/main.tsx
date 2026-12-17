@@ -96,6 +96,12 @@ function App() {
     }
   }
   const auth = !!state;
+  const [, refreshClock] = useState(0);
+  useEffect(() => {
+    if (!auth || page !== 0) return;
+    const timer = window.setInterval(() => refreshClock((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [auth, page]);
   useEffect(() => {
     void load();
   }, []);
@@ -219,6 +225,13 @@ function App() {
     <article>
       <small>
         {state.symbol} / M5 · {m ? new Date(m.at).toLocaleString() : "—"}
+        {m &&
+          (online &&
+          state.connected &&
+          Date.now() >= m.at &&
+          Date.now() - m.at <= 10000
+            ? t(" · Terkini", " · Current")
+            : t(" · Historis", " · Historical"))}
       </small>
       <h1>
         {m?.bid ?? "—"} <small>ASK {m?.ask ?? "—"}</small>
@@ -388,7 +401,7 @@ function App() {
               <Workspace
                 w={state.workspace}
                 en={en}
-                connected={state.connected}
+                connected={online && state.connected}
               />
               {state.demo != null && (
                 <article>

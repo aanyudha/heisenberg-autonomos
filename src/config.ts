@@ -23,6 +23,8 @@ export const root = resolve(
 for (const dir of ["reports", "imports", "backups", "exports"])
   mkdirSync(resolve(root, dir), { recursive: true });
 export const cfg = {
+  aiIssue: "",
+  mt5Issue: "",
   port: num("PORT", 3000, 65535, 1024),
   mode: e.TRADING_MODE ?? "observer",
   symbol: e.DEFAULT_SYMBOL ?? "EURUSD",
@@ -65,13 +67,32 @@ if (
   process.platform === "win32" &&
   existsSync(root + "/openai.enc")
 ) {
-  e.OPENAI_API_KEY = execFileSync(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-File", "scripts/read-key.ps1"],
-    { encoding: "utf8", windowsHide: true, timeout: 10000 },
-  ).trim();
+  try {
+    e.OPENAI_API_KEY = execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-File", "scripts/read-key.ps1"],
+      {
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 10000,
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    ).trim();
+  } catch {
+    cfg.aiIssue = "Unable to unlock the local AI key. Check the Windows user.";
+  }
 }
-if (cfg.ai && (!cfg.model || !e.OPENAI_API_KEY))
-  throw Error("Missing AI configuration");
-if (cfg.mt5 && (!/^\d+$/.test(e.MT5_ACCOUNT_LOGIN ?? "") || !e.MT5_SERVER))
-  throw Error("Configure expected demo login and server");
+if (cfg.ai && (!cfg.model?.trim() || !e.OPENAI_API_KEY?.trim())) {
+  cfg.aiIssue ||=
+    "Configure the reasoning model and local AI key or disable AI.";
+  if (cfg.mode !== "observer") throw Error(cfg.aiIssue);
+  cfg.ai = false;
+}
+if (
+  cfg.mt5 &&
+  (!/^\d+$/.test(e.MT5_ACCOUNT_LOGIN ?? "") || !e.MT5_SERVER?.trim())
+) {
+  cfg.mt5Issue = "Configure expected demo login and server";
+  if (cfg.mode !== "observer") throw Error(cfg.mt5Issue);
+  cfg.mt5 = false;
+}

@@ -105,15 +105,23 @@ export class Bridge {
               [
                 "ACCOUNT_CHANGED",
                 "NOT_CONNECTED",
+                "TERMINAL_REQUIRED",
                 "CHART_UNAVAILABLE",
                 "IPC_TIMEOUT",
+                "NO_CLOCK",
+                "NO_TICK",
+                "CLOCK_DRIFT",
+                "TICK_MISMATCH",
               ].includes(data.code)
             )
               return fail(data.code);
             if (
               data.id !== id ||
               data.error ||
-              Math.abs(Date.now() - data.at) > 3000 ||
+              // Windows Node and Python wall reads can differ by 1 ms on IPC.
+              // This allowance is only for transport. Quotes reject any future tick.
+              data.at > Date.now() + 2 ||
+              Date.now() - data.at > 3000 ||
               !Number.isFinite(data.at)
             )
               return fail();

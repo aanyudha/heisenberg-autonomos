@@ -67,7 +67,8 @@ export class Demo {
         Number.isFinite,
       ) ||
       Math.min(d.equity, d.balance, d.free) <= 0 ||
-      Math.abs(now - q.at) > 10000
+      q.at > now ||
+      now - q.at > 10000
     )
       return this.block("Invalid demo snapshot");
     const key = "demo:" + identity();

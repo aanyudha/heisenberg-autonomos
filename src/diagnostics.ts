@@ -78,6 +78,8 @@ export async function diagnostics(s: Store, probe = false) {
     frames,
     native,
     ai: cfg.ai,
+    aiIssue: cfg.aiIssue || null,
+    mt5Issue: cfg.mt5Issue || null,
     keyConfigured:
       !!process.env.OPENAI_API_KEY || existsSync(root + "/openai.enc"),
     modelConfigured: !!cfg.model,

@@ -4,7 +4,7 @@ import type { Frame } from "../src/analysis.js";
 export type WorkspaceState = {
   historical?: string;
   analysis: Review | null;
-  inspection: unknown;
+  inspection: (Partial<Review["inspection"]> & { reason?: string }) | null;
   workflow: { stage: string; action: string; trace: string[] } | null;
   template: Review["template"];
   native: boolean;
@@ -150,6 +150,20 @@ export function Workspace({
     [key, select] = useState("H1");
   const t = (id: string, eng: string) => (en ? eng : id);
   const r = demo ?? w.analysis;
+  const [, setNow] = useState(Date.now);
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const inspection = w.inspection;
+  const clock = inspection?.clock;
+  const age = clock ? Date.now() - clock.at : undefined;
+  const current =
+    connected &&
+    clock?.status === "CURRENT" &&
+    age !== undefined &&
+    age >= 0 &&
+    age <= 10000;
   const v = r?.views.find((f) => f.key === key) ?? r?.views[0];
   const plan = r?.plan,
     p = r?.validation.proposal;
@@ -178,6 +192,45 @@ export function Workspace({
           {w.native ? "MT5 + dashboard" : "Dashboard"} · v{w.template.version} ·{" "}
           {w.workflow?.action ?? "WAIT"}
         </small>
+        {!demo && inspection?.identity && (
+          <p>
+            {connected
+              ? "Demo · " +
+                inspection.currency +
+                " · " +
+                t("Akun cocok", "Account pinned")
+              : t("Pemeriksaan terakhir", "Last inspection")}
+            {clock && (
+              <>
+                {" "}
+                ·{" "}
+                {current
+                  ? t("Terkini", "Current")
+                  : t(
+                      "Data lama atau waktu tidak valid",
+                      "Stale or invalid time",
+                    )}{" "}
+                · {age} ms · {new Date(clock.at).toISOString()}
+              </>
+            )}
+          </p>
+        )}
+        {!demo && !connected && (
+          <p role="status">
+            {inspection?.reason === "TERMINAL_REQUIRED"
+              ? t(
+                  "Buka satu terminal MT5 yang dikonfigurasi.",
+                  "Open one configured MT5 terminal.",
+                )
+              : inspection?.reason}{" "}
+            ·{" "}
+            {t(
+              "Periksa sesi demo, pin akun, HAObserver dan jam Windows. Jalankan",
+              "Check the demo session, pin, HAObserver and Windows time. Run",
+            )}{" "}
+            <code>npm run doctor -- --probe</code>
+          </p>
+        )}
         {json(
           t("Pemeriksaan lingkungan", "Environment inspection"),
           w.inspection,
@@ -224,14 +277,25 @@ export function Workspace({
               <strong>
                 {demo
                   ? "SIMULASI · SYNTHETIC"
-                  : connected && Date.now() - r.analysis.at < 15000
+                  : current && clock?.at === r.analysis.at
                     ? "MT5 · REAL TIME"
                     : "MT5 · HISTORICAL"}
               </strong>
             </div>
             <small>
               {new Date(r.analysis.at).toISOString()} · Bid{" "}
-              {quote(r.analysis.bid)} / Ask {quote(r.analysis.ask)}
+              {quote(r.analysis.bid)} / Ask {quote(r.analysis.ask)} · Spread{" "}
+              {quote(r.analysis.ask - r.analysis.bid)}
+              {!demo && (
+                <>
+                  {" "}
+                  ·{" "}
+                  {t(
+                    "Deterministik · candle tertutup · waktu historis memakai offset sesi",
+                    "Deterministic · closed candles · historical times use the session offset",
+                  )}
+                </>
+              )}
             </small>
             <div className="frames">
               {r.views.map((f) => (
@@ -249,6 +313,12 @@ export function Workspace({
             {!demo && w.native && connected && (
               <details key={v.key}>
                 <summary>MT5 · {v.key}</summary>
+                <p>
+                  {t(
+                    "Cuplikan saat pembaruan candle. Nilai indikator memakai candle tertutup.",
+                    "Chart captured on bar update. Indicator values use the closed bar.",
+                  )}
+                </p>
                 <img
                   loading="lazy"
                   alt={"MT5 " + v.key}
@@ -290,7 +360,11 @@ export function Workspace({
             </h2>
             <p>
               {t("Validasi risiko", "Risk validation")} ·{" "}
-              {r.validation.approved ? "APPROVED" : r.validation.reason}{" "}
+              {!demo && !current
+                ? "WAIT"
+                : r.validation.approved
+                  ? "APPROVED"
+                  : r.validation.reason}{" "}
               {demo ? "· SIMULASI" : ""}
             </p>
             {plan.order && p && (

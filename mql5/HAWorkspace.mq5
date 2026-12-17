@@ -102,8 +102,16 @@ bool setup(string symbol,string key,int fast,int slow,int rsi,int atr,int low,in
  line=evidence+"|"+(changed?"prepared":"verified");
  return true;
 }
+#ifndef HA_SERVICE
 int OnInit(){started=TimeCurrent();return EventSetMillisecondTimer(350)?INIT_SUCCEEDED:INIT_FAILED;}
 void OnDeinit(const int reason){EventKillTimer();}
+#endif
+void respond(string result){
+ int file=FileOpen("HA53_reply.txt",FILE_WRITE|FILE_TXT|FILE_ANSI);
+ if(file==INVALID_HANDLE)return;
+ FileWriteString(file,result);
+ FileClose(file);
+}
 void OnTimer(){
  if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO||!TerminalInfoInteger(TERMINAL_CONNECTED))return;
  if(!FileIsExist("HA53_request.txt"))return;
@@ -112,21 +120,21 @@ void OnTimer(){
  string fields[];
  int count=StringSplit(FileReadString(f),'|',fields);
  FileClose(f);
- if(count<13||count>20||fields[0]==last||StringLen(fields[0])!=32||MathAbs((long)TimeGMT()-StringToInteger(fields[1]))>10)return;
+ if(count<3||count>20||fields[0]==last||StringLen(fields[0])!=32||MathAbs((long)TimeGMT()-StringToInteger(fields[1]))>10)return;
+ string clocks=fields[0]+"\r\nclock|"+IntegerToString(TimeCurrent())+"|"+IntegerToString(TimeTradeServer())+"|"+IntegerToString(TimeGMT())+"|"+IntegerToString(TimeLocal());
+ if(count==3&&fields[2]=="CLOCK"){last=fields[0];respond(clocks);return;}
+ if(count<13)return;
  for(int i=4;i<=7;i++)if(StringToInteger(fields[i])<2||StringToInteger(fields[i])>200)return;
  if(StringToInteger(fields[4])>=StringToInteger(fields[5])||StringToInteger(fields[8])<=0||
     StringToInteger(fields[8])>=50||StringToInteger(fields[9])<=50||StringToInteger(fields[9])>=100)return;
  string symbol=fields[2];
  if(StringFind(symbol,"EURUSD")!=0||StringLen(symbol)>18||StringFind(symbol,"/")>=0||StringFind(symbol,"\\")>=0||StringFind(symbol,":")>=0||!SymbolSelect(symbol,true))return;
  last=fields[0];
- string result=last;
+ string result=clocks;
  for(int i=12;i<count;i++){
   string line="";
   if(!setup(symbol,fields[i],(int)StringToInteger(fields[4]),(int)StringToInteger(fields[5]),(int)StringToInteger(fields[6]),(int)StringToInteger(fields[7]),(int)StringToInteger(fields[8]),(int)StringToInteger(fields[9]),(color)StringToInteger(fields[10]),(color)StringToInteger(fields[11]),line))line="error";
   result+="\r\n"+line;
  }
- f=FileOpen("HA53_reply.txt",FILE_WRITE|FILE_TXT|FILE_ANSI);
- if(f==INVALID_HANDLE)return;
- FileWriteString(f,result);
- FileClose(f);
+ respond(result);
 }

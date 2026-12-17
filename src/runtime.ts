@@ -71,7 +71,10 @@ export class Runtime {
       s.log("startup", { mode: cfg.mode });
       s.log("decision", { action: "WAIT", reason: "Awaiting verified quote" });
       if (!cfg.mt5) {
-        s.set("inspection", { terminal: false, reason: "MT5 nonaktif" });
+        s.set("inspection", {
+          terminal: false,
+          reason: cfg.mt5Issue || "MT5 nonaktif",
+        });
         if (s.get<string>("control", "running") !== "stopped") {
           const cycle = new Cycle(s);
           cycle.enter("INSPECT_ENVIRONMENT");
@@ -274,6 +277,14 @@ export class Runtime {
           ask: q.ask,
           bar,
           indicators: market.indicators,
+          clock: analysis?.inspection.clock,
+          chartTimes:
+            analysis?.inspection.charts &&
+            Object.fromEntries(
+              Object.entries(analysis.inspection.charts).map(
+                ([key, { at, rawAt }]) => [key, { at, rawAt }],
+              ),
+            ),
           equity: a.equity,
         });
       }
@@ -362,7 +373,15 @@ export class Runtime {
     }
     let r: Review;
     try {
-      r = review(s, q, a, now, cycle);
+      const account =
+        cfg.mode === "observer"
+          ? {
+              ...initial(q.demo.equity),
+              balance: q.demo.balance,
+              equity: q.demo.equity,
+            }
+          : a;
+      r = review(s, q, account, now, cycle);
     } catch (err) {
       this.demo.armed = false;
       if (

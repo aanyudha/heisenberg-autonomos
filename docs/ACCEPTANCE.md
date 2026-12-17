@@ -9,7 +9,8 @@ Scope sections 32, 51 and 53.14 remain the full acceptance contract. Checkmarks 
 - [x] Mock demo timeout, partial-fill lock, restart, exact reconciliation and manual exposure rejection.
 - [x] Synthetic strategy holdout isolation, proactive capital review, degradation suspension, history import with mock provider, context filtering and reservation limits.
 - [ ] Real Windows reboot, task startup, RDP transitions, desktop capture, terminal focus and visual result verification.
-- [ ] Broker demo authentication, margin and sizing comparisons, real quotes, account and history sync, actual fill, protective order checks, automatic demo closure and recovery.
+- [x] Pinned USD demo, balance, equity, margin, free margin, position and order counts, EURUSD quotes and history.
+- [ ] Full history synchronization, order-specific margin and sizing comparisons, actual fill, protection, demo closure and recovery.
 - [ ] Structured OpenAI response, billing accuracy, real model replacement, model tool permissions, multimodal reasoning and end-to-end proactive AI chat.
 - [ ] Full scope coverage, external security review, dependency and CI verification on hosted runners, VPS soak and failure injection.
 
@@ -22,9 +23,10 @@ All automated execution tests use synthetic or mocked data. No market performanc
 - [x] Chromium verifies authenticated synthetic preview and H1 to H4 switching. MetaEditor 64 compiled HAOverlay, HAMomentum and HAWorkspace without errors or warnings.
 - [x] IMPLEMENTED_AND_VERIFIED for isolated Windows MT5 historical data. Six native charts, 24 indicator comparisons, duplicate injection and recovery, terminal restart and PNG verification passed.
 - [x] IMPLEMENTED_AND_VERIFIED for local process restart, private manual evidence references, persistent observer WAIT and worker heartbeat recovery.
-- [ ] BLOCKED_BY_EXTERNAL_REQUIREMENT for the authenticated broker, current market analysis, actual account-backed plan and paid OpenAI integration.
+- [x] Authenticated HAObserver service, terminal clock comparison, 500 closed bars per role, 24 buffer comparisons and six native PNGs in Chromium. The private manual case remained marked unverified in the analysis.
+- [ ] A qualifying current setup and paid OpenAI integration remain unverified. The model is disabled.
 - [ ] IMPLEMENTED_BUT_UNVERIFIED for real broker lifecycle and physical RDP recovery. Submission was excluded from this session.
-- [ ] PARTIALLY_IMPLEMENTED for the complete Section 53 workflow. No fresh broker data was supplied to it.
+- [x] All 17 observer stages ran on current broker data. WAIT produced no order or risk approval. Synthetic fixtures separately exercised sizing.
 - [ ] NOT_IMPLEMENTED for licensed fundamentals and sentiment.
 
-See [the complete Sections 1–53 classification and verification record](VERIFICATION.md). Local regressions passed with 47 Vitest tests, four Python tests and one Playwright scenario. Type checking, lint, build, npm audit and all three native compilations also passed. These checks do not establish connected broker readiness.
+See [the complete Sections 1–53 classification and verification record](VERIFICATION.md). The resumed run passed 49 Vitest tests, seven Python tests, one Playwright scenario, type checking, lint, build and five native compilations. Confirmed observer isolation for incomplete AI or pin settings, WAIT without a matching terminal and two connected read-only observation cycles. The earlier dependency audit was separate.

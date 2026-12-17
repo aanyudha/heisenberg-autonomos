@@ -1,6 +1,6 @@
 # Heisenberg Autonomos implementation checklist
 
-All phases remain open until their full scope and acceptance gates are verified. See [local evidence](docs/ACCEPTANCE.md). The next priority is read-only broker connectivity and end-to-end observer verification on a dedicated account.
+All phases remain open until their full scope and acceptance gates are verified. See [local evidence](docs/ACCEPTANCE.md). The authenticated demo observer passed a connected cycle on 17 December 2026 (Jakarta). Continue with longer observation across clock changes and reconnects.
 
 - [ ] Phase 1: Core infrastructure, database, configuration, authentication, dashboard, WebSocket, security, persistent memory schema and event/decision journal foundations.
 - [ ] Phase 2: MetaTrader integration, Python bridge, market data, account synchronization, paper trading.
@@ -39,6 +39,8 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] 53.14. Offline TypeScript and Python contracts and Chromium interaction tests. See docs/ACCEPTANCE.md.
 - [x] IMPLEMENTED_AND_VERIFIED in isolated MT5 using bundled historical data. Fixed the blank EA guard. Verified six charts, actual indicators, duplicate recovery, native screenshots and chart persistence on terminal restart.
 - [x] IMPLEMENTED_AND_VERIFIED for local observer diagnostics, persistent evidence and Python worker restart.
-- [ ] BLOCKED_BY_EXTERNAL_REQUIREMENT until the installed SDK returns a verified broker session. Repeat the observer-only inspection, compare a fresh closed bar across all roles and confirm broker account fields privately.
-- [ ] PARTIALLY_IMPLEMENTED for a complete current-data observer run. Verify actual manager IPC, live feed timing, desktop transitions and Windows reboot separately. See [status by scope section](docs/VERIFICATION.md).
+- [x] Pinned the existing USD demo session and verified reported account metrics, exposure, quotes and six closed-bar series. The chart service supplied clock evidence, 24 matching indicator values and six screenshots.
+- [x] Completed all 17 deterministic observer stages with current MT5 data, private memory, Indonesian analysis and WAIT. Verified connected Chromium views.
+- [x] Resumed the existing workspace, isolated incomplete observer configuration and checked terminal discovery. Two further pinned observer cycles passed. See [session handoff](docs/SESSION_HANDOFF.md).
+- [ ] Verify an actual seasonal offset transition, RDP changes and Windows reboot separately. See [status by scope section](docs/VERIFICATION.md).
 - [ ] Verify model vision, real demo fill, protection, exit history and reconciliation. Review richer position modifications separately. Automatic partial exits and TP changes are not authorized by the current strategy.

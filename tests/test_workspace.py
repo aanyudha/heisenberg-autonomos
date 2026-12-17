@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
 with patch.dict(sys.modules, {'MetaTrader5': Mock()}):
     import bridge
     import workspace
+    import market_clock
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -17,6 +18,36 @@ class WorkspaceTests(unittest.TestCase):
         self.t = json.loads(Path('workspace.json').read_text(encoding='utf8'))
         self.t.update(symbol='EURUSD', id='test')
         self.t['roles'] = {'M5': 'test'}
+
+    def test_broker_session_clock_and_dst(self):
+        for offset in (0, -18000, 7200, 10800, 20700):
+            now = 1700000000
+            raw = now+offset
+            sample = dict(current=raw, trade=raw, gmt=now, sent=now, received=now+.1, elapsed=.1)
+            tick = Mock(time=raw, time_msc=raw*1000+10)
+            audit = market_clock.normalize(tick, sample, now*1000+110)
+            self.assertEqual((audit['status'], audit['tickAgeMs']), ('CURRENT', 100))
+            self.assertEqual(audit['rawAgeMs'], 100-offset*1000)
+            charts = {'M5': dict(at=(raw-300)*1000)}
+            frames = {'M5': [[(raw-300)*1000]]}
+            stamps = market_clock.project(frames, charts, offset)
+            self.assertEqual(charts['M5']['rawAt'], stamps['M5'][0])
+            self.assertEqual(charts['M5']['at'], (now-300)*1000)
+            self.assertEqual(charts['M5']['at'], frames['M5'][0][0])
+
+    def test_clock_rejects_drift_stale_future_and_malformed_ticks(self):
+        c = dict(current=10000, trade=10000, gmt=10000, sent=10000, received=10000.1, elapsed=.1)
+        def check(ms, clock=c, sec=None):
+            return market_clock.normalize(Mock(time=ms//1000 if sec is None else sec, time_msc=ms),
+                                          clock, 10000100)
+        self.assertEqual(check(10000101)['tickAgeMs'], -1)
+        self.assertEqual(check(10000101)['status'], 'FUTURE')
+        self.assertEqual(check(9990099)['status'], 'STALE')
+        self.assertEqual(check(10000000, None)['status'], 'NO_CLOCK')
+        self.assertEqual(check(10000000, sec=9999)['status'], 'TICK_MISMATCH')
+        for change in [dict(trade=10003), dict(current=9900), dict(elapsed=1),
+                       dict(trade=64000,current=64000), dict(gmt=9900)]:
+            self.assertEqual(check(10000000, {**c, **change})['status'], 'CLOCK_DRIFT')
 
     def test_reads_only_closed_bars(self):
         mt = Mock(TIMEFRAME_M5=5)
@@ -33,7 +64,7 @@ class WorkspaceTests(unittest.TestCase):
             root.mkdir(parents=True)
             nonce = 'a' * 32
             reply = root / 'HA53_reply.txt'
-            reply.write_text(nonce+'\nM5|300|1.2|1.1|1.0|54|0.1|verified')
+            reply.write_text(nonce+'\nclock|300|300|300|300\nM5|300|1.2|1.1|1.0|54|0.1|verified')
             import struct, zlib
             def chunk(kind, data):
                 return struct.pack('>I', len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data))
@@ -43,7 +74,7 @@ class WorkspaceTests(unittest.TestCase):
             image.write_bytes(raw)
             self.assertEqual(workspace.chart_png(image),raw)
             with patch.object(workspace.uuid, 'uuid4', return_value=Mock(hex=nonce)), patch.object(workspace.time, 'sleep'):
-                result = workspace.inspect(tmp, self.t)
+                result, clock = workspace.inspect(tmp, self.t)
                 self.assertEqual(result['M5']['at'], 300000)
                 args = (root / 'HA53_request.txt').read_text().split('|')
                 self.assertEqual(args[4:10], ['20', '50', '14', '14', '30', '70'])
@@ -67,7 +98,17 @@ class WorkspaceTests(unittest.TestCase):
                     bridge.submit('EURUSD', {}, self.t, True)
                 mt.order_send.assert_called_once()
 
-    def test_no_live_snapshot_or_chart_setup(self):
+    def test_missing_or_ambiguous_terminal_never_initializes_sdk(self):
+        with patch.object(bridge, 'ready', False), patch.object(bridge, 'mt') as mt:
+            for count in (0, 2):
+                with patch.object(bridge, 'running_count', return_value=count):
+                    with self.assertRaisesRegex(bridge.Unavailable, 'TERMINAL_REQUIRED'):
+                        bridge.snapshot('EURUSD', self.t, True)
+            mt.initialize.assert_not_called()
+
+    @patch.object(bridge, 'ready', False)
+    @patch.object(bridge, 'running_count', return_value=1)
+    def test_no_live_snapshot_or_chart_setup(self, _count):
         with patch.object(bridge, 'mt') as mt:
             mt.ACCOUNT_TRADE_MODE_DEMO = 0
             mt.account_info.return_value.trade_mode = 2

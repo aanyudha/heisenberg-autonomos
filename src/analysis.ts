@@ -2,10 +2,27 @@ import { cfg, risk } from "./config.js";
 import { initial, size, validate, type Quote, type Bar } from "./engine.js";
 import { template as t, frames, minutes, native } from "./template.js";
 import type { Store } from "./store.js";
-type Evidence = { at: number; values: number[]; status: string };
+type Evidence = {
+  rawAt?: number;
+  at: number;
+  values: number[];
+  status: string;
+};
 export type Snapshot = Quote & {
+  rawTimes?: Record<string, number[]>;
   frames: Record<string, Bar[]>;
   inspection: {
+    currency?: string;
+    clock?: {
+      at: number;
+      rawAt: number;
+      rawSeconds: number;
+      checkedAt: number;
+      offsetSeconds: number;
+      tickAgeMs: number;
+      status: string;
+      sample: { gmt: number; trade: number; current: number };
+    };
     terminal: boolean;
     connected: boolean;
     identity: boolean;
@@ -18,10 +35,54 @@ export type Snapshot = Quote & {
     charts: Record<string, Evidence> | null;
   };
 };
+export function verifiedTime(q: Snapshot, now: number) {
+  const c = q.inspection?.clock;
+  if (!c || c.status !== "CURRENT" || !c.sample) return false;
+  const { gmt, trade, current } = c.sample,
+    offset = c.offsetSeconds;
+  return (
+    [gmt, trade, current, offset, c.rawAt, c.checkedAt, q.at, now].every(
+      Number.isSafeInteger,
+    ) &&
+    offset >= -43200 &&
+    offset <= 50400 &&
+    offset % 900 === 0 &&
+    trade - gmt - offset >= -1 &&
+    trade - gmt - offset <= 1 &&
+    gmt + offset - current >= -1 &&
+    gmt + offset - current <= 10 &&
+    now >= c.checkedAt &&
+    now - gmt * 1000 <= 12000 &&
+    gmt * 1000 <= c.checkedAt &&
+    Math.floor(c.rawAt / 1000) === c.rawSeconds &&
+    c.rawAt - offset * 1000 === q.at &&
+    c.at === q.at &&
+    c.checkedAt - q.at === c.tickAgeMs &&
+    c.tickAgeMs >= 0 &&
+    now - q.at <= 10000 &&
+    frames.every((key) => {
+      const raw = q.rawTimes?.[key],
+        chart = q.inspection.charts?.[key];
+      return (
+        raw &&
+        raw.length === q.frames?.[key]?.length &&
+        raw.every(
+          (stamp, i) =>
+            Number.isSafeInteger(stamp) &&
+            stamp - offset * 1000 === q.frames[key][i][0],
+        ) &&
+        (!chart ||
+          (chart.rawAt === raw.at(-1) &&
+            chart.at === q.frames[key].at(-1)?.[0]))
+      );
+    })
+  );
+}
 export function inspect(
   q: Snapshot,
   now: number,
   requireNative = native || cfg.mode === "demo",
+  requireClock = cfg.mt5,
 ) {
   const e = q.inspection,
     d = q.demo;
@@ -50,6 +111,10 @@ export function inspect(
     errors.push("Izin transaksi demo tidak tersedia");
   if (e?.session !== true || [0, 6].includes(new Date(now).getUTCDay()))
     errors.push("Sesi tidak tersedia");
+  if ((requireClock || e?.clock) && !verifiedTime(q, now))
+    errors.push(
+      "Waktu MT5 tidak valid. Periksa HAObserver, jam Windows dan tick terbaru.",
+    );
   if (now - q.at > 10000 || q.at > now) errors.push("Harga kedaluwarsa");
   if (e?.template !== t.id || (requireNative && (!e?.desktop || !e.charts)))
     errors.push("Grafik MT5 belum terverifikasi");
@@ -370,6 +435,7 @@ export function report(
   const invalidation = "Perubahan arah setup atau pelanggaran struktur";
   const message = [
     cfg.symbol + " · " + new Date(q.at).toISOString() + " · " + source,
+    "Analisis deterministik dari candle tertutup.",
     "Bid " + n(q.bid) + " / Ask " + n(q.ask) + " · spread " + n(q.ask - q.bid),
     ...views.map((v) =>
       [

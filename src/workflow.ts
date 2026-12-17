@@ -101,7 +101,7 @@ export function review(
   source = "MT5",
   requireNative?: boolean,
 ) {
-  const errors = inspect(q, now, requireNative);
+  const errors = inspect(q, now, requireNative, source === "MT5" && cfg.mt5);
   if (errors.length) throw Error(errors.join(" · "));
   cycle.enter("PREPARE_WORKSPACE");
   const active = prepare(s);

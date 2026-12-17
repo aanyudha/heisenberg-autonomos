@@ -1,6 +1,6 @@
 # Heisenberg Autonomos · Windows verification
 
-17 December 2026, Asia/Jakarta. Baseline 1fb11ab. Scope is observer-only. Evidence applies to the named check, never to profitability or live readiness. Local tests and native historical results do not certify a broker or paid provider.
+17 December 2026, Asia/Jakarta. Observer update from baseline 1b73afd. Scope is observer-only. Evidence applies to the named check, never to profitability or live readiness. Local tests and native historical results do not certify a broker or paid provider.
 
 | Scope | Classification | Evidence and open work |
 |---|---|---|
@@ -13,7 +13,7 @@
 | 7 | PARTIALLY_IMPLEMENTED | Restricted focus and capture code, native chart capture verified offline. General element interaction, verified redaction and GUI intents incomplete. |
 | 8 | PARTIALLY_IMPLEMENTED | Interactive desktop detected. Lock, RDP transitions, user switching and Session 0 recovery unverified. |
 | 9 | PARTIALLY_IMPLEMENTED | SDK and worker load. Broker reads and gated market transport exist. Pending operations, partial closing and all account types incomplete. |
-| 10 | PARTIALLY_IMPLEMENTED | Six offline histories, closed candles and stale checks. Streaming broker data, full gap handling, aggregation and retention incomplete. |
+| 10 | PARTIALLY_IMPLEMENTED | Connected polling and six historical series verified. Full gap handling, aggregation and retention incomplete. |
 | 11 | PARTIALLY_IMPLEMENTED | Four requested indicators verified in MT5. Other studies and cross-market analysis incomplete. |
 | 12 | NOT_IMPLEMENTED | No authorized fundamentals, news or sentiment provider implemented. |
 | 13 | PARTIALLY_IMPLEMENTED | Quantitative signals and experimental comparisons exist. Independent AI and hybrid strategy engines incomplete. |
@@ -26,7 +26,7 @@
 | 20 | PARTIALLY_IMPLEMENTED | Local replay, conservative ambiguous exits and chronological holdout tested on fixtures. Walk-forward, Monte Carlo and full financing absent. |
 | 21 | PARTIALLY_IMPLEMENTED | Basic win, loss, expectancy, drawdown and profit factor metrics exist. Advanced ratios and after-cost comparisons incomplete. |
 | 22 | PARTIALLY_IMPLEMENTED | Observer verified. Paper exercised on fixtures. Demo submission unverified. Copilot incomplete and live mode unavailable by design. |
-| 23 | PARTIALLY_IMPLEMENTED | Authenticated responsive dashboard, real-time refresh and controls tested. Complete page coverage and current connected views unverified. |
+| 23 | PARTIALLY_IMPLEMENTED | Authenticated responsive dashboard, real-time refresh and controls tested. Connected market views verified. Complete page coverage outstanding. |
 | 24 | PARTIALLY_IMPLEMENTED | Authentication, origin, session and rate controls implemented. Remote TLS, comprehensive redaction and external review outstanding. |
 | 25 | PARTIALLY_IMPLEMENTED | Restart, heartbeat, backup and failure handling exercised locally. Watchdog, long outage, log rotation and broker recovery incomplete. |
 | 26 | PARTIALLY_IMPLEMENTED | Bounded polling, retry and daily maintenance present. Load-aware scheduling incomplete. |
@@ -56,28 +56,46 @@
 | 50 | PARTIALLY_IMPLEMENTED | Search, provenance, experiments and manual controls present. Rich learning timeline, correction and restore UI incomplete. |
 | 51 | PARTIALLY_IMPLEMENTED | Local persistence, evidence preservation, imports, degradation and review fixtures exercised. Reboot, real MT5 import and model replacement outstanding. |
 | 52 | PARTIALLY_IMPLEMENTED | Early persistence, native commands and ongoing checklist implemented. Completion depends on outstanding section gates. |
-| 53 | PARTIALLY_IMPLEMENTED | Native historical workspace and calculations verified. Full broker-linked observer workflow blocked. |
-| 53.1 | PARTIALLY_IMPLEMENTED | Installation, process, desktop, worker, storage and configuration inspected. Broker identity, class, currency, all balances, positions and orders unavailable. |
-| 53.2 | PARTIALLY_IMPLEMENTED | Native managed charts, duplicate repair, screenshot and restart verified in isolated MT5. Connected account workspace unverified. |
+| 53 | PARTIALLY_IMPLEMENTED | Native historical workspace and calculations verified. Connected deterministic observer cycle passed. Execution and paid model checks remain open. |
+| 53.1 | PARTIALLY_IMPLEMENTED | Installation, process, desktop, worker, storage and configuration inspected. Verified pinned demo, USD metrics and zero open positions and pending orders. |
+| 53.2 | PARTIALLY_IMPLEMENTED | Native managed charts, duplicate repair, screenshot and restart verified in isolated MT5. Connected service created and rechecked all six charts. |
 | 53.3 | IMPLEMENTED_AND_VERIFIED | Default indicators, periods, colors, levels, close inputs, zero shift and native buffers verified for all six historical charts. |
-| 53.4 | PARTIALLY_IMPLEMENTED | Chart-only setup ran in actual MT5. The nonce exchange was tested separately. Arbitrary executable template import intentionally unavailable. |
+| 53.4 | PARTIALLY_IMPLEMENTED | Chart-only setup ran in actual MT5. Runtime and doctor used nonce-bound service replies. Arbitrary executable template import intentionally unavailable. |
 | 53.5 | PARTIALLY_IMPLEMENTED | Deterministic historical analysis and actual native chart evidence verified. Paid visual interpretation blocked. |
-| 53.6 | IMPLEMENTED_AND_VERIFIED | Historical D1, H4, H1, M30, M15 and M5 data evaluated with role-based alignment. Live timing remains unavailable. |
-| 53.7 | PARTIALLY_IMPLEMENTED | Historical Indonesian and JSON reports available. Current quote and model interpretation blocked. |
+| 53.6 | IMPLEMENTED_AND_VERIFIED | Historical D1, H4, H1, M30, M15 and M5 data evaluated with role-based alignment. Fresh session timing and six role comparisons passed. |
+| 53.7 | PARTIALLY_IMPLEMENTED | Historical Indonesian and JSON reports available. Current deterministic report verified. Model disabled. |
 | 53.8 | PARTIALLY_IMPLEMENTED | Complete example risk sizing and rejections tested on controlled fixtures. Historical report correctly waits with unknown fields null. |
 | 53.9 | IMPLEMENTED_BUT_UNVERIFIED | Demo gate and broker order verification code inspected. Only mocked submission paths exercised. No submission authorized this session. |
 | 53.10 | PARTIALLY_IMPLEMENTED | Sampled monitoring and paper management tested locally. Real exposure unverified. Automatic partial close and TP changes absent. |
 | 53.11 | IMPLEMENTED_BUT_UNVERIFIED | Closing deal lookup and outcome recording tested with fixtures only. No real broker closure verified. |
-| 53.12 | PARTIALLY_IMPLEMENTED | Ordered workflow tested in isolation. Actual offline WAIT and restart verified. No complete fresh broker-data run. |
-| 53.13 | PARTIALLY_IMPLEMENTED | Dashboard now exposes private historical charts, diagnostics, current stage, plan and analysis. Actual authenticated account and model views unverified. |
+| 53.12 | PARTIALLY_IMPLEMENTED | Ordered workflow tested in isolation. Actual offline WAIT and restart verified. Fresh connected run reached all 17 stages and WAIT. |
+| 53.13 | PARTIALLY_IMPLEMENTED | Dashboard now exposes private historical charts, diagnostics, current stage, plan and analysis. Authenticated connected views passed in Chromium. Model views remain unverified. |
 | 53.14 | PARTIALLY_IMPLEMENTED | Native historical subset and local regressions passed. End-to-end demo acceptance remains open. |
-| MT5 | BLOCKED_BY_EXTERNAL_REQUIREMENT | No authenticated SDK session. Broker connectivity, identity, account type, currency, balance, equity, margin, free margin, exposure, EURUSD specifications, tick, spread and current history cannot be certified. |
+| MT5 | IMPLEMENTED_AND_VERIFIED | Read-only authenticated USD demo, pin, balance, equity, margin, free margin, exposure, EURUSD specifications, bid, ask, spread and current history. |
 | OpenAI | BLOCKED_BY_EXTERNAL_REQUIREMENT | No key, model or spending authorization available. Connectivity, real structured response, Indonesian model report, numerical interpretation, vision, provider usage, billing, failure and timeout recovery unverified. |
 | Desktop | IMPLEMENTED_BUT_UNVERIFIED | Chart-independent desktop capture and focus code present. Physical lock, RDP and unavailable desktop recovery tested only through guards or fixtures. |
 | Recovery | IMPLEMENTED_AND_VERIFIED | Actual server restart and SQLite reopen retained WAIT evidence. Stopping the isolated Python worker resulted in a fresh worker responding to ping. |
 | OrderSafety | IMPLEMENTED_BUT_UNVERIFIED | No actual broker duplicate, fill or protection experiment. Controlled timeout, changed quote, duplicate, rejection and reconciliation tests passed. |
 
-## Native verification evidence
+## Resumed verification, 17 December 2026 Jakarta
+
+The initial probe found no matching terminal. An isolated missing-path worker test returned TERMINAL_REQUIRED and WAIT without an analysis. The final probe at 04:01:40 UTC detected one connected pinned USD demo with native clock evidence and IPC heartbeat. The signed raw age of −7,199,772 ms normalized to 228 ms. Two fresh runtime cycles completed all 17 stages with ages of 347 and 511 ms. Each verified six charts and 500 closed bars per role without conflicts, retrieved relevant memory and returned WAIT with no order or risk approval. Six new PNGs and a deterministic report were saved privately.
+
+The previous capture was separately accepted at its observation time and rejected as current. Type checking, lint, 49 Vitest tests, seven Python cases, one Playwright scenario and production build passed. MetaEditor compiled all five sources in isolation without errors or warnings. The bounded production dashboard check returned HTTP 200 for the page and HTTP 401 for unauthenticated state and native chart requests. The server was shut down after testing.
+
+## Earlier connected demo evidence, 17 December 2026 Jakarta
+
+The existing signed-in session matched the owner's private EURUSD historical case. The pin and terminal path stay in ignored .env. MT5_ENABLED and MT5_CHARTS were enabled in observer mode. The session did not need a password. One HAObserver service ran with terminal algorithmic trading off. Only marked charts were managed. The older SDK timeout below is superseded.
+
+At 18:30:46.849 UTC on 16 December, Python saw tick.time 1797453046 and tick.time_msc 1797453046739. The raw age was −7,199,890 ms. Both [TimeCurrent](https://www.mql5.com/en/docs/dateandtime/timecurrent) and [TimeTradeServer](https://www.mql5.com/en/docs/dateandtime/timetradeserver) read 1797453046. [TimeGMT](https://www.mql5.com/en/docs/dateandtime/timegmt) read 1797445846 and TimeLocal read 1797471046. Windows was UTC+07. Python and Node used UTC epoch milliseconds. The SDK returned a broker wall time encoded as epoch units for this feed. Direct subtraction treated it as UTC. The measured offset was +7200 seconds, giving UTC 1797445846739 and signed age 110 ms.
+
+The worker measures a new offset for each sample using the terminal server estimate and GMT, corroborated by the last Market Watch quote. It requires a civil quarter-hour offset within one second, a recent quote, consistent host and monotonic elapsed times, and matching tick seconds and milliseconds. The estimate depends on the computer clock. This check cannot certify an independently accurate UTC source. A missing clock, inconsistent sample, negative age or age above ten seconds blocks plans. Python keeps rawTimes and projected frame times. Native closed bars retain rawAt and at. Older bars use the current session offset for alignment and indicator ordering. Historical DST offsets remain unknown. Seasonal changes were simulated only. Windows IPC allows two milliseconds of transport skew after measuring a one millisecond difference. Quote checks remain strict.
+
+The service verified candlesticks, two close EMAs (20 blue, 50 orange), RSI 14 with 30/70 levels and ATR 14 on D1, H4, H1, M30, M15 and M5. Six sets of 500 closed bars matched native close and all 24 shift-1 indicators within 5e-9. The 17-stage run retrieved one unverified manual reference. All six directions were down. Exhausted H1 momentum prevented an entry, so WAIT carried no order, sizing or risk approval. Private evidence is under data/reports/mt5-observer. Screenshots reflect the forming bar at chart refresh. Numerical comparisons use the prior closed bar.
+
+Doctor probe, 500 worker heartbeats, 48 Vitest cases, six Python tests, production build including both type checks, lint and one Playwright scenario passed. An additional Chromium session with isolated dashboard authentication decoded all six 960×600 screenshots from the pinned feed and switched to the synthetic preview. MetaEditor compiled both indicators, the controller, service and offline harness with zero warnings or errors. Historical export verification passed separately. Duplicate injection and restart belong to the earlier isolated testing below. No orders, paid requests, production terminal restart or real seasonal transition were tested.
+
+## Earlier disconnected verification evidence
 
 Windows 11 build 22621, Node 24.6.0, 64-bit Python 3.14.3 in .venv, MT5 Python 5.0.6231, terminal and MetaEditor build 6411. One installed terminal process with an interactive desktop was detected. A diagnostic sample showed 8 logical processors, 16,262 MiB RAM with roughly 4 GiB available and 216 GiB available on the project drive. SQLite quick_check returned ok and journal mode was WAL. Two worker heartbeats succeeded. The existing terminal did not return an authorized account. SDK initialization returned [internal timeout −10005](https://www.mql5.com/en/docs/python_metatrader5/mt5lasterror_py). A timeout alone does not establish why the broker connection was unavailable.
 

@@ -6,9 +6,43 @@ import { initial } from "../src/engine.js";
 import { illustration, preview } from "../src/illustration.js";
 import { Cycle, review, stages } from "../src/workflow.js";
 import { template, frames, prepare, approved } from "../src/template.js";
-import { analyse, experience, collect } from "../src/analysis.js";
+import { analyse, experience, collect, verifiedTime } from "../src/analysis.js";
 import { Demo, identity } from "../src/demo.js";
 const original = cfg.mode;
+it("checks signed tick age and broker bar provenance before planning", () => {
+  const q = illustration(),
+    s = db();
+  const old = cfg.mt5;
+  try {
+    cfg.mt5 = true;
+    expect(() => review(s, q, initial(), q.at, begin(s))).toThrow("Waktu MT5");
+    expect(preview().inspection).toBeNull();
+    const offsetSeconds = 20700,
+      shift = offsetSeconds * 1000;
+    const gmt = q.at / 1000,
+      trade = gmt + offsetSeconds;
+    q.inspection.clock = {
+      status: "CURRENT",
+      offsetSeconds,
+      rawAt: q.at + shift,
+      rawSeconds: trade,
+      at: q.at,
+      checkedAt: q.at,
+      tickAgeMs: 0,
+      sample: { gmt, trade, current: trade },
+    };
+    q.rawTimes = Object.fromEntries(
+      frames.map((k) => [k, q.frames[k].map((b) => b[0] + shift)]),
+    );
+    expect(verifiedTime(q, q.at)).toBe(true);
+    expect(verifiedTime(q, q.at - 1)).toBe(false);
+    expect(verifiedTime(q, q.at + 10001)).toBe(false);
+    q.rawTimes.H4[0] += 1000;
+    expect(() => review(s, q, initial(), q.at, begin(s))).toThrow("Waktu MT5");
+  } finally {
+    cfg.mt5 = old;
+  }
+});
 const stores: Store[] = [];
 it("retrieves relevant manual provenance without forwarding raw case data", () => {
   const s = db();

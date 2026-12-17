@@ -1,5 +1,7 @@
 """Restricted JSON line worker. Demo-only execution requires explicit arming."""
 import workspace
+import market_clock
+from terminal_session import configured_path, running_count
 import base64
 import ctypes
 import json
@@ -43,8 +45,10 @@ class Unavailable(Exception):
 def snapshot(symbol, template, native):
     global ready
     if not ready:
-        path = os.getenv("MT5_TERMINAL_PATH")
-        ready = mt.initialize(*([path] if path else []), timeout=8000)
+        path = configured_path()
+        if running_count(path) != 1:
+            raise Unavailable('TERMINAL_REQUIRED')
+        ready = mt.initialize(str(path), timeout=8000)
     if not ready:
         raise Unavailable('IPC_TIMEOUT' if mt.last_error()[0] == -10005 else 'NOT_CONNECTED')
     account = mt.account_info()
@@ -72,9 +76,10 @@ def snapshot(symbol, template, native):
     inspection = dict(terminal=True, connected=True, identity=True, classification='demo',
                       symbol=symbol, session=spec.trade_mode == mt.SYMBOL_TRADE_MODE_FULL,
                       desktop=available, template=template['id'], charts=None)
-    if native and available:
+    clock = None
+    if available:
         try:
-            inspection['charts'] = workspace.inspect(terminal.data_path, template)
+            inspection['charts'], clock = workspace.inspect(terminal.data_path, template if native else None)
         except (OSError, ValueError):
             pass
     frames = workspace.collect(mt, symbol, template['roles'])
@@ -82,6 +87,14 @@ def snapshot(symbol, template, native):
     current = mt.account_info()
     if not current or current.login != account.login or current.server != account.server or current.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO:
         raise ValueError()
+    if not tick:
+        raise Unavailable('NO_TICK')
+    audit = market_clock.normalize(tick, clock, int(time.time()*1000))
+    if audit['at'] is None:
+        raise Unavailable(audit['status'])
+    inspection.update(clock=audit, bid=tick.bid, ask=tick.ask, currency=current.currency)
+    inspection['barTimeBasis'] = 'session offset projection, historical DST unverified'
+    raw_times = market_clock.project(frames, inspection['charts'], audit['offsetSeconds'])
     account = current
     positions, orders = mt.positions_get(), mt.orders_get()
     if positions is None or orders is None:
@@ -107,7 +120,7 @@ def snapshot(symbol, template, native):
                                        exitAt=deal.time_msc, exitDeal=deal.ticket,
                                        exitPnl=sum(d.profit+d.commission+d.swap+d.fee for d in group))
                     break
-    return dict(at=tick.time_msc, bid=tick.bid, ask=tick.ask,
+    return dict(at=audit["at"], rawTimes=raw_times, bid=tick.bid, ask=tick.ask,
                 tick=spec.trade_tick_size, value=spec.trade_tick_value_loss,
                 minimum=spec.volume_min, maximum=spec.volume_max, step=spec.volume_step,
                 margin=mt.order_calc_margin(mt.ORDER_TYPE_BUY, symbol, 1., tick.ask),
@@ -126,7 +139,8 @@ def execute(symbol, intent, template, native):
             or set(intent['lastBars']) != set(template['roles'])):
         raise ValueError()
     q = snapshot(symbol, template, native)
-    if (q['inspection']['charts'] is None or not q['inspection']['session']
+    if (q['inspection']['clock']['status'] != 'CURRENT'
+            or q['inspection']['charts'] is None or not q['inspection']['session']
             or not q['inspection']['trading']
             or q['demo']['equity'] < intent['equity']
             or any(q['inspection']['charts'][k]['values'] != intent['evidence'][k]
@@ -165,7 +179,8 @@ def execute(symbol, intent, template, native):
     if not check or check.retcode != 0:
         raise ValueError()
     latest = mt.symbol_info_tick(symbol)
-    if (not latest or latest.bid != q['bid'] or latest.ask != q['ask']
+    if (not latest or latest.time_msc != q['inspection']['clock']['rawAt']
+            or latest.time != q['inspection']['clock']['rawSeconds'] or latest.bid != q['bid'] or latest.ask != q['ask']
             or not 0 <= time.time()*1000-intent['at'] <= 8000):
         raise ValueError()
     acct = mt.account_info()

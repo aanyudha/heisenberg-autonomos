@@ -284,6 +284,32 @@ it("reserves budget before network access", () => {
   expect(reserve(db)).toBe(false);
   db.db.close();
 });
+it("isolates missing provider and pin settings in observer mode only", async () => {
+  try {
+    vi.stubEnv("AI_ENABLED", "true");
+    vi.stubEnv("OPENAI_REASONING_MODEL", "");
+    vi.stubEnv("OPENAI_API_KEY", "fixture-only");
+    vi.stubEnv("MT5_ENABLED", "true");
+    vi.stubEnv("MT5_ACCOUNT_LOGIN", "12345");
+    vi.stubEnv("MT5_SERVER", "example");
+    vi.resetModules();
+    const first = (await import("../src/config.js")).cfg;
+    expect(first).toMatchObject({ ai: false, mt5: true });
+    expect(first.aiIssue).toContain("reasoning model");
+    vi.stubEnv("AI_ENABLED", "false");
+    vi.stubEnv("MT5_SERVER", "");
+    vi.resetModules();
+    const second = (await import("../src/config.js")).cfg;
+    expect(second.mt5).toBe(false);
+    expect(second.mt5Issue).toContain("demo login");
+    vi.stubEnv("TRADING_MODE", "paper");
+    vi.resetModules();
+    await expect(import("../src/config.js")).rejects.toThrow("demo login");
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
 it("observer logs no trade and refuses stale snapshots", () => {
   const db = s(),
     r = new Runtime(db, () => {});

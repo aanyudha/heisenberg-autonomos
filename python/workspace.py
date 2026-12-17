@@ -1,7 +1,9 @@
 """Bounded, terminal-local interchange with the chart-only manager."""
 from pathlib import Path
 import time
+import sys
 import uuid
+import market_clock
 import base64
 import math
 import struct
@@ -48,27 +50,41 @@ def colour(value):
     return int.from_bytes(bytes.fromhex(value[1:]), 'little')
 
 
-def inspect(directory, template):
+def inspect(directory, template=None):
     root = Path(directory) / 'MQL5' / 'Files'
-    keys = list(template['roles'])
-    if not keys or any(key not in FRAMES for key in keys):
+    # Doctor and the polling worker share one terminal mailbox. Serialize them.
+    with (root / 'HA53_mailbox.lock').open('a+b') as lock:
+        if sys.platform == 'win32':
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        return exchange(root, template)
+
+
+def exchange(root, template):
+    keys = list(template['roles']) if template else ['CLOCK']
+    if not keys or (template and any(key not in FRAMES for key in keys)):
         raise ValueError()
     nonce = uuid.uuid4().hex
-    fields = [nonce, int(time.time()), template['symbol'], template['id'],
+    sent, started = time.time(), time.monotonic()
+    fields = [nonce, int(sent), 'CLOCK'] if not template else [nonce, int(sent), template['symbol'], template['id'],
               template['fast'], template['slow'], template['rsi'], template['atr'],
               template['low'], template['high'], colour(template['fastColor']),
               colour(template['slowColor']), *keys]
-    tmp = root / 'HA53_request.tmp'
+    tmp = root / ('HA53_'+nonce+'.tmp')
     tmp.write_text('|'.join(map(str, fields)), encoding='ascii')
     tmp.replace(root / 'HA53_request.txt')
-    for _ in range(35):
+    for _ in range(120 if template else 35):
         time.sleep(.08)
         try:
             lines = (root / 'HA53_reply.txt').read_text(encoding='ascii').splitlines()
-            if len(lines) != len(keys)+1 or lines[0] != nonce:
+            if len(lines) != (len(keys)+2 if template else 2) or lines[0] != nonce:
                 continue
+            clock = market_clock.sample(lines[1], sent, started)
+            if not template:
+                return None, clock
             evidence = {}
-            for key, line in zip(keys, lines[1:]):
+            for key, line in zip(keys, lines[2:]):
                 frame, stamp, close, fast, slow, rsi, atr, status = line.split('|')
                 values = list(map(float, (close, fast, slow, rsi, atr)))
                 if frame != key or status not in ('prepared', 'verified') or not all(map(math.isfinite, values)):
@@ -76,7 +92,7 @@ def inspect(directory, template):
                 image = root / ('HA53_'+key+'.png')
                 chart_png(image)
                 evidence[key] = dict(at=int(stamp)*1000, values=values, status=status)
-            return evidence
+            return evidence, clock
         except OSError:
             continue
     raise TimeoutError()
