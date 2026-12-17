@@ -1,3 +1,5 @@
+import { MermaidPanel, MermaidCard, EngineHealth } from "./Mermaid.js";
+import type { MermaidStatus, Decision } from "../src/mermaid.js";
 import { Workspace, type WorkspaceState } from "./Workspace.js";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,6 +18,8 @@ type Memory = {
   content: string;
 };
 type State = {
+  mermaid: MermaidStatus;
+  observedMermaid: Decision | null;
   workspace: WorkspaceState;
   ack: number;
   armed: boolean;
@@ -24,6 +28,7 @@ type State = {
   symbol: string;
   connected: boolean;
   ai: boolean;
+  chat: boolean;
   events: EventRow[];
   market?: { at: number; bid: number; ask: number; closes: number[] };
   paper?: { balance: number; equity: number; position?: unknown };
@@ -55,6 +60,7 @@ function App() {
     [state, set] = useState<State>(),
     [setup, first] = useState(false),
     [page, go] = useState(0),
+    [mlTab, openTab] = useState(0),
     [error, fail] = useState(""),
     [online, net] = useState(false),
     [memory, show] = useState<Memory[]>([]),
@@ -64,28 +70,30 @@ function App() {
   const t = (id: string, eng: string) => (en ? eng : id);
   const tabs = en
     ? [
-        "Overview",
+        "Home",
         "Market analysis",
         "Paper terminal",
         "Risk & capital",
-        "AI chat",
+        state?.chat ? "AI chat" : "Notifications",
         "Memory",
         "Journal",
         "Experiments",
         "Desktop",
         "System",
+        "Mermaid",
       ]
     : [
-        "Ringkasan",
+        "Beranda",
         "Analisis pasar",
         "Terminal kertas",
         "Risiko & modal",
-        "Percakapan AI",
+        state?.chat ? "Percakapan AI" : "Pemberitahuan",
         "Memori",
         "Jurnal",
         "Eksperimen",
         "Desktop",
         "Sistem",
+        "Mermaid",
       ];
   async function load() {
     try {
@@ -309,7 +317,7 @@ function App() {
         {brand}
         <span>
           {online ? "● WS" : "○ WS"} · MT5 {state.connected ? "●" : "○"} · AI{" "}
-          {state.ai ? "●" : "○"}
+          {state.ai ? state.mermaid.provider : "○"}
         </span>
         {lang}
         <button
@@ -379,6 +387,14 @@ function App() {
           )}
           {page === 0 && (
             <>
+              <MermaidCard
+                s={state.mermaid}
+                en={en}
+                open={() => {
+                  openTab(0);
+                  go(10);
+                }}
+              />
               <div className="grid">
                 {[
                   [t("Saldo kertas", "Paper balance"), p?.balance],
@@ -398,6 +414,23 @@ function App() {
           )}
           {page === 1 && (
             <>
+              <MermaidCard
+                s={state.mermaid}
+                observed={state.observedMermaid}
+                en={en}
+                open={async () => {
+                  if (state.mermaid.source !== "observed") {
+                    await api("api/mermaid/control", {
+                      action: "source",
+                      source: "observed",
+                      request: crypto.randomUUID(),
+                    });
+                    await load();
+                  }
+                  openTab(4);
+                  go(10);
+                }}
+              />
               <Workspace
                 w={state.workspace}
                 en={en}
@@ -429,7 +462,7 @@ function App() {
           )}
           {page === 4 && (
             <>
-              {entry("chat", t("Kirim", "Send"))}
+              {state.chat && entry("chat", t("Kirim", "Send"))}
               {state.workspace.analysis && (
                 <pre>{state.workspace.analysis.analysis.message}</pre>
               )}
@@ -500,13 +533,34 @@ function App() {
               {shot && <img alt="MT5" src={"data:image/png;base64," + shot} />}
             </>
           )}
+          {page === 10 && (
+            <MermaidPanel
+              s={state.mermaid}
+              en={en}
+              tab={mlTab}
+              show={openTab}
+              reload={load}
+            />
+          )}
           {page === 9 && (
             <>
+              <EngineHealth
+                s={state.mermaid}
+                en={en}
+                clock={
+                  state.connected
+                    ? state.workspace.inspection?.clock?.status
+                    : undefined
+                }
+              />
               <Details data={{ ...state.health, usage: state.usage }} />
               <button
                 onClick={() =>
                   api("api/diagnostics")
-                    .then(diagnose)
+                    .then((x) => {
+                      diagnose(x);
+                      void load();
+                    })
                     .catch(() => fail("Diagnostics unavailable"))
                 }
               >

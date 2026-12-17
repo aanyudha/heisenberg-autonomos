@@ -113,6 +113,13 @@ export function review(
   const views = frames.map((k) => analyse(k, q.frames[k]));
   cycle.enter("CAPTURE_AND_ANALYZE_CHARTS");
   const conflicts = visual(q, views, requireNative);
+  if (
+    source === "MT5" &&
+    cfg.mode === "demo" &&
+    !cfg.openai &&
+    (process.env.OPENAI_VISION_MODEL || cfg.provider === "openai")
+  )
+    conflicts.push("AI");
   const vision = s.get<{
     bar: number;
     conflict: boolean;
@@ -121,7 +128,7 @@ export function review(
   if (
     source === "MT5" &&
     native &&
-    cfg.ai &&
+    cfg.openai &&
     process.env.OPENAI_VISION_MODEL &&
     (vision?.bar !== q.bars.at(-1)![0] || vision?.conflict)
   )

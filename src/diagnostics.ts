@@ -1,3 +1,4 @@
+import { check } from "./mermaid.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { statfsSync, existsSync } from "node:fs";
@@ -63,7 +64,33 @@ export async function diagnostics(s: Store, probe = false) {
       child.stop();
     }
   }
+  const ms = await check(s);
   const result = {
+    provider: cfg.provider,
+    openai: cfg.openai,
+    chat: cfg.chat,
+    mermaid: {
+      enabled: ms.enabled,
+      installed: ms.installed,
+      status: ms.status,
+      health: ms.health,
+      python: ms.health?.python,
+      dependencies: ms.health?.libraries,
+      source: ms.source,
+      datasetReady: !!ms.info?.ready,
+      trainingReady: ms.trainingReady,
+      active: !!ms.active,
+      validated: !!ms.versions[0]?.checked,
+      integrity: ms.integrity ?? null,
+      candidate: !!ms.candidate,
+      predictionReady: ms.predictionReady,
+      auto: ms.auto,
+      retrain: ms.retrain,
+      paused: ms.paused,
+      memory: ms.counts,
+      shadow: true,
+      execution: false,
+    },
     at: new Date().toISOString(),
     node: process.version,
     cpu: cpus().length,

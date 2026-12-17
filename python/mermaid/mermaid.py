@@ -1,0 +1,323 @@
+"""EURUSD research. Timestamps are UTC opening milliseconds unless noted."""
+import hashlib
+import json
+import sys
+import time
+import numpy as np
+import sklearn
+from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import TimeSeriesSplit
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from threadpoolctl import threadpool_limits
+
+HOUR = 3600000
+PERIOD = dict(H1=HOUR, M15=HOUR//4, M5=HOUR//12, M30=HOUR//2, H4=4*HOUR, D1=24*HOUR)
+NAMES = 'fast_atr slow_atr ema_gap rsi atr_ratio body upper_wick lower_wick return momentum range20 support resistance'.split()
+COST = 1.5
+SEED = 54
+SPEC = dict(spread=.5, commission=.7, slippage=.1, latency=.2, swap=0., tick=.00001,
+            lot=.01, step=.01, minimum=.01, maximum=100., tickValue=1.)
+PARAM = dict(seed=54, logisticIterations=500, trees=64, depth=5, leaf=10, iterations=50,
+             nodes=7, ema=[20,50], rsi=[14,30,70], atr=14, warmup=200, horizon=1,
+             stopATR=1.5, targetR=2, timeout=6, votes=2, price="bid close")
+VERSIONS = dict(python=sys.version.split()[0], sklearn=sklearn.__version__, numpy=np.__version__)
+
+
+def digest(obj):
+    return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+
+
+def synthetic():
+    rng = np.random.default_rng(SEED)
+    o = 1.1 + np.cumsum(rng.normal(0,.0005,1200))
+    c = o + rng.normal(0,.0005,len(o))
+    return np.column_stack((1704067200000 + np.arange(len(o))*HOUR,o,
+                            np.maximum(o,c)+.0001,np.minimum(o,c)-.0001,c))
+
+
+def simulation(n):
+    if not 2400 <= n <= 3500:
+        raise ValueError("SIMULATION_LIMIT")
+    rng = np.random.default_rng(SEED)
+    p = 1.1+np.cumsum(rng.normal(0,.00013,n*12+1))
+    result = {}
+    for k,ms in PERIOD.items():
+        step = ms//PERIOD['M5']
+        a = np.lib.stride_tricks.sliding_window_view(p,step+1)[::step]
+        result[k] = np.column_stack((1704067200000+np.arange(len(a))*ms,a[:,0],
+                    a.max(1)+.00002,a.min(1)-.00002,a[:,-1])).tolist()
+    return result
+
+
+def check(b,ms=HOUR):
+    if b.ndim!=2 or b.shape[1]!=5 or len(b)>60000 or not len(b) or not np.isfinite(b).all():
+        raise ValueError('INVALID_ROWS')
+    t,o,h,l,c = b.T
+    if (np.any(t%min(ms,900000)) or np.any(t<1e12) or np.any(t+ms>time.time()*1000)
+        or np.any(np.diff(t)<ms) or np.any(l<=0) or np.any(h>10)
+        or np.any(l>np.minimum(o,c)) or np.any(h<np.maximum(o,c))):
+        raise ValueError('INVALID_TIME_OR_OHLC')
+
+
+def indicators(b):
+    fast = slow = b[0,4]
+    prev = b[0,1]
+    pos = neg = total = 0.
+    ranges, out = [], []
+    for i,(_,o,h,l,c) in enumerate(b):
+        fast += 2/21*(c-fast)
+        slow += 2/51*(c-slow)
+        n = max(1,min(14,i))
+        pos += (max(c-prev,0)-pos)/n
+        neg += (max(prev-c,0)-neg)/n
+        rsi = 100*pos/(pos+neg) if pos+neg else 50
+        ranges.append(max(h,prev)-min(l,prev))
+        total += ranges[-1]-(ranges[i-14] if i>=14 else 0.)
+        out.append([fast,slow,rsi,total/min(i+1,14)])
+        prev = c
+    return np.array(out)
+
+
+def features(b):
+    f,s,r,a = indicators(b).T
+    _,o,h,l,c = b.T
+    scale=np.maximum(a,1e-10)
+    prior=np.maximum(0,np.arange(len(c))-1)
+    lag=np.maximum(0,np.arange(len(c))-6)
+    lows=np.lib.stride_tricks.sliding_window_view(np.pad(l,(20,0),mode='edge'),20)[:-1].min(1)
+    highs=np.lib.stride_tricks.sliding_window_view(np.pad(h,(20,0),mode='edge'),20)[:-1].max(1)
+    return np.column_stack(((c-f)/scale,(c-s)/scale,(f-s)/scale,r,a/c,(c-o)/scale,
+        (h-np.maximum(o,c))/scale,(np.minimum(o,c)-l)/scale,c/c[prior]-1,c/c[lag]-1,
+        (highs-lows)/scale,(c-lows)/scale,(highs-c)/scale))
+
+
+def join(frames,spread=None):
+    b=frames['H1']
+    t=b[:,0]+HOUR
+    valid=np.arange(len(t))>=199
+    names, parts=[],[]
+    for k,ms in PERIOD.items():
+        if k not in frames:
+            continue
+        bars=frames[k]
+        check(bars,ms)
+        available=bars[:,0]+ms
+        j=np.searchsorted(available,t,side='right')-1
+        idx=np.maximum(0,j)
+        # Never carry an earlier frame beyond its next expected availability.
+        valid &= (j>=59) & (t-available[idx]<ms)
+        if k=='H1':
+            valid &= (bars[:,2]>bars[:,3])
+        parts.append(features(bars)[idx])
+        names.extend(k+'.'+name for name in NAMES)
+    hour=t/HOUR%24
+    parts.append(np.column_stack([np.cos(hour*np.pi/12),np.sin(hour*np.pi/12)]))
+    names.extend(['hourCos','hourSin'])
+    if spread is not None:
+        parts.append(np.full((len(b),1),spread))
+        names.append('spreadPips')
+    return np.column_stack(parts),valid,names
+
+
+def targets(b,x,valid,cost):
+    if not np.isfinite(cost) or cost<0:
+        raise ValueError('INVALID_COST')
+    i=np.flatnonzero(valid[:-1] & (np.diff(b[:,0])==HOUR))
+    move=(b[i+1,4]-b[i+1,1])*10000
+    y=np.where(move>cost,1,np.where(move < -cost,-1,0))
+    return x[i],y,move,b[i,0]+HOUR,i
+
+
+def dataset(b,cost):
+    x,v,_=join({'H1':b})
+    result=targets(b,x,v,cost)
+    if len(b)<600 or len(result[0])<350:
+        raise ValueError("INSUFFICIENT_DATA")
+    return result[:4]
+
+
+def metrics(actions,move,cost):
+    a=np.asarray(actions)
+    pnl=a*move-(a!=0)*cost
+    return scores(a,pnl,np.where(move>cost,1,np.where(move < -cost,-1,0)))
+
+
+def scores(a,pnl,y):
+    active=a!=0
+    curve=np.r_[0.,pnl.cumsum()]
+    losses=-pnl[pnl<0].sum()
+    hit=((a==y)&active).sum()
+    return dict(trades=int(active.sum()),net_pips=float(pnl.sum()),expectancy=float(pnl.mean()),
+        coverage=float(active.mean()),wait=float(1-active.mean()),
+        precision=float(hit/active.sum()) if active.any() else None,
+        recall=float(hit/(y!=0).sum()) if (y!=0).any() else None,
+        profitFactor=float(pnl[pnl>0].sum()/losses) if losses else None,
+        standardError=float(pnl.std(ddof=1)/np.sqrt(len(pnl))) if len(pnl)>1 else None,
+        mean_per_trade=float(pnl[active].mean()) if active.any() else None,
+        max_closed_drawdown_pips=float((np.maximum.accumulate(curve)-curve).max()))
+
+
+def learners():
+    return dict(logistic=make_pipeline(StandardScaler(),LogisticRegression(max_iter=500)),
+        forest=RandomForestClassifier(n_estimators=64,max_depth=5,min_samples_leaf=10,n_jobs=1,random_state=54),
+        boosting=HistGradientBoostingClassifier(max_iter=50,max_leaf_nodes=7,early_stopping=False,random_state=54))
+
+
+def direction(z):
+    return np.where((z[:,0]>0)&(z[:,2]>0),1,np.where((z[:,0]<0)&(z[:,2]<0),-1,0))
+
+
+def combine(votes,x,names):
+    v=np.stack(list(votes.values()))
+    votes['majority']=((v==1).sum(0)>=2).astype(int)-((v==-1).sum(0)>=2).astype(int)
+    def signal(z):
+        d=direction(z)
+        return np.where((z[:,3]>30)&(z[:,3]<70)&(d*(z[:,3]-50)>0),d,0)
+    a=signal(x)
+    votes['ema_rsi']=a
+    if 'M15.fast_atr' in names:
+        timing=signal(x[:,names.index('M15.fast_atr'):])
+        votes['section53_alignment']=np.where(a==timing,a,0)
+    votes['wait']=np.zeros(len(x),int)
+    return votes
+
+
+# Data-only format. No pickle, object reconstruction, imports or executable model code.
+def export(models):
+    scaler,lr=models['logistic'].steps
+    scaler,lr=scaler[1],lr[1]
+    forest=models['forest']
+    boost=models['boosting']
+    trees=[]
+    for estimator in forest.estimators_:
+        t=estimator.tree_
+        trees.append([t.children_left.tolist(),t.children_right.tolist(),t.feature.tolist(),
+                      t.threshold.tolist(),t.value[:,0,:].tolist()])
+    rounds=[]
+    for iteration in boost._predictors:
+        rounds.append([[[int(n['left']),int(n['right']),int(n['feature_idx']),float(n['num_threshold']),
+                         float(n['value'])] for n in tree.nodes] for tree in iteration])
+    return dict(classes=lr.classes_.tolist(),mean=scaler.mean_.tolist(),scale=scaler.scale_.tolist(),
+        coef=lr.coef_.tolist(),bias=lr.intercept_.tolist(),trees=trees,base=boost._baseline_prediction[0].tolist(),rounds=rounds)
+
+
+def predict(model,x,names):
+    classes=np.array(model['classes'])
+    def classes_for(z):
+        return classes[(z[:,0]>0).astype(int) if z.shape[1]==1 else z.argmax(1)]
+    lr=((x-model['mean'])/model['scale'])@np.array(model['coef']).T+model['bias']
+    forest=np.zeros((len(x),len(classes)))
+    boost=np.tile(model['base'],(len(x),1))
+    for i,row in enumerate(x):
+        for left,right,feat,cut,value in model['trees']:
+            j=0
+            while left[j]>=0:
+                j=left[j] if float(np.float32(row[feat[j]]))<=cut[j] else right[j]
+            forest[i]+=value[j]
+        for iteration in model['rounds']:
+            for k,tree in enumerate(iteration):
+                node=tree[0]
+                while node[0]:
+                    node=tree[node[0] if row[node[2]]<=node[3] else node[1]]
+                boost[i,k]+=node[4]
+    return combine(dict(logistic=classes_for(lr),forest=classes[forest.argmax(1)],boosting=classes_for(boost)),x,names)
+
+
+def purge(indices,ends,first):
+    return indices[ends[indices]<first]
+
+
+def exit_pips(b,i,side,atr,spec,rule):
+    # Price data are bid OHLC. Unknown intrabar order uses adverse stop first.
+    if not side:
+        return 0.,0
+    entry=b[i+1,1]+(spec['spread']/10000 if side>0 else 0)
+    tick=spec['tick']
+    risk=np.ceil(max(1.5*atr,tick)/tick)*tick
+    stop=-risk
+    for j in range(1,7):
+        _,o,h,l,c=b[i+j]
+        shift=spec['spread']/10000 if side<0 else 0
+        first,close=(o+shift-entry)*side,(c+shift-entry)*side
+        lo,hi=sorted(((l+shift-entry)*side,(h+shift-entry)*side))
+        if lo<=stop:
+            gain=min(first,stop)
+        elif hi>=2*risk:
+            gain=2*risk
+        elif j==6 or (rule=='early' and close<0):
+            gain=close
+        else:
+            if rule=='breakEven' and close>=risk:
+                stop=0.
+            if rule=='trailing':
+                stop=max(stop,close-risk)
+            continue
+        return float(gain*10000-spec['commission']-spec['latency']-spec['slippage']-spec['swap']*j),j
+
+
+def benchmark_b(b,i,actions,spec):
+    if spec is None:
+        return None
+    atr=indicators(b)[:,3]
+    eligible=np.array([j+6<len(b) and b[j+6,0]-b[j,0]==6*HOUR for j in i])
+    if not eligible.any():
+        return None
+    output={}
+    for k,a in actions.items():
+        output[k]={}
+        for rule in ('hold','early','breakEven','trailing'):
+            results=[exit_pips(b,j,int(side),atr[j],spec,rule) for j,side in zip(i[eligible],a[eligible])]
+            pnl=np.array([v[0] for v in results])
+            output[k][rule]=dict(n=len(results),active=int((a[eligible]!=0).sum()),net=float(pnl.sum()),
+                 heldHours=sum(v[1] for v in results),usd=float(pnl.sum()*spec['lot']*spec['tickValue']/(10000*spec['tick'])))
+    return output
+
+
+def experiment(b,joined,cost,source,spec=None,progress=lambda _:None):
+    raw,valid,names=joined
+    x,y,move,t,i=targets(b,raw,valid,cost)
+    if len(b)<600 or len(x)<350:
+        raise ValueError('INSUFFICIENT_DATA')
+    # Purge the maximum possible exit horizon for B, one hour for A alone.
+    ends=t+(6 if spec else 1)*HOUR
+    boundary=int(len(t)*.8)
+    development=purge(np.arange(boundary),ends,t[boundary])
+    hold=np.arange(boundary,len(t))
+    folds,pooled,actual=[],{},[]
+    splits=list(TimeSeriesSplit(n_splits=4).split(development))+[(development,hold)]
+    with threadpool_limits(limits=1):
+        for index,(train,test) in enumerate(splits):
+            train=purge(train,ends,t[test[0]])
+            if len(np.unique(y[train]))<2:
+                raise ValueError('INSUFFICIENT_CLASSES')
+            models=learners()
+            votes={k:m.fit(x[train],y[train]).predict(x[test]) for k,m in models.items()}
+            votes=combine(votes,x[test],names)
+            result=dict(train_n=len(train),test_n=len(test),
+                trainingClasses=[int((y[train]==k).sum()) for k in (-1,0,1)],
+                testClasses=[int((y[test]==k).sum()) for k in (-1,0,1)],
+                last_train_outcome_ms=int(ends[train[-1]]),
+                first_test_decision_ms=int(t[test[0]]),last_test_decision_ms=int(t[test[-1]]),
+                scores={k:metrics(a,move[test],cost) for k,a in votes.items()})
+            progress(20+index*14)
+            if index<4:
+                actual.extend(move[test])
+                for k,a in votes.items():
+                    pooled.setdefault(k,[]).extend(a)
+                folds.append(result)
+    artifact=export(models)
+    rebuilt=predict(artifact,x[hold],names)
+    if any(not np.array_equal(v,rebuilt[k]) for k,v in votes.items()):
+        raise ValueError("MODEL_PARITY")
+    importance=sorted(zip(names,models['forest'].feature_importances_.tolist()),key=lambda a:-a[1])[:10]
+    report=dict(name='Mermaid',version=1,source=source,execution_allowed=False,libraries=VERSIONS,
+        features=names,params=PARAM,cost_pips=cost,contract=spec,folds=folds,holdout=result,
+        combined={k:metrics(np.array(a),np.array(actual),cost) for k,a in pooled.items()},
+        exits=benchmark_b(b,i[hold],votes,spec),importance=importance)
+    return report,artifact
+
+
+def evaluate(b,cost,source):
+    return experiment(b,join({'H1':b}),cost,source)[0]

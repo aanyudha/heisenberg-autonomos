@@ -2418,3 +2418,11 @@ Do not enable live trading.
 Do not automatically push to GitHub.
 
 Implement actual functionality, not placeholder interfaces.
+
+# 54. Mermaid
+
+Mermaid supplies local numerical research and shadow assessment within the authenticated owner dashboard. Preserve Sections 1–53, execution restrictions, private evidence boundaries and owner-only Git control. External inference, chat and vision require independent opt-ins. Deterministic analysis remains available during ML outages.
+
+Research starts with completed EURUSD H1 bars. Validate lineage, timestamps, multi-frame availability and cost units. Compare fixed rules and local classifiers through purged chronological windows and a frozen holdout. Require separate evidence for strategy exits. Preserve uncertainty and mark unavailable results.
+
+Store model versions, decisions and outcomes locally. Separate simulated, archived, imported and observed data. Require explicit approval for shadow promotion or rollback. Automation may collect evidence and train challengers. No Mermaid operation can change risk limits or submit an order. Maintain authenticated controls, diagnostics, restart recovery and regression evidence.

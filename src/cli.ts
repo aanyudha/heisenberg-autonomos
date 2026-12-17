@@ -1,4 +1,6 @@
 import { writeFileSync } from "node:fs";
+import { Mermaid, summary, sources, type Source } from "./mermaid.js";
+import { randomUUID } from "node:crypto";
 import { diagnostics } from "./diagnostics.js";
 import { root } from "./config.js";
 import { simulate } from "./experiments.js";
@@ -46,6 +48,36 @@ if (cmd === "restore") {
       case "memory:consolidate":
         s.consolidate();
         break;
+      case "mermaid:train":
+      case "mermaid:compare": {
+        const service = new Mermaid(s, () => {}, false);
+        if (arg) {
+          if (!sources.includes(arg as Source)) throw Error("Invalid source");
+          service.control({
+            request: randomUUID(),
+            action: "source",
+            source: arg as Source,
+          });
+        }
+        service.control({
+          request: randomUUID(),
+          action: cmd === "mermaid:train" ? "train" : "compare",
+        });
+        await service.running;
+        const state = summary(s);
+        console.log({
+          source: state.source,
+          status: state.status,
+          samples: state.info?.usable,
+          job: state.job,
+          metrics:
+            cmd === "mermaid:compare" && state.versions[0]
+              ? service.report(state.versions[0].id)?.holdout.scores
+              : undefined,
+        });
+        if (state.job?.error) process.exitCode = 1;
+        break;
+      }
       case "doctor": {
         console.log(await diagnostics(s, arg === "--probe"));
         break;

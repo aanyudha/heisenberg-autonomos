@@ -1,5 +1,13 @@
 # Evidence and release gates
 
+## Section 54 · local ML
+
+- [x] Isolated Windows wheel setup repeated, standalone numeric dependencies, optional provider isolation, local diagnostics and authenticated dashboard navigation.
+- [x] Synthetic future mutation, gap rejection, shared Section 53 direction gate, four-fold chronological purge, frozen holdout, pessimistic simulated exit and numerical indicator parity.
+- [x] Candidate persistence, confirmation, manual rollback, automatic challenger isolation, time-ordered shadow recording, later outcome and restart deduplication.
+- [x] Missing interpreter, malformed data, permission denial, corrupted digest, queue, cancellation, disabled providers, drift or degradation alert path and mocked probe regressions. See [verification](VERIFICATION.md).
+- [ ] Sufficient observed samples, verified historical cost inputs and independent forward evaluation under actual market conditions remain open. No paid or broker execution test is part of this release.
+
 Scope sections 32, 51 and 53.14 remain the full acceptance contract. Checkmarks below refer to specific local observations only.
 
 - [x] Windows installation, clean npm dependency install, native SQLite loading, TypeScript, lint and production build.

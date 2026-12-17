@@ -1,5 +1,15 @@
 # Heisenberg Autonomos implementation checklist
 
+## Section 54 · Mermaid
+
+- [x] Isolated Python installation, provider separation, safe local profile migration and optional OpenAI/chat gates.
+- [x] EURUSD H1 numerical research, multi-frame availability, fixed-cost and exit benchmarks, purged validation and data-only model artifacts.
+- [x] Authenticated dashboard, SQLite shadow ledger, later outcome reconciliation, automated challenger and owner-controlled promotion or rollback.
+- [x] Windows synthetic lifecycle, mobile and desktop navigation, restart recovery, no-network provider checks and offline probe fixtures. See [session handoff](docs/SESSION_HANDOFF.md).
+- [ ] Obtain enough time-aligned observed evidence and complete contract inputs for independent forward validation. Preserve shadow-only restrictions.
+
+## Existing phases
+
 All phases remain open until their full scope and acceptance gates are verified. See [local evidence](docs/ACCEPTANCE.md). The authenticated demo observer passed a connected cycle on 17 December 2026 (Jakarta). Continue with longer observation across clock changes and reconnects.
 
 - [ ] Phase 1: Core infrastructure, database, configuration, authentication, dashboard, WebSocket, security, persistent memory schema and event/decision journal foundations.

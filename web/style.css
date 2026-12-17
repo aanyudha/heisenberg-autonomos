@@ -1,3 +1,98 @@
+.mlCard {
+  display: grid;
+  text-align: left;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 20px;
+  background: linear-gradient(110deg, #103335, #111b28);
+  border-color: #275654;
+}
+.mlCard strong {
+  color: #65e1c4;
+  font-size: 17px;
+}
+.mlTabs,
+.mlChart div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mlTabs {
+  overflow-x: auto;
+  margin-bottom: 16px;
+  padding-bottom: 6px;
+}
+.mlTabs button {
+  white-space: nowrap;
+}
+.ml article,
+.mlCard {
+  overflow-wrap: anywhere;
+}
+.ml p {
+  color: #b4c8d9;
+  line-height: 1.6;
+}
+.ml select {
+  padding: 10px;
+  max-width: 100%;
+  background: #182c40;
+  color: inherit;
+  border-radius: 8px;
+}
+.ml button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ml progress {
+  accent-color: #51dbb6;
+  margin: 10px;
+  max-width: 55%;
+}
+.ml .warn {
+  color: #ff9394;
+}
+.mlChart {
+  margin: 16px 0;
+  font-variant-numeric: tabular-nums;
+}
+.mlChart div {
+  margin: 7px 0;
+}
+.mlChart span {
+  width: 32%;
+}
+.mlChart i {
+  flex: 1;
+  background: #22334a;
+  border-radius: 6px;
+}
+.mlChart em {
+  height: 9px;
+  display: block;
+  border-radius: 6px;
+}
+.mlTable {
+  overflow: auto;
+}
+.ml table {
+  border-collapse: collapse;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 13px;
+}
+.ml th,
+.ml td {
+  padding: 10px;
+  border-bottom: 1px solid #253344;
+}
+.ml th {
+  color: #6edec9;
+}
+.ml td:first-child {
+  text-align: left;
+}
 .workspace svg {
   display: block;
   width: 100%;

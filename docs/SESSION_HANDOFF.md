@@ -1,4 +1,47 @@
-# Section 53 observer handoff
+# Section 54 · Mermaid
+
+Baseline 513c7df. Owner had committed the Section 53 work. Initial staged and unstaged diffs empty, only the owner specification was untracked. Preserve it locally and keep it out of Git. No broker contact, chart setup or paid calls for this task. Keep earlier evidence below historical. The local ML lifecycle has now been exercised in isolation. Earlier next-step notes below record the sequence of work.
+
+## Implementation milestones
+
+Milestone 1. Split global AI from explicit OpenAI authorization and chat. Dedicated Python 3.14 x64 setup installed binary wheels for NumPy 2.3.5, sklearn 1.8 and SciPy 1.17.1. Next implement ML data, validation and registry.
+
+Milestone 2. Atomic ignored environment migration validated 17 target settings. Reference suite passed 6/6 with binary wheels. Python research core now includes causal joins, four purged folds, frozen holdout, data-only tree export and simulated exits. Next wire validated storage, worker supervision and routes.
+
+Milestone 3. Worker CPU and memory limits, JSON model registry, simulated and observed evidence, SQLite jobs, decisions, reconciliation, scheduler and authenticated API integrated. Second setup and a synthetic worker fit passed. Next check TypeScript, build native screens and exercise controls in an isolated profile.
+
+Milestone 4. Native Mermaid dashboard and six tabs integrated. Non-probing owner doctor reported UNTRAINED after fixing worker health envelope. Isolated CLI train and compare produced CANDIDATE_ONLY with 960 simulated samples. Installing a clean profile under ignored data and running regression and authenticated browser suites. No broker probe.
+
+Milestone 5. Windows clean npm install and setup twice passed in the ignored isolated copy. Desktop/mobile Chromium passed both scenarios, including evaluation, automatic challenger without promotion, confirmed switch and rollback. Eight Python bridge tests passed including synthetic probe. Next verify clean-copy build/start, restart retrieval, failure paths and documentation.
+
+Milestone 6. Isolated npm run build and npm start passed on the fresh Windows install. Restarted the same test profile with external Node connections denied. It recovered 2 models, 3 simulated predictions and 2 outcomes, replayed inference without duplication and loaded feature importance. Archived H1 data was insufficient after causal joins. No real model approved. Next finish parity checks, governance and safety regressions, final checks and documentation.
+
+Milestone 7. Added shared Section 53 alignment verification, label-based retraining for rolling data, stale model blocking and an indicator table. Repeated clean-profile approval, rollback and restart checks.
+
+Milestone 8. Final local checks passed on 17 December 2026. npm run mermaid:test passed 12 cases, .venv/Scripts/python.exe tests/test_workspace.py passed eight, npm run test passed 55 and npm run test:e2e passed two. npm run lint, npm run typecheck, npm run build, npm run doctor, npm run mermaid:doctor and git diff --check passed. Read-only Git baseline 513c7df with 31 modified and 13 added files, none staged. All 17 target environment settings matched and the pin remained configured. No new paid, broker, seasonal or hosted-CI verification.
+
+## Current scope, decisions and evidence
+
+- The default profile uses Mermaid with global AI enabled. OpenAI, chat and execution are off. Only the selected 17 settings in ignored .env were migrated. No secret or account changes were required.
+- The ML process has no broker adapter and receives bounded JSON in a separate environment. Each source owns its registry, outcomes and prediction key space. The SQLite tables are additive. The dashboard uses the same Fastify authentication and WebSocket. See MERMAID.md for defaults, model rules, units and recovery.
+- Clean Windows copy under ignored data/section54-verify. npm install, npm run setup twice, npm run build and npm start passed. Two browser scenarios passed and a second server process recovered the saved synthetic evidence. No OpenAI key was available to the app. External Node TCP and fetch were blocked. MT5 was disabled in browser profiles. No paid calls or broker submissions occurred.
+- The isolated final54 run trained on 960 eligible synthetic labels. The challenger had 985. CPU times were 3.500 and 3.641 seconds and elapsed times 4.871 and 5.156 seconds. The host exposed 8 logical CPUs and 6287 MiB free RAM at the restart observation. The active model survived automated training unchanged. Test-only confirmation, rollback, cancellation, provenance checks and idempotency were exercised. Registry counts after reopening were two versions, three predictions and two matured outcomes. The highest forest impurity weight was H4.range20 at about 0.0472. The last simulated WAIT had RSI 49.75 and split votes. Indonesian evidence read “Suara model netral, turun, naik. Tidak ada dua suara searah.” No probability was published.
+- Sanitized browser evidence is local in data/section54-verify/data/mermaid-comparison.png and mermaid-mobile.png. Never stage these files. CPU time is worker time, RAM is system availability. Historical captures were read offline only. No current broker, chart or provider verification belongs to this milestone.
+- No owner model is trained or approved. Automatic learning requires eligible new observed H1 evidence. The inspected archive lacks enough synchronized samples. User imports require declared UTC provenance. Benchmark B is withheld without complete contract and cost inputs. No live seasonal transition, historical offset reconstruction, actual tick-ordered fill, provider inference or profitability verification was attempted.
+
+## Section 54 review inventory
+
+Added docs/MERMAID.md, python/mermaid/{mermaid.py,worker.py,requirements.txt,test_mermaid.py,test_integration.py}, scripts/{setup-mermaid.mjs,test-mermaid.mjs}, src/{mermaid.ts,mermaid-worker.ts}, tests/{mermaid.test.ts,offline.mjs} and web/Mermaid.tsx.
+
+Changed .env.example, .gitignore, .github/workflows/ci.yml, package.json, playwright.config.ts, vitest.config.ts, scripts/setup.mjs, src/{ai,analysis,cli,config,diagnostics,runtime,server,workflow}.ts, tests/{browser.spec,unit.test,workspace.test}.ts, tests/test_workspace.py, web/main.tsx, web/style.css, AGENTS.md, ARCHITECTURE.md, README.md, SCOPE.md, ROADMAP.md and docs/{ACCEPTANCE,OPERATIONS,SESSION_HANDOFF,VERIFICATION,WORKSPACE}.md. No files deleted. All changes remain unstaged. The owner specification is preserved locally and ignored.
+
+## Next exact steps
+
+1. Review git status and the Section 54 diff. Run npm run mermaid:doctor for local health. Keep the broker probe mocked during development.
+2. For another offline browser run build first, set HA_RUN_ID to a new lowercase test identifier and run npm run test:e2e. Set HA_VERIFY_RESTART=1 and repeat npm run test:e2e -- --grep reopen with that same identifier. Both invocations use npm start on the isolated browser profile.
+3. When authorized separately, collect enough verified completed frames through the existing observer. Inspect gaps, time evidence, cost assumptions and a common untouched forward interval before owner review. No model or automated action should be enabled from the demonstration results.
+
+# Earlier Section 53 observer handoff
 
 ## Objective and boundaries
 

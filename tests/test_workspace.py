@@ -98,6 +98,26 @@ class WorkspaceTests(unittest.TestCase):
                     bridge.submit('EURUSD', {}, self.t, True)
                 mt.order_send.assert_called_once()
 
+    def test_probe_uses_mock_sdk_and_clock_only(self):
+        import diagnostics
+        sdk = Mock(__version__='fixture')
+        sdk.account_info.return_value = Mock(login=100, server='fixture', currency='USD',
+            trade_mode=0, balance=1., equity=1., margin=0., margin_free=1.)
+        sdk.symbol_info_tick.return_value = Mock(time=17200, time_msc=17200000)
+        clock = dict(current=17200, trade=17200, gmt=10000, sent=10000, received=10000.1, elapsed=.1)
+        with patch.dict(sys.modules, {'MetaTrader5':sdk,'win32api':Mock(),'bridge':bridge}), \
+             patch.object(diagnostics,'running_count',return_value=1), \
+             patch.object(diagnostics,'configured_path', return_value=Path('fixture.exe')), \
+             patch.object(diagnostics.sys,'platform','win32'), patch.object(bridge,'desktop',return_value=True), \
+             patch.dict(diagnostics.os.environ,MT5_ACCOUNT_LOGIN='100',MT5_SERVER='fixture'), \
+             patch.object(diagnostics.workspace,'inspect',return_value=(None,clock)), \
+             patch.object(diagnostics.time,'time',return_value=10000.25):
+            result=diagnostics.diagnose(True)
+        self.assertTrue(result['pinned'])
+        self.assertEqual(result['tickAgeMs'],250)
+        sdk.order_send.assert_not_called()
+        sdk.shutdown.assert_called_once()
+
     def test_missing_or_ambiguous_terminal_never_initializes_sdk(self):
         with patch.object(bridge, 'ready', False), patch.object(bridge, 'mt') as mt:
             for count in (0, 2):

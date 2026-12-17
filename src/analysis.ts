@@ -274,6 +274,21 @@ export function visual(
   }
   return conflicts;
 }
+// Identical directional gate for the live analysis and Mermaid offline audit.
+export function alignedSignal(
+  setup: Pick<Frame, "direction" | "rsi" | "exhaustion">,
+  timing: Pick<Frame, "direction" | "rsi" | "exhaustion">,
+) {
+  const side = setup.direction;
+  return side !== 0 &&
+    timing.direction === side &&
+    !timing.exhaustion &&
+    !setup.exhaustion &&
+    side * (timing.rsi - 50) > 0 &&
+    side * (setup.rsi - 50) > 0
+    ? side
+    : 0;
+}
 export function align(views: Frame[]) {
   const setup = views.find((v) => v.key === t.setup)!,
     timing = views.find((v) => v.key === t.timing)!;
@@ -284,13 +299,7 @@ export function align(views: Frame[]) {
   const contrary = views
     .filter((v) => side && v.direction === -side)
     .map((v) => v.key);
-  const eligible =
-    side !== 0 &&
-    timing.direction === side &&
-    !timing.exhaustion &&
-    !setup.exhaustion &&
-    side * (timing.rsi - 50) > 0 &&
-    side * (setup.rsi - 50) > 0;
+  const eligible = alignedSignal(setup, timing) !== 0;
   return { setup, timing, side, eligible, supporting, contrary };
 }
 export function experience(s: Store, regime: string) {

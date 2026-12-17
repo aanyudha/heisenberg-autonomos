@@ -28,6 +28,7 @@ const decision = T.Object(
   { additionalProperties: false },
 );
 export function reserve(s: Store, now = new Date()) {
+  if (!cfg.openai) return false;
   const day = now.toISOString().slice(0, 10);
   const old = s.get("usage", { day: "", daily: 0, monthly: 0, tokens: 0 });
   const usage = {
@@ -67,7 +68,7 @@ export async function inspectVision(
   signal: AbortSignal,
   image: string,
 ) {
-  if (!cfg.ai || !process.env.OPENAI_VISION_MODEL || !reserve(s))
+  if (!cfg.openai || !process.env.OPENAI_VISION_MODEL || !reserve(s))
     throw Error("Vision disabled");
   const schema = T.Object(
     { conflict: T.Boolean(), message: T.String() },
@@ -120,7 +121,7 @@ export async function inspectVision(
   return parsed;
 }
 export async function advise(s: Store, signal: AbortSignal) {
-  if (!cfg.ai || !reserve(s)) return;
+  if (!cfg.openai || !reserve(s)) return;
   const memories = retrieve(s);
   const references = experience(s, "tren");
   for (const m of references)

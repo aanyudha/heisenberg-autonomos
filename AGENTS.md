@@ -1,4 +1,8 @@
 # Heisenberg Autonomos
+## Section 54 continuity
+
+Read docs/SESSION_HANDOFF.md and docs/MERMAID.md before changing local learning. Record milestones and unresolved checks. Preserve observer and shadow restrictions. Keep the ML interpreter isolated from MT5 and credentials. Use isolated synthetic tests with network access to providers blocked. Keep the owner specification, datasets, models, credentials and reports out of Git. Run non-probing doctor and use a mocked probe for local ML work.
+
 Follow SCOPE.md in phase order. Keep private inputs, logs and reports under ignored data/. Use synthetic tests. No live trading, transfers, automatic Git push or secret logging. Update ROADMAP.md after tests.
 # Mandatory Git Repository Policy
 

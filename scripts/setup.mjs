@@ -17,3 +17,5 @@ if (!existsSync(python))
 run(python, "-c", 'import struct; assert struct.calcsize("P")==8');
 run(python, "-m", "pip", "install", "-r", "python/requirements.txt");
 run(python, "-m", "pip", "check");
+if (process.env.MERMAID_ENABLED !== "false")
+  await import("./setup-mermaid.mjs");

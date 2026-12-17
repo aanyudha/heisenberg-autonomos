@@ -152,7 +152,49 @@ app.get("/api/ws", { websocket: true }, (ws, req) => {
   ws.on("close", () => clearInterval(timer));
   ws.send("connected");
 });
-const runtime = new Runtime(s, refresh);
+import { Mermaid, summary, actions, sources } from "./mermaid.js";
+const mermaid = new Mermaid(s, refresh);
+const runtime = new Runtime(s, refresh, mermaid);
+app.get("/api/mermaid/status", () => summary(s));
+app.get("/api/mermaid/jobs", () =>
+  s.db
+    .prepare("SELECT body FROM mermaid_jobs ORDER BY start DESC LIMIT 20")
+    .all()
+    .map((row) => JSON.parse((row as { body: string }).body)),
+);
+app.get("/api/mermaid/predictions", () => mermaid.decisions());
+app.get("/api/mermaid/registry", () => summary(s).versions);
+app.get<{ Params: { id: string } }>(
+  "/api/mermaid/comparison/:id",
+  (req, res) => mermaid.report(req.params.id) ?? res.code(404).send(),
+);
+app.post<{ Body: Parameters<Mermaid["control"]>[0] }>(
+  "/api/mermaid/control",
+  {
+    config: { rateLimit: { max: 30, timeWindow: 60000 } },
+    schema: {
+      body: T.Object(
+        {
+          request: T.String({ format: "uuid" }),
+          action: T.Union(actions.map((x) => T.Literal(x))),
+          source: T.Optional(T.Union(sources.map((x) => T.Literal(x)))),
+          version: T.Optional(T.String({ format: "uuid" })),
+          confirm: T.Optional(T.Boolean()),
+          hours: T.Optional(T.Union([T.Literal(1), T.Literal(24)])),
+        },
+        { additionalProperties: false },
+      ),
+    },
+  },
+  (req, res) => {
+    try {
+      mermaid.control(req.body);
+      return res.code(202).send({ ok: true });
+    } catch {
+      return res.code(409).send({ error: "Mermaid unavailable or busy" });
+    }
+  },
+);
 app.get("/api/illustration", () => preview());
 app.get(
   "/api/diagnostics",
@@ -199,6 +241,8 @@ app.get<{ Params: { kind: string; key: string } }>(
 app.get("/api/state", () => {
   const disk = statfsSync(root);
   return {
+    mermaid: summary(s),
+    observedMermaid: s.get("ml:latest:observed", null),
     workspace: {
       template: s.get("workspace", null),
       native,
@@ -220,6 +264,7 @@ app.get("/api/state", () => {
     symbol: cfg.symbol,
     risk,
     ai: cfg.ai,
+    chat: cfg.chat,
     control: s.get("control", "running"),
     ack: s.get("ack", 0),
     events: s.recent(undefined, 80),
@@ -276,6 +321,7 @@ app.post<{ Body: { action: string; value?: string } }>(
       case "chat":
       case "preference":
       case "manual":
+        if (action === "chat" && !cfg.chat) return res.code(403).send();
         if (!value.trim() || /sk-[\w-]{16,}|password\s*[:=]/i.test(value))
           return res.code(400).send();
         if (action === "manual") s.importManual(value, "dashboard");
@@ -331,6 +377,8 @@ await app.listen({ host: "127.0.0.1", port: cfg.port });
 runtime.start();
 async function shutdown() {
   runtime.stop();
+  mermaid.stop();
+  await mermaid.running;
   for (const ws of app.websocketServer.clients) ws.terminate();
   await app.close();
   s.db.close();

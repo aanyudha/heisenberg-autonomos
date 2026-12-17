@@ -1,4 +1,12 @@
 # Heisenberg Autonomos
+
+## Section 54 local intelligence
+
+Fastify owns local scheduling through the Mermaid service. The existing session, loopback origin checks, CSRF boundary, rate limits and WebSocket invalidations cover all controls. The runtime passes a checked numerical snapshot after Section 53 review. No return channel connects a prediction to the execution engine.
+
+The provider registry separates deterministic calculations, local ML and optional OpenAI capabilities. Global enablement alone cannot authorize a paid request. One short-lived isolated Python worker receives a bounded request and a minimal environment. It emits heartbeats, progress and a validated JSON result. The service binds the artifact digest, workspace and feature schema to the local registry. No pickled estimator is loaded.
+
+The additive mermaid_jobs, mermaid_models and mermaid_predictions tables share SQLite WAL. Source-specific state holds version references, approval, scheduler checkpoints and counts. Recorded outcomes use a conditional update by source and target opening. Files precede publication of their database references. An interrupted job may leave unreferenced private files. See docs/MERMAID.md for recovery and data boundaries.
 ADR 1. One loopback Fastify process serves static Vite output, authenticated JSON and WebSocket invalidations. SQLite WAL transactions serialize journal and state changes.
 ADR 2. Python runs out of process for Windows integrations. Fail closed on unavailable evidence. Keep deterministic execution policy independent of model latency.
 ADR 3. Separate paper state, broker snapshots and imported evidence. Preserve provenance. Owner controls remain local.

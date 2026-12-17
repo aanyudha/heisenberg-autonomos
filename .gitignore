@@ -41,6 +41,8 @@ secrets/
 *.token
 *credentials*
 .venv/
+.venv-mermaid/
+MERMAID_SECTION_54_FINAL.md
 venv/
 __pycache__/
 *.py[cod]

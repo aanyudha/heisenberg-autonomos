@@ -24,3 +24,7 @@ The MIT-licensed repository contains public source and templates. All account hi
 ## Section 53 workspace
 
 Open **Analisis pasar → Contoh sintetis** to explore the six-timeframe dashboard without connecting a broker. See [workspace setup and verification](docs/WORKSPACE.md) for chart configuration, demo-only restrictions and the optional native chart manager.
+
+## Section 54 · Mermaid
+
+Open **Beranda → Mermaid → Data & Indikator**. Choose **Sintetis · simulasi** for a local demonstration. Validate the dataset, train under **Pelatihan**, then compare under **Perbandingan**. Approval in **Riwayat Model** is limited to shadow evaluation. Use **Prediksi & Evaluasi** for simulated H1 steps. The default observed profile starts untrained. See [setup, data formats and controls](docs/MERMAID.md).

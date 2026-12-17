@@ -1,5 +1,15 @@
 # Heisenberg Autonomos · Windows verification
 
+## Section 54 · Windows local verification
+
+Final local commands passed on 17 December 2026. npm run test passed 55 Vitest cases, npm run mermaid:test passed 12 Python cases and the existing bridge suite passed eight. npm run typecheck, npm run lint, npm run build, npm run doctor and npm run mermaid:doctor passed. npm run test:e2e passed two scenarios. Restart verification ran separately. CI configuration was updated but hosted CI was not run.
+
+Windows 64-bit Python 3.14.3 installed NumPy 2.3.5, scikit-learn 1.8.0, SciPy 1.17.1, joblib 1.5.3 and threadpoolctl 3.6.0 as binary wheels. A separate ignored checkout copy passed npm install and two setup runs. Chromium used the authenticated built dashboard via npm start with broker access disabled and no OpenAI credentials. The application process blocked outbound Node TCP and fetch.
+
+Desktop and 390-pixel mobile tests covered source selection, validation, training, comparison, refresh, manual shadow approval, a later synthetic outcome, automatic challenger training without activation, manual switch and rollback. A second server process loaded both versions, three simulated predictions and two outcomes. Repeating the last forecast did not add a duplicate. The first candidate used 960 eligible examples, the challenger 985. No values describe broker performance. Details and reproduction steps are in [the handoff](SESSION_HANDOFF.md).
+
+The owner profile's non-probing diagnostic reported Mermaid installed and UNTRAINED, OpenAI off and chat off. Archived bars failed the minimum synchronized training threshold. Probe behavior was exercised with a mocked SDK only. All broker evidence below predates this work.
+
 17 December 2026, Asia/Jakarta. Observer update from baseline 1b73afd. Scope is observer-only. Evidence applies to the named check, never to profitability or live readiness. Local tests and native historical results do not certify a broker or paid provider.
 
 | Scope | Classification | Evidence and open work |

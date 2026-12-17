@@ -280,13 +280,23 @@ it("emergency latch survives resume and blocks worker", async () => {
 });
 it("reserves budget before network access", () => {
   const db = s();
-  for (let j = 0; j < 10; j++) expect(reserve(db)).toBe(true);
   expect(reserve(db)).toBe(false);
-  db.db.close();
+  expect(db.get("usage", null)).toBeNull();
+  const prior = cfg.openai;
+  try {
+    cfg.openai = true;
+    for (let j = 0; j < 10; j++) expect(reserve(db)).toBe(true);
+    expect(reserve(db)).toBe(false);
+  } finally {
+    cfg.openai = prior;
+    db.db.close();
+  }
 });
 it("isolates missing provider and pin settings in observer mode only", async () => {
   try {
     vi.stubEnv("AI_ENABLED", "true");
+    vi.stubEnv("AI_PROVIDER", "openai");
+    vi.stubEnv("OPENAI_ENABLED", "true");
     vi.stubEnv("OPENAI_REASONING_MODEL", "");
     vi.stubEnv("OPENAI_API_KEY", "fixture-only");
     vi.stubEnv("MT5_ENABLED", "true");
@@ -294,7 +304,7 @@ it("isolates missing provider and pin settings in observer mode only", async () 
     vi.stubEnv("MT5_SERVER", "example");
     vi.resetModules();
     const first = (await import("../src/config.js")).cfg;
-    expect(first).toMatchObject({ ai: false, mt5: true });
+    expect(first).toMatchObject({ openai: false, mt5: true });
     expect(first.aiIssue).toContain("reasoning model");
     vi.stubEnv("AI_ENABLED", "false");
     vi.stubEnv("MT5_SERVER", "");

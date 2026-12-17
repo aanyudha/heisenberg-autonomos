@@ -93,12 +93,12 @@ it("does not accept mismatched chart buffers within the former broad tolerance",
 it("records an advisory outage without signal execution and releases the request slot", async () => {
   const s = db(),
     r = new Runtime(s, () => {});
-  const old = { ai: cfg.ai, model: cfg.model };
+  const old = { openai: cfg.openai, model: cfg.model };
   vi.stubEnv("OPENAI_API_KEY", "offline-test-only");
   const request = vi.fn().mockRejectedValue(new Error("offline"));
   vi.stubGlobal("fetch", request);
   try {
-    cfg.ai = true;
+    cfg.openai = true;
     cfg.model = "synthetic";
     await r.reason();
     expect(request).toHaveBeenCalled();

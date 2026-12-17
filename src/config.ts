@@ -16,12 +16,44 @@ function flag(key: string, d = false) {
 export const root = resolve(
   e.HA_TEST === "1"
     ? e.HA_BROWSER === "1"
-      ? "data/browser"
+      ? "data/browser" +
+        (/^[a-z0-9-]+$/.test(e.HA_RUN_ID ?? "") ? "-" + e.HA_RUN_ID : "")
       : "data/test"
     : "data",
 );
 for (const dir of ["reports", "imports", "backups", "exports"])
   mkdirSync(resolve(root, dir), { recursive: true });
+const provider = e.AI_PROVIDER ?? "mermaid";
+if (
+  provider !== "mermaid" &&
+  provider !== "deterministic" &&
+  provider !== "openai"
+)
+  throw Error("Invalid AI_PROVIDER");
+const globalAI = flag("AI_ENABLED", true);
+const allowOpenAI = flag("OPENAI_ENABLED");
+const allowChat = flag("AI_CHAT_ENABLED");
+const localML = flag("MERMAID_ENABLED", true);
+if (
+  flag("MERMAID_AUTO_PROMOTION") ||
+  !flag("MERMAID_SHADOW_MODE", true) ||
+  num("MERMAID_MAX_WORKERS", 1, 1, 1) !== 1
+)
+  throw Error("Mermaid requires one shadow worker and manual approval");
+function privateDir(key: string, fallback: string) {
+  const name = e[key] ?? fallback;
+  if (!/^\.\/data\/mermaid(?:\/[a-zA-Z0-9_-]+)*$/.test(name))
+    throw Error("Invalid " + key);
+  return resolve(root, name.slice(7));
+}
+export const ml = {
+  enabled: globalAI && localML && provider === "mermaid",
+  auto: flag("MERMAID_AUTO_LEARNING", true),
+  retrain: flag("MERMAID_AUTO_RETRAIN", true),
+  low: flag("MERMAID_LOW_RESOURCE_MODE", true),
+  data: privateDir("MERMAID_DATA_PATH", "./data/mermaid"),
+  models: privateDir("MERMAID_MODEL_PATH", "./data/mermaid/models"),
+};
 export const cfg = {
   aiIssue: "",
   mt5Issue: "",
@@ -30,7 +62,10 @@ export const cfg = {
   symbol: e.DEFAULT_SYMBOL ?? "EURUSD",
   mt5: flag("MT5_ENABLED"),
   desktop: flag("COMPUTER_USE_ENABLED"),
-  ai: flag("AI_ENABLED"),
+  provider,
+  ai: globalAI,
+  openai: globalAI && provider === "openai" && allowOpenAI,
+  chat: false,
   model: e.OPENAI_REASONING_MODEL,
   day: num("AI_DAILY_BUDGET_USD", 1, 100),
   month: num("AI_MONTHLY_BUDGET_USD", 20, 1000),
@@ -62,7 +97,7 @@ if (
 )
   throw Error("Demo execution requires explicit opt-in and account pinning");
 if (
-  cfg.ai &&
+  cfg.openai &&
   !e.OPENAI_API_KEY &&
   process.platform === "win32" &&
   existsSync(root + "/openai.enc")
@@ -82,12 +117,15 @@ if (
     cfg.aiIssue = "Unable to unlock the local AI key. Check the Windows user.";
   }
 }
-if (cfg.ai && (!cfg.model?.trim() || !e.OPENAI_API_KEY?.trim())) {
+if (cfg.openai && (!cfg.model?.trim() || !e.OPENAI_API_KEY?.trim())) {
   cfg.aiIssue ||=
     "Configure the reasoning model and local AI key or disable AI.";
-  if (cfg.mode !== "observer") throw Error(cfg.aiIssue);
-  cfg.ai = false;
+
+  cfg.openai = false;
 }
+cfg.chat = cfg.openai && allowChat;
+if (provider === "openai" && !allowOpenAI)
+  cfg.aiIssue = "OpenAI disabled by OPENAI_ENABLED";
 if (
   cfg.mt5 &&
   (!/^\d+$/.test(e.MT5_ACCOUNT_LOGIN ?? "") || !e.MT5_SERVER?.trim())

@@ -1,3 +1,4 @@
+import type { Mermaid } from "./mermaid.js";
 import {
   Cycle,
   review,
@@ -51,6 +52,7 @@ export class Runtime {
   constructor(
     public s: Store,
     public refresh: () => void,
+    private mermaid?: Mermaid,
   ) {
     Cycle.recover(s);
     s.set("vision", null);
@@ -92,6 +94,7 @@ export class Runtime {
     this.bridge.stop();
   }
   control(action: string) {
+    if (action === "stop") this.mermaid?.stop();
     const s = this.s;
     if (action === "close") {
       if (!this.connected) throw Error("Missing feed");
@@ -163,7 +166,7 @@ export class Runtime {
       this.s.get<string>("control", "running") === "stopped"
     )
       return;
-    if (!cfg.ai) {
+    if (!cfg.openai) {
       this.s.alert("AI tidak aktif. Pesan tersimpan secara lokal.");
       return;
     }
@@ -325,7 +328,7 @@ export class Runtime {
   }
   async vision(q: Snapshot) {
     if (
-      !cfg.ai ||
+      !cfg.openai ||
       !native ||
       !process.env.OPENAI_VISION_MODEL ||
       this.request ||
@@ -409,6 +412,11 @@ export class Runtime {
     cycle.enter("EXECUTE_OR_WAIT");
     this.consume(q, false, now, r);
     this.connected = true;
+    try {
+      this.mermaid?.observe(q, r.conflicts);
+    } catch {
+      s.alert("Mermaid tidak tersedia. Periksa diagnostik.");
+    }
     if (demo) await this.demo.observe(q, now, r);
     if (this.ended) return;
     cycle.enter("VERIFY_EXECUTION");
@@ -462,7 +470,7 @@ export class Runtime {
         inspected = q;
         await this.process(q, cycle);
         if (this.ended) return;
-        if (cfg.ai && Date.now() - this.lastAI > 600000) void this.reason();
+        if (cfg.openai && Date.now() - this.lastAI > 600000) void this.reason();
       }
       const today = new Date().toISOString().slice(0, 10);
       if (s.get("maintenance", "") !== today) {
