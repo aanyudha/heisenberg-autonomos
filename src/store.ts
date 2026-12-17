@@ -1,3 +1,4 @@
+import { legacy } from "./messages.js";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
@@ -165,7 +166,7 @@ export class Store {
     const key = "alert:" + message;
     if (Date.now() - this.get(key, 0) > 3600000) {
       this.set(key, Date.now());
-      this.log("alert", { message });
+      this.log("alert", { ...legacy(message), message });
     }
   }
 }

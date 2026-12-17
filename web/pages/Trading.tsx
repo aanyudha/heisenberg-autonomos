@@ -1,3 +1,4 @@
+import { marketTerm, analysisText, translateStatus } from "../utils.js";
 import React from "react";
 import type { AppState } from "../types.js";
 import { Workspace } from "../Workspace.js";
@@ -556,7 +557,9 @@ export function TradingPage({
                   {utcTime(analysis.analysis.at)}
                 </span>
               </div>
-              <pre className="readable">{analysis.analysis.message}</pre>
+              <pre className="readable">
+                {analysisText(analysis.analysis, en)}
+              </pre>
               {analysis.conflicts.length > 0 && (
                 <p className="warn">
                   {tr(en, "Konflik: ", "Conflicts: ") +
@@ -586,8 +589,8 @@ export function TradingPage({
                       price(v.slow, state.symbol),
                       number(v.rsi),
                       price(v.atr, state.symbol),
-                      v.momentum,
-                      v.volatility,
+                      marketTerm(v.momentum, en),
+                      marketTerm(v.volatility, en),
                     ];
                   })}
                 />
@@ -673,7 +676,7 @@ export function TradingPage({
                         "Risk approved (proposal)",
                       )
                     : tr(en, "Diblokir: ", "Blocked: ") +
-                      (analysis.validation.reason ?? "—")}
+                      translateStatus(analysis.validation.reason, en)}
                 </StatusBadge>
               </div>
               {plan.order && proposal ? (
@@ -766,7 +769,7 @@ export function TradingPage({
                 )}
               </ul>
               <h3>{tr(en, "Kondisi pembatalan", "Invalidation conditions")}</h3>
-              <p>{String(plan.invalidation ?? "—")}</p>
+              <p>{marketTerm(plan.invalidation, en)}</p>
               <h3>
                 {tr(en, "Hasil validasi risiko", "Risk validation result")}
               </h3>
@@ -781,7 +784,7 @@ export function TradingPage({
                       en,
                       "Ditolak oleh mesin risiko. Alasan: ",
                       "Rejected by the risk engine. Reason: ",
-                    ) + (analysis.validation.reason ?? "—")}
+                    ) + translateStatus(analysis.validation.reason, en)}
               </p>
               {!simple && (
                 <TechnicalDetails

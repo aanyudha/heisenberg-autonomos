@@ -1,3 +1,11 @@
+import {
+  marketTerm,
+  analysisText,
+  translateStatus,
+  friendlyError,
+  localTime,
+  fixed,
+} from "./utils.js";
 import React, { useState } from "react";
 import type { Review } from "../src/workflow.js";
 import type { Frame } from "../src/analysis.js";
@@ -54,7 +62,7 @@ function Chart({ v, t }: { v: Frame; t: Review["template"] }) {
           <g key={r}>
             <line x2="680" y1={y(n)} y2={y(n)} stroke="#253848" />
             <text x="690" y={y(n) + 4} fill="#90a7bc" fontSize="13">
-              {n.toFixed(5)}
+              {fixed(n, 5)}
             </text>
           </g>
         );
@@ -126,10 +134,10 @@ function Chart({ v, t }: { v: Frame; t: Review["template"] }) {
       />
       <g fill="#9bb2c8" fontSize="13">
         <text y="260">
-          RSI {t.rsi} · {v.rsi.toFixed(2)}
+          RSI {t.rsi} · {fixed(v.rsi, 2)}
         </text>
         <text y="345">
-          ATR {t.atr} · {v.atr.toFixed(5)}
+          ATR {t.atr} · {fixed(v.atr, 5)}
         </text>
         {[0, 16, 32].map((i) => (
           <text key={i} x={x(i)} y="405">
@@ -175,7 +183,7 @@ export function Workspace({
   const v = r?.views.find((f) => f.key === key) ?? r?.views[0];
   const plan = r?.plan,
     p = r?.validation.proposal;
-  const quote = (n: number) => n.toFixed(5);
+  const quote = (n: number) => fixed(n, 5);
   return (
     <div className="workspace">
       <article>
@@ -230,7 +238,7 @@ export function Workspace({
                   "Buka satu terminal MT5 yang dikonfigurasi.",
                   "Open one configured MT5 terminal.",
                 )
-              : inspection?.reason}{" "}
+              : translateStatus(inspection?.reason, en)}{" "}
             ·{" "}
             {t(
               "Periksa sesi demo, pin akun, HAObserver dan jam Windows. Jalankan",
@@ -241,19 +249,20 @@ export function Workspace({
         )}
         {!demo && w.recovered && (
           <p>
-            {t("Pulih", "Recovered")} · {w.recovered.reason} ·{" "}
-            {new Date(w.recovered.recoveredAt).toLocaleString()}
+            {t("Pulih", "Recovered")} ·{" "}
+            {translateStatus(w.recovered.reason, en)} ·{" "}
+            {localTime(w.recovered.recoveredAt)}
           </p>
         )}
         {!demo && w.failure && (
           <p role="alert">
-            {t("Aktif", "Active")} · {w.failure.message}{" "}
+            {t("Aktif", "Active")} · {friendlyError(w.failure.reason, en).what}{" "}
             <small>
-              {t("Sejak", "Since")} {new Date(w.failure.at).toISOString()} ·{" "}
-              {w.failure.reason}
+              {t("Sejak", "Since")} {localTime(w.failure.at)} ·{" "}
+              {translateStatus(w.failure.reason, en)}
             </small>
             <br />
-            <small>{w.failure.hint}</small>
+            <small>{friendlyError(w.failure.reason, en).next}</small>
           </p>
         )}
         {json(
@@ -267,7 +276,7 @@ export function Workspace({
           ),
           w.template,
         )}
-        <p>{w.workflow?.stage ?? "INSPECT_ENVIRONMENT"}</p>
+        <p>{translateStatus(w.workflow?.stage ?? "INSPECT_ENVIRONMENT", en)}</p>
         {json(t("Tahapan analisis", "Analysis stages"), w.workflow)}
         {!demo && w.historical && (
           <details>
@@ -301,10 +310,10 @@ export function Workspace({
               </h2>
               <strong>
                 {demo
-                  ? "SIMULASI · SYNTHETIC"
+                  ? t("SIMULASI · SINTETIS", "SIMULATION · SYNTHETIC")
                   : current && clock?.at === r.analysis.at
                     ? "MT5 · REAL TIME"
-                    : "MT5 · HISTORICAL"}
+                    : t("MT5 · HISTORIS", "MT5 · HISTORICAL")}
               </strong>
             </div>
             <small>
@@ -359,19 +368,24 @@ export function Workspace({
                 EMA {r.template.slow} · {quote(v.slow)}
               </span>
               <span>
-                {v.role} · {v.pattern}
+                {marketTerm(v.role, en)} · {marketTerm(v.pattern, en)}
               </span>
             </div>
             <strong>
-              {v.structure} · {v.momentum} · {v.volatility}
+              {marketTerm(v.structure, en)} · {marketTerm(v.momentum, en)} ·{" "}
+              {marketTerm(v.volatility, en)}
             </strong>
             <div>
               {v.breakout ? "Breakout " : ""}
               {v.pullback ? "Pullback " : ""}
-              {v.exhaustion ? "⚠ Momentum jenuh" : ""}
+              {v.exhaustion
+                ? t("⚠ Momentum jenuh", "⚠ Momentum exhausted")
+                : ""}
             </div>
             {r.conflicts.length > 0 && (
-              <p>Konflik · {r.conflicts.join(", ")}</p>
+              <p>
+                {t("Konflik", "Conflict")} · {r.conflicts.join(", ")}
+              </p>
             )}
             {!demo && w.vision && <p>AI · {w.vision.message}</p>}
             {json(
@@ -389,8 +403,8 @@ export function Workspace({
                 ? "WAIT"
                 : r.validation.approved
                   ? "APPROVED"
-                  : r.validation.reason}{" "}
-              {demo ? "· SIMULASI" : ""}
+                  : translateStatus(r.validation.reason, en)}{" "}
+              {demo ? t("· SIMULASI", "· SIMULATION") : ""}
             </p>
             {plan.order && p && (
               <div className="grid">
@@ -399,10 +413,10 @@ export function Workspace({
                   ["SL", quote(plan.order.stop)],
                   ["TP", quote(plan.order.target)],
                   ["Lot", p.volume],
-                  ["Risk USD", p.estimatedRisk.toFixed(2)],
-                  ["Reward USD", p.estimatedReward.toFixed(2)],
-                  ["R:R", p.ratio.toFixed(2)],
-                  ["Margin USD", p.margin.toFixed(2)],
+                  [t("Risiko USD", "Risk USD"), fixed(p.estimatedRisk, 2)],
+                  [t("Imbalan USD", "Reward USD"), fixed(p.estimatedReward, 2)],
+                  ["R:R", fixed(p.ratio, 2)],
+                  ["Margin USD", fixed(p.margin, 2)],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <small>{label}</small>
@@ -421,7 +435,7 @@ export function Workspace({
             <small>
               {t("Kuantitatif deterministik", "Deterministic analysis")}
             </small>
-            <pre>{r.analysis.message}</pre>
+            <pre>{analysisText(r.analysis, en)}</pre>
             {json("JSON", r.analysis)}
           </article>
         </>

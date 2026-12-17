@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { resolve, sep } from "node:path";
 import { existsSync, lstatSync, realpathSync, mkdirSync } from "node:fs";
+import { failed, verified, retry } from "./incidents.js";
 import { classify } from "./failure.js";
 import { ml, cfg, root } from "./config.js";
 import type { Store } from "./store.js";
@@ -274,6 +275,7 @@ export class History {
       cancelled: false,
       nextSync: undefined,
     });
+    retry(this.s, "history:" + st.mode);
     this.s.log("mermaid-history", { action, resume });
     this.notify();
     const mine = ++this.token;
@@ -392,6 +394,7 @@ export class History {
             counts: st.counts,
             exhausted: st.exhausted,
           });
+          verified(this.s, "history:" + st.mode);
           if (!check) this.completed();
           break;
         }
@@ -492,8 +495,7 @@ export class History {
           nextSync: Date.now() + 300000,
         });
         this.s.log("mermaid-history", { action: "error", error: f.reason });
-        if (st.error !== f.reason)
-          this.s.alert("Histori · " + f.reason + " · " + f.hint);
+        failed(this.s, "history:" + st.mode, f);
       }
     } finally {
       this.notify();

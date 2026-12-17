@@ -11,7 +11,19 @@ test("owner setup, authorization, stream, controls and private memory", async ({
   page,
   request,
 }) => {
-  test.setTimeout(75000);
+  test.setTimeout(95000);
+  // Explicitly close only this isolated page's local notification stream.
+  await page.addInitScript(() => {
+    const Native = window.WebSocket;
+    window.WebSocket = class extends Native {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        window.addEventListener("test-close-stream", () => this.close(), {
+          once: true,
+        });
+      }
+    };
+  });
   for (const url of ["/api/config", "/api/reports"])
     expect((await request.get(url)).status()).toBe(401);
   expect((await request.get("/api/state")).status()).toBe(401);
@@ -54,6 +66,50 @@ test("owner setup, authorization, stream, controls and private memory", async ({
   await page.locator(".stop").click();
   await page.getByRole("button", { name: "Aktifkan Emergency Stop" }).click();
   await expect(page.getByText(/observer \/ stopped/)).toBeVisible();
+  const center = page.locator(".notif-panel");
+  const bell = page.locator(".notif > button");
+  await bell.click();
+  await center.getByRole("button", { name: "Aktif", exact: true }).click();
+  await expect(center.locator(".notif-item")).toHaveCount(1);
+  await expect(center).toContainText("Penghentian darurat aktif");
+  await page.locator(".lang-button").click();
+  await expect(center).toContainText("Emergency stop active");
+  await expect(center).not.toContainText("Penghentian");
+  await center.getByText("Mark as read").click();
+  await expect(center).toContainText("Acknowledged");
+  expect((await (await page.request.get("/api/state")).json()).control).toBe(
+    "stopped",
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("test-close-stream")),
+  );
+  await expect(center).toContainText("Dashboard stream interrupted");
+  await expect(center.locator(".notif-item").first()).toContainText(
+    "Emergency stop active",
+  );
+  await center.getByRole("button", { name: "Resolved", exact: true }).click();
+  await expect(center).toContainText("Dashboard stream interrupted", {
+    timeout: 15000,
+  });
+  await center.getByRole("button", { name: "All", exact: true }).click();
+  const dir = "data/browser-" + process.env.HA_RUN_ID;
+  for (const [width, height] of [
+    [1366, 768],
+    [360, 800],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(center).toBeInViewport({ ratio: 0.95 });
+    expect(
+      await center.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBeTruthy();
+    await page.screenshot({ path: dir + "/notifications-" + width + ".png" });
+  }
+  await page.locator(".lang-button").click();
+  await expect(center).toContainText("Aliran dasbor terputus");
+  await page.screenshot({ path: dir + "/notifications-id.png" });
+  await bell.click();
+  await page.setViewportSize({ width: 1366, height: 768 });
   await page.locator(".safety-buttons").getByText(/Reset/).click();
   await page.getByText("Lanjut", { exact: true }).click();
   await page.locator(".sidebar").getByText("Trading", { exact: true }).click();
@@ -66,7 +122,9 @@ test("owner setup, authorization, stream, controls and private memory", async ({
   await expect(
     page.getByRole("img", { name: /H4 · candlestick/ }),
   ).toBeVisible();
-  await expect(page.getByText("SIMULASI · SYNTHETIC")).toBeVisible();
+  await expect(
+    page.getByText("SIMULASI · SINTETIS", { exact: true }),
+  ).toBeVisible();
   await page.locator(".mode-toggle").click();
   await page.locator(".sidebar").getByText("Laporan", { exact: true }).click();
   await page.locator(".subnav").getByText("Backtesting").click();
@@ -322,7 +380,7 @@ test("offline rates fixture · authenticated history, candidate and responsive c
     expect(response.status(), name).toBe(202);
   };
   const done = async () => {
-    await expect(panel.locator("h2").first()).toContainText("complete", {
+    await expect(panel.locator("h2").first()).toContainText("Selesai", {
       timeout: 30000,
     });
     await expect
@@ -385,10 +443,10 @@ test("offline rates fixture · authenticated history, candidate and responsive c
     await done();
     await click("Unduh data historis");
     await click("Jeda");
-    await expect(panel.locator("h2").first()).toContainText("paused");
+    await expect(panel.locator("h2").first()).toContainText("Dijeda");
     await click("Lanjutkan");
     await click("Batalkan");
-    await expect(panel.locator("h2").first()).toContainText("idle");
+    await expect(panel.locator("h2").first()).toContainText("Diam");
     await click("Sinkronisasi sekarang");
     await done();
     await click("Lengkapi data yang kurang");

@@ -173,3 +173,17 @@ Changed across M1–M3: .gitignore, AGENTS.md, ARCHITECTURE.md, README.md, ROADM
 Next owner check when separately authorized: use the verified pinned demo observer, confirm the timestamp and properties in Data & Indikator, configure private costs.json per BROKER_COSTS.md, validate and Compare the latest observed candidate. Verify actual tick values, margin, rollover and fee evidence before interpreting estimates. Historical DST, holidays, true bid/ask history, tick order and genuinely unseen forward outcomes remain unresolved. Do not assume profitability. Preserve the prior inspected holdout as research evidence.
 
 M4 has not started. Only after new authorization, read SECTION_56.md in full and begin 56.4–56.5 with decision-time regimes, feature ablation, abstention and chronological calibration. M5 multi-horizon labels, M6 alternative exit research and extended sequential simulation, M7 statistical validation and sensitivity, M8 prospective shadow and acceptance, M9 dashboard work and M10 final verification and documentation remain outstanding. Keep later forward and acceptance specifications pending. No Section 57.
+
+## Section 55.2 and 56 M3.1 · recovery
+
+Clean baseline a7f1cc3 includes M1–M3. Private Section 56 unchanged. Runtime emits failure plus alert and the UI rendered both, while the last failure slot lost concurrent causes. Next add a durable incident projection, bilingual rendering and offline checks, then stop. The owner narrowed the resumed session to Section 55.2 only. M3.1 and M4 are out of scope.
+
+## Section 55.2 · incident lifecycle and localization
+
+Resumed the existing work on main at a7f1cc3. Failure and alert were separate audit rows displayed as separate warnings. One mutable failure slot and classification of a joined error hid concurrent causes. The runtime now tracks open episodes independently by source, kind and reason. Matching audit records share an ID. Repeated polls update the episode count and last observation. A completed source check or a verified reason-specific check closes the corresponding incidents. The compatibility slot is only a summary. Acknowledgement changes read state only.
+
+The notification center groups related events and prioritizes active critical incidents. Codes and structured evidence support English and Indonesian rendering on language change. Original audit data, owner text and technical evidence remain intact. The reliability summary tracks failed polls separately from individual causes. Browser stream incidents are tab-local and require authenticated reconnection and state refresh. SQLite retains every open episode and the latest 100 closed episodes in the projection. Older audit rows remain separate evidence. Legacy rows without identifiers cannot always be paired. Missing timings and unobserved downtime across restarts remain unavailable.
+
+Scope stops at 55.2. Observer, Shadow, risk limits, training methodology and the existing Section 56 implementation are preserved. No broker connection, paid request, credential change or Git write. Live outage behavior and the underlying cause of any clock discrepancy remain unverified. Future operational checks require separately authorized evidence. No 56 M3.1 or M4 work.
+
+Verification passed for the production build including both type checks, lint, 90 Vitest tests, 30 Mermaid tests, 13 workspace tests, both non-probing doctors and four offline browser scenarios. The two affected browser scenarios passed again on the final build. See docs/VERIFICATION.md for capture locations. Owner review is next.

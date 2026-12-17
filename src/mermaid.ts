@@ -1,5 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { freemem, cpus } from "node:os";
+import { failed, verified } from "./incidents.js";
+import { classify } from "./failure.js";
 import { portfolio } from "./benchmark.js";
 import { cfg, ml, risk } from "./config.js";
 import { template, native } from "./template.js";
@@ -711,6 +713,7 @@ export class Mermaid {
             candidate.checked = Date.now();
             candidate.forward = r.forward;
           }
+          verified(s, "mermaid:" + key + ":" + action);
           this.reconcile(key, st, r, q);
           job.end = Date.now();
           job.progress = 100;
@@ -749,8 +752,12 @@ export class Mermaid {
               old.error = job.error;
               old.lastBar = undefined;
             }
-            if (auto || approval || action === "collect")
-              s.alert("Mermaid · " + job.error + " · " + key);
+            failed(s, "mermaid:" + key + ":" + action, {
+              ...classify(job.error!),
+              kind: "mermaid",
+              reason: job.error!,
+              message: "Mermaid · " + job.error + " · " + key,
+            });
           }
           s.set("ml:" + key, old);
           this.record(job);

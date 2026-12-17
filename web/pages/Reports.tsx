@@ -1,3 +1,4 @@
+import { fixed, translateStatus } from "../utils.js";
 import React, { useEffect, useMemo, useState } from "react";
 import type { AppState, ReportSummary } from "../types.js";
 import {
@@ -564,9 +565,7 @@ export function ReportsPage({
                     <MetricCard
                       label={tr(en, "Profit factor", "Profit factor")}
                       value={
-                        m.profitFactor === null
-                          ? "—"
-                          : m.profitFactor.toFixed(2)
+                        m.profitFactor === null ? "—" : fixed(m.profitFactor, 2)
                       }
                       sub={
                         m.profitFactor === null
@@ -662,7 +661,7 @@ export function ReportsPage({
                     >
                       {money(t.pnl)}
                     </span>,
-                    t.reason || "—",
+                    translateStatus(t.reason, en),
                   ])}
                 />
               )}
@@ -833,14 +832,14 @@ function DecisionJournal({
                       "Source: deterministic decision",
                     )}
                     {typeof body.reason === "string" && body.reason
-                      ? " · " + body.reason
+                      ? " · " + translateStatus(body.reason, en)
                       : ""}
                     {typeof body.bid === "number" &&
                     typeof body.ask === "number"
                       ? " · Bid " +
-                        Number(body.bid).toFixed(5) +
+                        fixed(Number(body.bid), 5) +
                         " / Ask " +
-                        Number(body.ask).toFixed(5)
+                        fixed(Number(body.ask), 5)
                       : ""}
                   </p>
                 )}

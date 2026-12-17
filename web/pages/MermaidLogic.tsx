@@ -15,6 +15,8 @@ import {
   readinessChecklist,
   recommendedAction,
   statusLabel,
+  translateStatus,
+  fixed,
   tr,
   utcTime,
 } from "../utils.js";
@@ -423,7 +425,7 @@ function OverviewStats({ state, en }: { state: AppState; en: boolean }) {
             />
             <MetricCard
               label={tr(en, "Sumber data", "Dataset source")}
-              value={m.source}
+              value={translateStatus(m.source, en)}
             />
             <MetricCard
               label={tr(en, "Total sampel", "Historical samples")}
@@ -459,7 +461,7 @@ function OverviewStats({ state, en }: { state: AppState; en: boolean }) {
               sub={
                 m.job?.cpu !== undefined
                   ? tr(en, "Waktu CPU pekerja ", "Worker CPU time ") +
-                    m.job.cpu.toFixed(1) +
+                    fixed(m.job.cpu, 1) +
                     " s"
                   : undefined
               }
@@ -633,7 +635,7 @@ export function MermaidLogicPage({
                         : "warning"
                 }
               >
-                {h.status}
+                {translateStatus(h.status, en)}
               </StatusBadge>
             )}
             {h?.common && (

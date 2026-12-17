@@ -26,6 +26,9 @@ import {
   recommendedAction,
   significantEvents,
   statusLabel,
+  translateStatus,
+  marketTerm,
+  predictionText,
   tr,
   trendLabel,
 } from "../utils.js";
@@ -178,7 +181,12 @@ export function DashboardPage({
   const demo = state.connected ? state.demo : null;
   const hasDemo = !!demo && Number.isFinite(demo.balance);
   const paper = state.paper;
-  const events = significantEvents(state.events, en, 8);
+  const events = significantEvents(
+    state.events,
+    en,
+    8,
+    state.reliability?.rows,
+  );
   const failures = state.workspace.failure;
 
   const { dayPnl, weekPnl } = state.realized;
@@ -209,7 +217,7 @@ export function DashboardPage({
   if (analysis && !analysis.validation.approved)
     restrictions.push(
       tr(en, "Validasi risiko: ", "Risk validation: ") +
-        (analysis.validation.reason ?? "—"),
+        translateStatus(analysis.validation.reason, en),
     );
   if (state.mode === "observer")
     restrictions.push(
@@ -256,10 +264,16 @@ export function DashboardPage({
     {
       label: tr(en, "Koneksi broker", "Broker connectivity"),
       code:
-        state.connected && inspection?.connected ? "CONNECTED" : "DISCONNECTED",
+        state.connected && inspection?.connected
+          ? "CONNECTED"
+          : failures?.reason === "NOT_CONNECTED"
+            ? "DISCONNECTED"
+            : "UNAVAILABLE",
       detail: state.connected
         ? tr(en, "Terhubung", "Connected")
-        : tr(en, "Tidak terhubung", "Disconnected"),
+        : failures
+          ? friendlyError(failures.reason, en).what
+          : tr(en, "Belum terverifikasi", "Unverified"),
     },
     {
       label: tr(en, "Identitas akun", "Account identity"),
@@ -383,7 +397,8 @@ export function DashboardPage({
             <p>{next.detail}</p>
             {failures && (
               <p className="small">
-                {friendlyError(failures.reason, en).what} {failures.hint}
+                {friendlyError(failures.reason, en).what}{" "}
+                {friendlyError(failures.reason, en).next}
               </p>
             )}
           </div>
@@ -831,8 +846,8 @@ export function DashboardPage({
             {decision.prediction && (
               <p className="muted small">
                 {tr(en, "Pesan model: ", "Model message: ")}
-                {decision.prediction.source} ·{" "}
-                {decision.prediction.message ?? "—"}
+                {translateStatus(decision.prediction.source, en)} ·{" "}
+                {predictionText(decision.prediction, en)}
               </p>
             )}
           </div>
@@ -847,7 +862,8 @@ export function DashboardPage({
                 <li>RSI 14: {number(h1.rsi)}</li>
                 <li>ATR 14: {price(h1.atr, state.symbol)}</li>
                 <li>
-                  {tr(en, "Struktur: ", "Structure: ") + (h1.structure ?? "—")}
+                  {tr(en, "Struktur: ", "Structure: ") +
+                    marketTerm(h1.structure, en)}
                 </li>
               </ul>
             ) : (
@@ -887,7 +903,7 @@ export function DashboardPage({
                       "Approved by the risk engine (proposal).",
                     )
                   : tr(en, "Ditolak: ", "Rejected: ") +
-                    (analysis.validation.reason ?? "—")
+                    translateStatus(analysis.validation.reason, en)
                 : tr(
                     en,
                     "Belum ada usulan untuk divalidasi.",
@@ -1027,7 +1043,7 @@ export function DashboardPage({
                       Volatility
                     </Term>
                   }
-                  value={h1?.volatility ?? "—"}
+                  value={marketTerm(h1?.volatility, en)}
                 />
                 <MetricCard
                   label={tr(en, "Sesi pasar", "Market session")}

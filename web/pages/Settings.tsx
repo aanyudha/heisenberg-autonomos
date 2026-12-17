@@ -9,7 +9,13 @@ import {
   TechnicalDetails,
   EmptyState,
 } from "../ui.js";
-import { localTime, tr } from "../utils.js";
+import {
+  localTime,
+  tr,
+  duration,
+  friendlyError,
+  translateStatus,
+} from "../utils.js";
 
 function ConfigTable({ rows, en }: { rows: ConfigRow[]; en: boolean }) {
   if (rows.length === 0)
@@ -88,6 +94,9 @@ export function SettingsPage({
   const [diagError, setDiagError] = useState("");
   useEffect(() => {
     let live = true;
+    setConfigError("");
+    setConfig(null);
+    setDiagError("");
     fetch("/api/config?lang=" + (en ? "en" : "id"))
       .then((r) =>
         r.ok ? r.json() : Promise.reject(new Error(String(r.status))),
@@ -124,8 +133,123 @@ export function SettingsPage({
     }
   }
 
+  const health = state.reliability;
+  const causes =
+    health?.rows.filter(
+      (i) =>
+        ["ACTIVE", "RECOVERING"].includes(i.status) &&
+        ["runtime", "stream", "charts", "maintenance"].includes(i.source),
+    ) ?? [];
+  const unavailable = tr(en, "Belum tersedia", "Unavailable");
+  const reliability = (
+    <Section title={tr(en, "Keandalan koneksi", "Connection reliability")}>
+      <dl className="kv">
+        {[
+          [
+            tr(en, "Siklus MT5", "MT5 observation"),
+            state.connected
+              ? tr(en, "Terhubung", "Connected")
+              : tr(en, "Belum terverifikasi", "Unverified"),
+          ],
+          [
+            tr(en, "Koneksi terakhir berhasil", "Last successful connection"),
+            health?.success ? localTime(health.success) : unavailable,
+          ],
+          [
+            tr(en, "Kegagalan terakhir", "Last failed poll"),
+            health?.failure ? localTime(health.failure) : unavailable,
+          ],
+          [
+            tr(en, "Pemulihan terakhir", "Last recovery"),
+            health?.recovery ? localTime(health.recovery) : unavailable,
+          ],
+          [
+            tr(en, "Pemeriksaan gagal hari ini", "Failed polls today"),
+            health?.attempts ?? unavailable,
+          ],
+          [
+            tr(
+              en,
+              "Durasi gangguan terakhir terukur",
+              "Last measured downtime",
+            ),
+            health?.downtime == null ? unavailable : duration(health.downtime),
+          ],
+          [
+            tr(en, "Penyebab aktif", "Current causes"),
+            causes.map((i) => friendlyError(i.reason, en).what).join(" · ") ||
+              tr(en, "Tidak ada laporan aktif", "No active reports"),
+          ],
+        ].map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  );
+  const diagnosticFields: Record<string, [string, string]> = {
+    provider: ["Penyedia", "Provider"],
+    openai: ["OpenAI", "OpenAI"],
+    chat: ["Percakapan", "Chat"],
+    mermaid: ["Mermaid Logic", "Mermaid Logic"],
+    at: ["Waktu pemeriksaan", "Checked at"],
+    node: ["Node.js", "Node.js"],
+    cpu: ["CPU", "CPU"],
+    ramFreeMB: ["RAM bebas (MB)", "Free RAM (MB)"],
+    ramTotalMB: ["RAM total (MB)", "Total RAM (MB)"],
+    diskFreeGB: ["Disk bebas (GB)", "Free disk (GB)"],
+    database: ["Basis data", "Database"],
+    journal: ["Jurnal", "Journal"],
+    mode: ["Mode", "Mode"],
+    mt5: ["MT5", "MT5"],
+    symbol: ["Simbol", "Symbol"],
+    frames: ["Kerangka waktu", "Timeframes"],
+    native: ["Grafik asli", "Native charts"],
+    ai: ["AI", "AI"],
+    aiIssue: ["Kendala AI", "AI issue"],
+    mt5Issue: ["Kendala MT5", "MT5 issue"],
+    keyConfigured: ["Kunci tersedia", "Key configured"],
+    modelConfigured: ["Model diatur", "Model configured"],
+    worker: ["Pekerja lokal", "Local worker"],
+  };
+  function diagnosticValue(k: string, v: unknown): string {
+    if (v == null) return unavailable;
+    if (typeof v === "boolean")
+      return v ? tr(en, "Ya", "Yes") : tr(en, "Tidak", "No");
+    if (k === "at") return localTime(Date.parse(String(v)));
+    if (Array.isArray(v)) return v.join(", ");
+    if (typeof v === "object") {
+      const fields = v as Record<string, unknown>;
+      const names: Record<string, [string, string]> = {
+        enabled: ["Aktif", "Enabled"],
+        installed: ["Terpasang", "Installed"],
+        status: ["Status", "Status"],
+        source: ["Sumber", "Source"],
+        shadow: ["Bayangan", "Shadow"],
+        execution: ["Eksekusi", "Execution"],
+        ipcHeartbeat: ["Respons IPC", "IPC heartbeat"],
+        python: ["Python", "Python"],
+        trainingReady: ["Siap dilatih", "Ready to train"],
+      };
+      return (
+        Object.entries(names)
+          .filter(
+            ([key]) => typeof fields[key] !== "object" && fields[key] != null,
+          )
+          .map(
+            ([key, title]) =>
+              title[en ? 1 : 0] + " · " + diagnosticValue(key, fields[key]),
+          )
+          .join(" / ") || unavailable
+      );
+    }
+    return translateStatus(String(v), en);
+  }
   const diagnosticsBody = (
     <>
+      {reliability}
       <Section
         title={tr(en, "Kesehatan mesin Mermaid", "Mermaid engine health")}
         subtitle={tr(
@@ -172,19 +296,9 @@ export function SettingsPage({
                 tr(en, "Status", "Status"),
               ]}
               rows={Object.entries(diagnostic as Record<string, unknown>).map(
-                ([k, v]) => [
-                  k,
-                  v == null
-                    ? "—"
-                    : typeof v === "object"
-                      ? Object.entries(v)
-                          .filter(
-                            ([, value]) =>
-                              value != null && typeof value !== "object",
-                          )
-                          .map(([key, value]) => key + " · " + String(value))
-                          .join(" / ") || "—"
-                      : String(v),
+                ([key, value]) => [
+                  diagnosticFields[key]?.[en ? 1 : 0] ?? key,
+                  diagnosticValue(key, value),
                 ],
               )}
             />
@@ -523,7 +637,9 @@ export function SettingsPage({
               <dd>
                 {state.connected
                   ? tr(en, "Terhubung", "Connected")
-                  : tr(en, "Terputus", "Disconnected")}
+                  : state.workspace.failure?.reason === "NOT_CONNECTED"
+                    ? tr(en, "Terputus", "Disconnected")
+                    : tr(en, "Belum terverifikasi", "Unverified")}
               </dd>
             </div>
             <div>
@@ -545,6 +661,7 @@ export function SettingsPage({
           </dl>
         </Section>
       )}
+      {["mt5", "notifications"].includes(sub) && reliability}
       {sub === "risk" && (
         <Section title={tr(en, "Posisi dan modal", "Positions and capital")}>
           <div className="metric-grid">
@@ -554,7 +671,7 @@ export function SettingsPage({
             />
             <MetricCard
               label={tr(en, "Kontrol operasi", "Operational control")}
-              value={state.control}
+              value={translateStatus(state.control, en)}
             />
           </div>
           <p className="muted small">

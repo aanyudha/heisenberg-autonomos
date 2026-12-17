@@ -1,3 +1,4 @@
+import { translateStatus, predictionText, fixed, locale } from "./utils.js";
 import React, { useState, useEffect } from "react";
 import type {
   Action,
@@ -12,7 +13,7 @@ type Props = { s: MermaidStatus; en: boolean };
 const label = (en: boolean) => (id: string, eng: string) => (en ? eng : id);
 const date = (x?: number | null) =>
   x ? new Date(x).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—";
-const fmt = (x?: number | null) => (x == null ? "—" : x.toFixed(3));
+const fmt = (x?: number | null) => (x == null ? "—" : fixed(x, 3));
 const short = (x?: string) => x?.slice(0, 8) ?? "—";
 function CostEvidence({
   pricing,
@@ -36,7 +37,7 @@ function CostEvidence({
       )}
       {reason && (
         <p>
-          {reason} ·{" "}
+          {translateStatus(reason, en)} ·{" "}
           {reason.startsWith("COST") || reason === "NO_COST_FILE"
             ? t(
                 "Periksa costs.json di folder data Mermaid. Isi semua asumsi biaya dan lot, lalu validasi dan bandingkan.",
@@ -135,7 +136,10 @@ export function MermaidCard({
   return (
     <button className="mlCard" onClick={open}>
       <strong>
-        Mermaid · {market ? t("Bukti observasi MT5", "MT5 evidence") : s.status}
+        Mermaid ·{" "}
+        {market
+          ? t("Bukti observasi MT5", "MT5 evidence")
+          : translateStatus(s.status, en)}
       </strong>
       <span>Observer · Shadow · {t("Tanpa order", "No orders")}</span>
       {!market && (
@@ -177,7 +181,7 @@ export function EngineHealth({ s, en, clock }: Props & { clock?: string }) {
   const t = label(en);
   return (
     <article className="ml">
-      <h2>Mermaid · {s.status}</h2>
+      <h2>Mermaid · {translateStatus(s.status, en)}</h2>
       <p>
         Python {s.health?.python ?? "—"} ·{" "}
         {s.installed ? ".venv-mermaid" : t("Belum terpasang", "Not installed")}{" "}
@@ -214,7 +218,7 @@ export function EngineHealth({ s, en, clock }: Props & { clock?: string }) {
                   ? "OK"
                   : t("belum siap", "not ready")
                 : "OFF") +
-              (p.issue ? " · " + p.issue : ""),
+              (p.issue ? " · " + translateStatus(p.issue, en) : ""),
           )
           .join(" / ")}
       </p>
@@ -243,6 +247,7 @@ function Chart({ values }: { values: [string, number][] }) {
   );
 }
 function Scores({ scores }: { scores: Record<string, Score> }) {
+  const en = locale() === "en-US";
   return (
     <div className="mlTable">
       <table>
@@ -251,12 +256,12 @@ function Scores({ scores }: { scores: Record<string, Score> }) {
             {[
               "Shadow",
               "N",
-              "Net pip",
+              en ? "Net pip" : "Pip bersih",
               "Pip / H1",
-              "Pip / signal",
-              "Coverage",
+              en ? "Pip / signal" : "Pip / sinyal",
+              en ? "Coverage" : "Cakupan",
               "WAIT",
-              "Precision",
+              en ? "Precision" : "Presisi",
               "Recall",
               "PF",
               "DD pip",
@@ -334,13 +339,13 @@ export function MermaidPanel({
         .then((x) => {
           if (current) setReport(x);
         })
-        .catch(() => fail("Report unavailable"));
+        .catch(() => fail(t("Laporan belum tersedia", "Report unavailable")));
     if (tab === 4)
       void get("predictions")
         .then((x) => {
           if (current) setRows(x);
         })
-        .catch(() => fail("Evidence unavailable"));
+        .catch(() => fail(t("Bukti belum tersedia", "Evidence unavailable")));
     return () => {
       current = false;
     };
@@ -429,7 +434,7 @@ export function MermaidPanel({
           EURUSD · H1 · Observer · Shadow · {t("Tanpa order", "No orders")}
         </small>
         <h2>
-          {s.status}{" "}
+          {translateStatus(s.status, en)}{" "}
           <span>
             {sources(en)[s.source]} · {short(s.active)}
           </span>
@@ -437,12 +442,12 @@ export function MermaidPanel({
         <p>{hint(s, en)}</p>
         {j && (
           <div role="status">
-            {j.op} · {j.source} · {j.progress}% ·{" "}
-            {(((j.end ?? now) - j.start) / 1000).toFixed(1)} s{" "}
+            {translateStatus(j.op, en)} · {sources(en)[j.source]} · {j.progress}
+            % · {fixed(((j.end ?? now) - j.start) / 1000, 1)} s{" "}
             {j.error && (
               <strong className="warn">
                 {" "}
-                {j.error} · {t("Coba lagi", "Retry")}
+                {translateStatus(j.error, en)} · {t("Coba lagi", "Retry")}
               </strong>
             )}
             {busy && (
@@ -471,11 +476,11 @@ export function MermaidPanel({
               {s.counts.predictions} {t("prediksi", "predictions")} ·{" "}
               {s.counts.outcomes} {t("hasil", "outcomes")}
             </h2>
-            <p>{s.latest?.message}</p>
+            <p>{predictionText(s.latest, en)}</p>
             <p>
               {t("Latih ulang otomatis", "Auto retrain")}{" "}
               {s.retrain ? "ON" : "OFF"} · {t("Sumber data", "Data source")}{" "}
-              {s.info?.clock ?? "—"}
+              {translateStatus(s.info?.clock, en)}
             </p>
           </article>
           <EngineHealth s={s} en={en} />
@@ -520,7 +525,8 @@ export function MermaidPanel({
                 {i.usable} {t("sampel layak", "usable samples")} / {i.rows} H1
               </h2>
               <p>
-                {date(i.first)} → {date(i.last)} · {i.clock}
+                {date(i.first)} → {date(i.last)} ·{" "}
+                {translateStatus(i.clock, en)}
               </p>
               <p>
                 {i.rejected}{" "}
@@ -528,7 +534,7 @@ export function MermaidPanel({
                   "ditolak karena pemanasan, celah atau kerangka belum tersedia",
                   "excluded for warm-up, gaps or unavailable frames",
                 )}{" "}
-                · {i.gaps} gaps · {i.longGaps} ≥40h
+                · {i.gaps} {t("celah", "gaps")} · {i.longGaps} ≥40h
               </p>
               <p>
                 {t("Kerangka tidak disertakan", "Excluded frames")} ·{" "}
@@ -606,7 +612,7 @@ export function MermaidPanel({
               />
               <p>
                 EMA 20 / 50 · close · RSI 14 (30 / 70) · ATR 14 · {i.cost} pip /
-                round trip
+                {t("pulang pergi", "round trip")}
               </p>
               <div className="mlTable">
                 <table>
@@ -635,7 +641,7 @@ export function MermaidPanel({
                         <td>{row.count}</td>
                         <td>{date(row.available)}</td>
                         {row.values.map((x, k) => (
-                          <td key={k}>{x.toFixed(k === 2 ? 2 : 6)}</td>
+                          <td key={k}>{fixed(x, k === 2 ? 2 : 6)}</td>
                         ))}
                         <td>{row.raw}</td>
                       </tr>
@@ -842,7 +848,10 @@ export function MermaidPanel({
                                 · USD {fmt(x.sequential.usd)} ·{" "}
                                 {t("Diblokir", "Blocked")}{" "}
                                 {Object.entries(x.sequential.blocked)
-                                  .map(([key, n]) => key + " " + n)
+                                  .map(
+                                    ([key, n]) =>
+                                      translateStatus(key, en) + " " + n,
+                                  )
                                   .join(", ") || 0}
                               </p>
                             )}
@@ -853,11 +862,12 @@ export function MermaidPanel({
                 ))
               ) : (
                 <p>
-                  {report.evaluation?.reason ??
-                    t(
-                      "Laporan lama atau tanpa kontrak",
-                      "Legacy or missing contract",
-                    )}{" "}
+                  {report.evaluation?.reason
+                    ? translateStatus(report.evaluation.reason, en)
+                    : t(
+                        "Laporan lama atau tanpa kontrak",
+                        "Legacy or missing contract",
+                      )}{" "}
                   ·{" "}
                   {report.evaluation?.reason === "NO_SIX_CLOSED_BARS"
                     ? t(

@@ -56,3 +56,7 @@ See [the complete Sections 1–53 classification and verification record](VERIFI
 ## Section 56 M1–M3
 
 Check stored versus bounded input counts and the H1 partition. Reproduce missing evidence, add explicit costs to an isolated observed fixture, then Compare without creating another model. Verify four exits, gross minus costs equals net, missing conversion and ambiguous stops, risk blocks and continued manual shadow control. Confirm changed assumptions change the evaluation ID and preserve price lineage. Real contract, DST and future market evidence remain separate.
+
+## Section 55.2
+
+Reproduce simultaneous clock, identity and session errors using a mock. Check each ID survives another failed poll, an unrelated successful job, acknowledgement and a database reopen. Confirm resolved entries retain their original timestamps and a new failure starts a new episode. Check that the journal still contains the original failure and alert. In a fresh browser profile disconnect only the local stream, switch languages with the notification center open, and verify acknowledgement cannot reset the emergency latch.

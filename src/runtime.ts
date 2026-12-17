@@ -24,7 +24,16 @@ import {
 } from "./engine.js";
 import { advise, inspectVision } from "./ai.js";
 import { backup, reports } from "./files.js";
-import { classify, type Failure } from "./failure.js";
+import {
+  failed,
+  recordFailures,
+  reliability,
+  open,
+  verified,
+  startup,
+  retry,
+} from "./incidents.js";
+import { classify, causes } from "./failure.js";
 export class Runtime {
   bridge = new Bridge();
   connected = false;
@@ -55,6 +64,7 @@ export class Runtime {
     public refresh: () => void,
     private mermaid?: Mermaid,
   ) {
+    startup(s);
     Cycle.recover(s);
     s.set("vision", null);
     s.set("analysis", null);
@@ -71,7 +81,10 @@ export class Runtime {
         strategy: "trend/2." + template.version,
       });
       s.set("paper", s.get("paper", initial()));
-      s.log("startup", { mode: cfg.mode });
+      s.log("startup", {
+        mode: cfg.mode,
+        restart: !!s.recent("startup", 1).length,
+      });
       s.log("decision", { action: "WAIT", reason: "Awaiting verified quote" });
       if (!cfg.mt5) {
         s.set("inspection", {
@@ -116,6 +129,14 @@ export class Runtime {
               : "paused";
     s.db.transaction(() => {
       s.set("control", next);
+      if (action === "stop")
+        failed(s, "emergency", {
+          ...classify(""),
+          reason: "EMERGENCY",
+          message: "Penghentian darurat aktif.",
+        });
+      if (action === "reset" && old === "stopped" && next === "paused")
+        verified(s, "emergency");
       s.log("control", { action, old, next });
     })();
     if (
@@ -413,7 +434,24 @@ export class Runtime {
       s.log("workspace", { change: "repair", evidence: q.inspection.charts });
     if (r.conflicts.length) {
       this.demo.armed = false;
-      s.alert("Konflik grafik " + r.conflicts.join(", ") + ". Entri diblokir.");
+      recordFailures(
+        s,
+        "charts",
+        r.conflicts.map((frame) => ({
+          ...classify("CHART_UNAVAILABLE"),
+          reason: "CHART_CONFLICT_" + frame,
+          message: "Konflik grafik " + frame + ". Entri diblokir.",
+        })),
+      );
+    }
+    if (q.inspection.charts) {
+      // A clean readback for H1 does not prove recovery for a missing M5.
+      for (const row of reliability(s).rows) {
+        if (row.source !== "charts" || !open(row)) continue;
+        const frame = row.reason.slice("CHART_CONFLICT_".length);
+        if (q.inspection.charts[frame] && !r.conflicts.includes(frame))
+          verified(s, "charts", now, row.reason);
+      }
     }
     cycle.enter("EXECUTE_OR_WAIT");
     this.consume(q, false, now, r);
@@ -453,6 +491,7 @@ export class Runtime {
     const s = this.s;
     let cycle: Cycle | undefined;
     let inspected: Snapshot | undefined;
+    let source = "runtime";
     try {
       if (
         !cfg.mt5 &&
@@ -470,6 +509,7 @@ export class Runtime {
       ) {
         cycle = new Cycle(s);
         cycle.enter("INSPECT_ENVIRONMENT");
+        retry(s, "runtime");
         const q = validate(await this.bridge.call("snapshot")) as Snapshot;
         if (this.ended) return;
         if (s.get<string>("control", "running") === "stopped") return;
@@ -478,38 +518,31 @@ export class Runtime {
         if (this.ended) return;
         if (cfg.openai && Date.now() - this.lastAI > 600000) void this.reason();
       }
+      if (!this.ended && inspected && this.connected) verified(s, "runtime");
+      source = "maintenance";
       const today = new Date().toISOString().slice(0, 10);
       if (s.get("maintenance", "") !== today) {
         s.consolidate();
         reports(s);
         await backup(s);
-        if (!this.ended) s.set("maintenance", today);
-      }
-      const prior = s.get<Failure | null>("failure", null);
-      if (!this.ended && prior && inspected && this.connected) {
-        s.set("lastRecovered", {
-          ...classify(prior.reason),
-          at: prior.at,
-          recoveredAt: Date.now(),
-        });
-        s.set("failure", null);
-        s.log("failure-recovered", {
-          kind: prior.kind,
-          reason: prior.reason,
-          downMs: Date.now() - prior.at,
-        });
+        if (!this.ended) {
+          s.set("maintenance", today);
+          verified(s, "maintenance");
+        }
       }
     } catch (err) {
       if (this.ended) return;
       this.failures = Math.min(5, this.failures + 1);
-      const failure = classify(
-        inspected?.inspection.clock?.status === "FUTURE"
-          ? "FUTURE"
-          : err instanceof Error
-            ? err.message
-            : "",
-      );
-      const { reason } = failure;
+      this.connected = false;
+      this.demo.armed = false;
+      // Intentional shutdown can interrupt an in-flight bridge read.
+      if (
+        source === "runtime" &&
+        s.get<string>("control", "running") === "stopped"
+      )
+        return;
+      const failures = causes(err, inspected?.inspection.clock?.status);
+      const { reason } = failures[0];
       if (s.get<string>("control", "running") !== "stopped") {
         cycle?.end("WAIT", Math.min(60000, 2000 * 2 ** this.failures));
         s.set("inspection", {
@@ -518,21 +551,7 @@ export class Runtime {
         });
         s.set("analysis", null);
       }
-      this.connected = false;
-      this.demo.armed = false;
-      if (!this.ended) {
-        const prev = s.get<Failure | null>("failure", null);
-
-        if (!prev || prev.kind !== failure.kind || prev.reason !== reason) {
-          s.set("failure", { ...failure, reason, at: Date.now() });
-          s.log("failure", {
-            kind: failure.kind,
-            reason,
-            hint: failure.hint,
-          });
-          s.alert(failure.message);
-        }
-      }
+      if (!this.ended) recordFailures(s, source, failures);
     } finally {
       if (!this.ended) {
         this.refresh();

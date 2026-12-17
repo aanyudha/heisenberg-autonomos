@@ -73,3 +73,8 @@ All phases remain open until their full scope and acceptance gates are verified.
 
 - [x] M1 calculation audit and Indonesian quality breakdown, M2 pinned demo contract and cost assumptions, M3 immutable observed Benchmark B replay and reference risk checks. Offline verification in docs/VERIFICATION.md.
 - [ ] Owner review and real-environment checks remain separate. Stop before M4. Consult the complete private SECTION_56.md for M4–M10.
+
+## Section 55.2
+
+- [x] Correlated audit events, independent incident lifecycles, bilingual notifications, reliability diagnostics and offline regression checks. See docs/VERIFICATION.md.
+- [ ] Real terminal and broker outages remain unverified. No live checks authorized in this session.

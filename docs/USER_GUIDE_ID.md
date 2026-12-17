@@ -14,3 +14,9 @@
 ### Audit dan biaya observasi
 
 Di Mermaid Logic → Data & Indikator pilih Observasi MT5. Setelah siklus demo terverifikasi pilih Validasi dataset. Lihat Mutu data H1 serta Kontrak broker dan biaya B. Isi berkas privat sesuai [petunjuk biaya](BROKER_COSTS.md), termasuk capitalUSD untuk simulasi berurutan. Pilih Perbandingan Model → Bandingkan untuk kandidat terbaru. Buka majority di bagian B. Periksa biaya, jumlah ambigu, data kurang dan penolakan risiko. Target kotor 2R bisa gagal memenuhi batas bersih. Jangan turunkan batas risiko. Tidak perlu mengunduh ulang atau mempromosikan kandidat.
+
+### Pusat notifikasi dan keandalan
+
+Buka ikon lonceng. Pilih Aktif, Belum dibaca, Pulih atau Semua. Tanda × menunjukkan jumlah kejadian dalam satu gangguan. Beberapa penyebab dapat aktif bersamaan. Buka modul mengarah ke halaman pemeriksaan. Tandai dibaca hanya mencatat bahwa pesan telah dilihat. Blokir risiko tetap berlaku dan penghentian darurat tetap memerlukan reset ke jeda.
+
+Lihat Pengaturan → Sistem & Diagnostik untuk waktu keberhasilan, kegagalan dan pemulihan terakhir serta jumlah pemeriksaan gagal hari ini. Durasi gangguan diukur dari pemeriksaan gagal pertama hingga pemeriksaan berhasil. Waktu saat aplikasi mati tidak dianggap sebagai gangguan terukur. Gangguan WebSocket hanya menunjukkan sambungan dasbor lokal. Ubah bahasa dengan tombol EN atau ID tanpa memulai ulang. Catatan pemilik dan bukti teknis tidak diterjemahkan.

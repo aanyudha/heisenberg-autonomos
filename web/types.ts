@@ -70,6 +70,7 @@ export type AppState = {
   observedMermaid: Decision | null;
   workspace: WorkspaceState;
   ack: number;
+  reliability?: ReturnType<typeof import("../src/incidents.js").reliability>;
   armed: boolean;
   control: string;
   mode: string;

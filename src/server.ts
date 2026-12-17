@@ -1,3 +1,4 @@
+import { reliability, acknowledge } from "./incidents.js";
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
@@ -324,6 +325,7 @@ app.get("/api/state", () => {
     ai: cfg.ai,
     chat: cfg.chat,
     control: s.get("control", "running"),
+    reliability: reliability(s),
     ack: s.get("ack", 0),
     events: s.recent(undefined, 80),
     market: s.get("market", null),
@@ -401,7 +403,7 @@ app.post<{ Body: { action: string; value?: string } }>(
         s.db.prepare("DELETE FROM memory WHERE id=?").run(value);
         break;
       case "ack":
-        s.set("ack", Date.now());
+        acknowledge(s);
         break;
       case "backup":
         await backup(s);

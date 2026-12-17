@@ -28,3 +28,7 @@ Compared with web/main.tsx at 0781ed1. Checkmarks indicate interface paths prese
 The additional route names follow their section root, e.g. #/reports/journal and #/settings/diagnostics. Restore and password recovery remain local maintenance procedures. No order-related control is available in Observer mode.
 
 Section 56 M1–M3 retains the five destinations. Mermaid Logic → Data & Indikator shows the H1 audit and broker inputs. Perbandingan Model → Bandingkan replays the newest observed candidate and displays B below feature influence.
+
+### Section 55.2
+
+Use the bell for Active, Unread, Resolved or All and Open module for the corresponding operational view. Settings → MetaTrader 5 Connection, Notifications and System & Diagnostics show connection reliability. Acknowledgment preserves safety controls.

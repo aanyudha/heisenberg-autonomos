@@ -1923,3 +1923,18 @@ html {
     width: 90vw;
   }
 }
+
+.incident-tabs {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.incident-tabs button { font-size: 12px; padding: 6px 2px; white-space: normal; }
+.incident-tabs [aria-pressed=true] { border-color: var(--accent-strong); color: var(--accent-strong); }
+.notif-item {overflow-wrap:anywhere;}
+.notif-item small {display:block; margin: 4px 0;}
+.notif-list {min-height:0;}
+@media (max-width: 600px) {
+  .notif-panel {top: 104px; max-height: calc(100dvh - 178px);}
+}

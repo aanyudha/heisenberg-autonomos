@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import type { AppState, Tone } from "./types.js";
 import {
   notifications,
+  translateStatus,
+  duration,
   readinessChecklist,
   tr,
   localTime,
@@ -374,7 +376,7 @@ export function SafetyControls({
       <div className="safety-buttons">
         {c === "stopped" ? (
           <button type="button" onClick={() => void act("reset")}>
-            {tr(en, "Reset → pause", "Reset → pause")}
+            {tr(en, "Reset → jeda", "Reset → pause")}
           </button>
         ) : (
           <button
@@ -436,8 +438,23 @@ export function NotificationCenter({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const list = notifications(state.events, state.ack, en);
-  const unread = list.filter((n) => !n.read).length;
+  const [filter, choose] = useState("all");
+  const all = notifications(
+    state.events,
+    state.ack,
+    en,
+    state.reliability?.rows,
+  );
+  const list = all.filter(
+    (n) =>
+      filter === "all" ||
+      (filter === "active"
+        ? n.active
+        : filter === "unread"
+          ? !n.read
+          : n.status === "RESOLVED"),
+  );
+  const unread = all.filter((n) => !n.read).length;
   const groups: { tone: Tone; label: string; items: typeof list }[] = [
     {
       tone: "danger",
@@ -497,7 +514,7 @@ export function NotificationCenter({
             <h2>{tr(en, "Notifikasi", "Notifications")}</h2>
             <button
               type="button"
-              disabled={!list.some((n) => !n.read)}
+              disabled={!all.some((n) => !n.read)}
               onClick={() => void act("ack")}
             >
               {tr(en, "Tandai dibaca", "Mark as read")}
@@ -510,10 +527,29 @@ export function NotificationCenter({
               "Marking notifications never clears an active failure or risk block.",
             )}
           </p>
+          <div className="incident-tabs">
+            {["active", "unread", "resolved", "all"].map((key, i) => (
+              <button
+                key={key}
+                aria-pressed={key === filter}
+                onClick={() => choose(key)}
+              >
+                {
+                  (en
+                    ? ["Active", "Unread", "Resolved", "All"]
+                    : ["Aktif", "Belum dibaca", "Pulih", "Semua"])[i]
+                }
+              </button>
+            ))}
+          </div>
           <div className="notif-list">
             {list.length === 0 && (
               <p className="muted">
-                {tr(en, "Belum ada notifikasi.", "No notifications yet.")}
+                {tr(
+                  en,
+                  "Tidak ada notifikasi dalam filter ini.",
+                  "No notifications in this filter.",
+                )}
               </p>
             )}
             {groups.map(
@@ -526,7 +562,9 @@ export function NotificationCenter({
                     {g.items.map((n) => (
                       <article
                         key={n.id}
-                        className={"notif-item" + (n.read ? " read" : "")}
+                        className={
+                          "notif-item" + (n.read && !n.active ? " read" : "")
+                        }
                       >
                         <div className="notif-meta">
                           <span>{n.module}</span>
@@ -534,7 +572,48 @@ export function NotificationCenter({
                             {localTime(n.at)}
                           </time>
                         </div>
+                        <strong>
+                          {translateStatus(n.status, en)}
+                          {!n.recoveryOnly && " · ×" + n.count} ·{" "}
+                          {n.read
+                            ? tr(en, "Dibaca", "Acknowledged")
+                            : tr(en, "Belum dibaca", "Unread")}
+                        </strong>
                         <p>{n.text}</p>
+                        {n.status === "RESOLVED" && (
+                          <p>
+                            {tr(
+                              en,
+                              "Pemulihan terverifikasi.",
+                              "Verified recovery.",
+                            )}
+                          </p>
+                        )}
+                        {n.impact && <p>{n.impact}</p>}
+                        <small>
+                          {n.recoveryOnly ? (
+                            tr(
+                              en,
+                              "Detail kejadian tidak tersedia",
+                              "Occurrence details unavailable",
+                            )
+                          ) : (
+                            <>
+                              {tr(en, "Pertama", "First")} {localTime(n.first)}{" "}
+                              · {tr(en, "Terakhir", "Last")} {localTime(n.last)}
+                              {(n.active || n.recovered) &&
+                                " · " +
+                                  duration(
+                                    (n.recovered ?? Date.now()) - n.first,
+                                  )}
+                            </>
+                          )}
+                          {n.recovered &&
+                            " · " +
+                              tr(en, "Pulih", "Recovered") +
+                              " " +
+                              localTime(n.recovered)}
+                        </small>
                         <p className="muted small">
                           {tr(en, "Tindakan: ", "Action: ")}
                           {n.action}

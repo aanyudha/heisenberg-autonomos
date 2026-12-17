@@ -1,3 +1,15 @@
+import { legacy, label, messages } from "../src/messages.js";
+import type { Incident } from "../src/incidents.js";
+export const locale = () =>
+  typeof localStorage !== "undefined" && localStorage.lang === "en"
+    ? "en-US"
+    : "id-ID";
+export const fixed = (n: number, d: number) =>
+  n.toLocaleString(locale(), {
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
+    useGrouping: false,
+  });
 import type { AppState, EventRow, Tone } from "./types.js";
 
 export const tr = (en: boolean, id: string, eng: string) => (en ? eng : id);
@@ -6,13 +18,13 @@ export function price(value: number | undefined | null, symbol = "EURUSD") {
   if (value === undefined || value === null || !Number.isFinite(value))
     return "—";
   const digits = symbol.includes("JPY") ? 3 : 5;
-  return value.toFixed(digits);
+  return fixed(value, digits);
 }
 
 export function money(value: number | undefined | null, digits = 2) {
   if (value === undefined || value === null || !Number.isFinite(value))
     return "—";
-  return new Intl.NumberFormat("id-ID", {
+  return new Intl.NumberFormat(locale(), {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(value);
@@ -21,23 +33,23 @@ export function money(value: number | undefined | null, digits = 2) {
 export function number(value: number | undefined | null, digits = 2) {
   if (value === undefined || value === null || !Number.isFinite(value))
     return "—";
-  return value.toFixed(digits);
+  return fixed(value, digits);
 }
 
 export function pct(value: number | undefined | null, digits = 1) {
   if (value === undefined || value === null || !Number.isFinite(value))
     return "—";
-  return value.toFixed(digits) + "%";
+  return fixed(value, digits) + "%";
 }
 
 export function localTime(ms?: number | null) {
   if (!ms || !Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleString();
+  return new Date(ms).toLocaleString(locale(), { timeZoneName: "short" });
 }
 
 export function clockTime(ms?: number | null) {
   if (!ms || !Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleTimeString();
+  return new Date(ms).toLocaleTimeString(locale(), { timeZoneName: "short" });
 }
 
 export function utcTime(ms?: number | null) {
@@ -49,12 +61,13 @@ export function duration(ms?: number | null) {
   if (ms === undefined || ms === null || !Number.isFinite(ms) || ms < 0)
     return "—";
   const s = Math.floor(ms / 1000);
-  if (s < 60) return s + " dtk";
-  const m = Math.floor(s / 60);
-  if (m < 60) return m + " mnt";
-  const h = Math.floor(m / 60);
-  if (h < 24) return h + " jam " + (m % 60) + " mnt";
-  return Math.floor(h / 24) + " hari " + (h % 24) + " jam";
+  const en = locale() === "en-US";
+  if (s < 60) return s + (en ? " s" : " dtk");
+  const m = Math.floor(s / 60),
+    h = Math.floor(m / 60);
+  return (
+    (h ? h + (en ? " h " : " jam ") : "") + (m % 60) + (en ? " min" : " mnt")
+  );
 }
 
 export function maskAccount(value?: string | null) {
@@ -127,6 +140,117 @@ export function statusMeta(code?: string | null) {
 export function translateStatus(code: string | undefined | null, en: boolean) {
   const c = (code ?? "").toUpperCase();
   const map: Record<string, [string, string]> = {
+    VISUAL: ["Konflik grafik", "Chart conflict"],
+    STRUCTURE: [
+      "Struktur harga tidak mendukung",
+      "Price structure does not support entry",
+    ],
+    EXPOSURE: ["Eksposur sudah ada", "Existing exposure"],
+    SPREAD: ["Spread terlalu besar", "Spread too wide"],
+    HOLD: ["Pertahankan", "Hold"],
+    STALE: ["Data lama", "Stale data"],
+    "AWAITING VERIFIED QUOTE": [
+      "Menunggu harga terverifikasi",
+      "Awaiting verified quote",
+    ],
+    "TERMINAL SESSION PROJECTION": [
+      "Proyeksi sesi terminal",
+      "Terminal session projection",
+    ],
+    "HISTORICAL SESSION PROJECTION": [
+      "Proyeksi sesi historis",
+      "Historical session projection",
+    ],
+    "SYNTHETIC UTC": ["Simulasi UTC", "Synthetic UTC"],
+    "OWNER UTC DECLARATION": ["Deklarasi UTC pemilik", "Owner UTC declaration"],
+    "MT5 NONAKTIF": ["MT5 nonaktif", "MT5 disabled"],
+    "CONFIGURE EXPECTED DEMO LOGIN AND SERVER": [
+      "Atur pin akun dan server demo",
+      "Configure expected demo login and server",
+    ],
+    "BACKFILL-PAUSE": ["Pengunduhan dijeda", "Download paused"],
+    "BACKFILL-CANCEL": ["Pengunduhan dibatalkan", "Download cancelled"],
+    MODEL_INTEGRITY: ["Integritas model gagal", "Model integrity failed"],
+    MODEL_INCOMPATIBLE: ["Model tidak kompatibel", "Incompatible model"],
+    DEPENDENCIES: ["Pustaka belum tersedia", "Dependencies missing"],
+    RUN_MERMAID_SETUP: [
+      "Jalankan npm run mermaid:setup",
+      "Run npm run mermaid:setup",
+    ],
+    BUSY: ["Pekerja sibuk", "Worker busy"],
+    UNCHANGED_DATA: ["Data tidak berubah", "Data unchanged"],
+    FEATURE_MISMATCH: ["Fitur berbeda", "Feature mismatch"],
+    CONFLICTING_CANDLE: [
+      "Nilai candle bertentangan",
+      "Conflicting candle values",
+    ],
+    LOW_DISK: ["Ruang tidak cukup", "Insufficient space"],
+    INVALID_TIME_OR_OHLC: [
+      "Waktu atau harga tidak valid",
+      "Invalid time or OHLC",
+    ],
+    "HISTORY-CHECK": ["Periksa histori", "History check"],
+    "HISTORY-SYNC": ["Sinkronisasi", "History sync"],
+    "HISTORY-REPAIR": ["Perbaikan histori", "History repair"],
+    BACKFILL: ["Unduh histori", "History download"],
+    INSPECT_ENVIRONMENT: ["Periksa lingkungan", "Inspect environment"],
+    PREPARE_WORKSPACE: ["Siapkan ruang kerja", "Prepare workspace"],
+    VERIFY_CHART_CONFIGURATION: [
+      "Periksa konfigurasi grafik",
+      "Verify chart settings",
+    ],
+    COLLECT_MARKET_DATA: ["Ambil data pasar", "Collect market data"],
+    CALCULATE_INDICATORS: ["Hitung indikator", "Calculate indicators"],
+    CAPTURE_AND_ANALYZE_CHARTS: [
+      "Ambil dan analisis grafik",
+      "Capture and analyze charts",
+    ],
+    ANALYZE_MULTIPLE_TIMEFRAMES: [
+      "Analisis lintas kerangka waktu",
+      "Analyze timeframes",
+    ],
+    RETRIEVE_HISTORICAL_MEMORY: ["Baca memori historis", "Retrieve history"],
+    GENERATE_MARKET_ANALYSIS: ["Analisis pasar", "Market analysis"],
+    GENERATE_TRADING_PLAN: ["Susun rencana", "Prepare plan"],
+    VALIDATE_RISK: ["Validasi risiko", "Validate risk"],
+    EXECUTE_OR_WAIT: ["Periksa izin atau tunggu", "Check permissions or wait"],
+    VERIFY_EXECUTION: ["Verifikasi pelaksanaan", "Verify execution"],
+    MONITOR_POSITION: ["Pantau posisi", "Monitor position"],
+    EVALUATE_OUTCOME: ["Evaluasi hasil", "Evaluate outcome"],
+    CONSOLIDATE_MEMORY: ["Gabungkan memori", "Consolidate memory"],
+    SCHEDULE_NEXT_OBSERVATION: [
+      "Jadwalkan observasi berikutnya",
+      "Schedule next observation",
+    ],
+    ACTIVE: ["Aktif", "Active"],
+    RECOVERING: ["Memeriksa pemulihan", "Recovering"],
+    RESOLVED: ["Pulih", "Resolved"],
+    HISTORICAL: ["Riwayat", "Historical"],
+    UNKNOWN: ["Belum diketahui", "Unknown"],
+    COMPLETE: ["Selesai", "Complete"],
+    OBSERVED: ["Observasi", "Observed"],
+    SYNTHETIC: ["Sintetis", "Synthetic"],
+    ARCHIVE: ["Arsip", "Archive"],
+    IMPORT: ["Impor", "Import"],
+    TRAIN: ["Pelatihan", "Training"],
+    VALIDATE: ["Validasi", "Validation"],
+    COMPARE: ["Perbandingan", "Comparison"],
+    COLLECT: ["Pengumpulan", "Collection"],
+    EVALUATE: ["Evaluasi", "Evaluation"],
+    PREDICT: ["Prediksi", "Prediction"],
+    DOCTOR: ["Diagnostik", "Diagnostics"],
+    ADVANCE: ["Majukan", "Advance"],
+    PROMOTE: ["Persetujuan bayangan", "Shadow approval"],
+    ROLLBACK: ["Pemulihan versi", "Rollback"],
+    CAPITAL: ["Modal tidak cukup", "Insufficient capital"],
+    REWARD: ["Imbalan bersih terlalu rendah", "Net reward too low"],
+    LIMIT: ["Batas risiko", "Risk limit"],
+    COOLDOWN: ["Masa tunggu", "Cooldown"],
+    SESSION: ["Sesi tutup", "Session closed"],
+    STOP: ["Jarak stop", "Stop distance"],
+    DUPLICATE: ["Posisi ganda", "Duplicate position"],
+    MARGIN: ["Margin tidak cukup", "Insufficient margin"],
+    OVERLAP: ["Tumpang tindih", "Overlap"],
     SHADOW_READY: ["Siap bayangan", "Shadow ready"],
     READY: ["Siap", "Ready"],
     OK: ["Baik", "OK"],
@@ -173,11 +297,93 @@ export function translateStatus(code: string | undefined | null, en: boolean) {
     LIVE_DISABLED: ["Live dinonaktifkan", "Live disabled"],
   };
   const hit = map[c];
-  return hit ? (en ? hit[1] : hit[0]) : code || "—";
+  return hit
+    ? en
+      ? hit[1]
+      : hit[0]
+    : messages[c] || /^(CHART_CONFLICT|INVALID_BARS|MISSING_BARS)_/.test(c)
+      ? label(c, en)
+      : code || "—";
 }
 
 export function friendlyError(code: string | undefined | null, en: boolean) {
   const c = (code ?? "").toUpperCase();
+  const known =
+    messages[c] || /^(CHART_CONFLICT|INVALID_BARS|MISSING_BARS)_/.test(c)
+      ? c
+      : c.startsWith("STALE FRAME ")
+        ? "STALE"
+        : c.startsWith("SQLITE") || c === "ENOSPC"
+          ? "STORAGE"
+          : c === "CHART_UNAVAILABLE"
+            ? "CHART"
+            : c === "OUT OF ORDER"
+              ? "TIMESTAMP"
+              : "";
+  if (known) {
+    const next =
+      known === "ACCOUNT_CHANGED"
+        ? tr(
+            en,
+            "Periksa pin akun demo USD dan server.",
+            "Check the USD demo account and server pins.",
+          )
+        : ["STORAGE", "ENOSPC", "SQLITE_BUSY"].includes(known)
+          ? tr(
+              en,
+              "Periksa ruang dan izin data.",
+              "Check disk space and data permissions.",
+            )
+          : [
+                "WORKER_INTERRUPTED",
+                "WORKER_TIMEOUT",
+                "IPC_TIMEOUT",
+                "PYTHON TIMEOUT",
+              ].includes(known)
+            ? tr(
+                en,
+                "Periksa pekerja Python dan SDK di diagnostik lokal.",
+                "Check the Python worker and SDK in local diagnostics.",
+              )
+            : known === "NOT_CONNECTED"
+              ? tr(
+                  en,
+                  "Periksa sesi demo dan koneksi terminal ke broker.",
+                  "Check the demo session and terminal connection to the broker.",
+                )
+              : known === "STREAM"
+                ? tr(
+                    en,
+                    "Periksa layanan lokal. Sambungan dicoba ulang.",
+                    "Check the local service. Reconnection is automatic.",
+                  )
+                : known === "TERMINAL_REQUIRED"
+                  ? tr(
+                      en,
+                      "Periksa jalur dan jumlah terminal MT5.",
+                      "Check the MT5 path and running terminal count.",
+                    )
+                  : known === "STALE" || known === "SESSION"
+                    ? tr(
+                        en,
+                        "Tunggu sesi aktif dan tick baru.",
+                        "Wait for an open session and fresh tick.",
+                      )
+                    : tr(
+                        en,
+                        "Periksa diagnostik lokal, jam dan HAObserver.",
+                        "Check local diagnostics, clock and HAObserver.",
+                      );
+    return {
+      what: label(known, en),
+      why: label(known, en),
+      impact:
+        known === "STREAM"
+          ? tr(en, "Status dasbor tertunda.", "Dashboard updates delayed.")
+          : tr(en, "Entri diblokir.", "Entries blocked."),
+      next,
+    };
+  }
   const map: Record<string, [string, string, string, string]> = {
     DISCONNECTED: [
       "Koneksi MetaTrader 5 terputus.",
@@ -346,6 +552,39 @@ export function describeEvent(
   en: boolean,
 ): { text: string; tone: Tone } {
   const msg = e.body.message ?? "";
+  if (e.kind === "startup" && e.body.restart)
+    return { text: label("RESTART", en), tone: "info" };
+  if (e.kind === "alert") {
+    const parsed = legacy(msg),
+      code = String(e.body.code ?? parsed.code);
+    const reason = e.body.reason ?? parsed.reason,
+      source = e.body.source ?? parsed.source;
+    return {
+      text: [
+        label(code, en),
+        source && translateStatus(String(source), en),
+        reason &&
+          reason !== code &&
+          (messages[String(reason)]
+            ? label(String(reason), en)
+            : translateStatus(String(reason), en)),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      tone: "warning",
+    };
+  }
+  if (e.kind === "failure")
+    return {
+      text: label(String(e.body.reason), en, String(e.body.kind)),
+      tone: "danger",
+    };
+  if (e.kind === "mermaid")
+    return {
+      text:
+        "Mermaid Logic · " + translateStatus(String(e.body.action ?? ""), en),
+      tone: "info",
+    };
   const action = e.body.action ?? "";
   if (e.kind === "auth" && e.body.ok === false)
     return { text: tr(en, "Login gagal", "Sign-in failed"), tone: "warning" };
@@ -444,12 +683,6 @@ export function describeEvent(
       tone: "info",
     };
   }
-  if (e.kind === "failure")
-    return {
-      text:
-        msg || tr(en, "Gangguan sistem terdeteksi", "System fault detected"),
-      tone: "danger",
-    };
   if (e.kind === "failure-recovered")
     return {
       text: tr(
@@ -458,11 +691,6 @@ export function describeEvent(
         "Connection and service recovered",
       ),
       tone: "success",
-    };
-  if (e.kind === "alert")
-    return {
-      text: msg || tr(en, "Peringatan sistem", "System warning"),
-      tone: "warning",
     };
   if (e.kind === "audit")
     return {
@@ -514,12 +742,33 @@ export function describeEvent(
   return { text: msg || e.kind, tone: "neutral" };
 }
 
-export function significantEvents(events: EventRow[], en: boolean, limit = 10) {
+export function significantEvents(
+  events: EventRow[],
+  en: boolean,
+  limit = 10,
+  ledger: Incident[] = [],
+) {
+  const notices = notifications(events, 0, en, ledger);
+  const timeline = notices
+    .filter((n) => !n.id.startsWith("event-") && n.source !== "stream")
+    .map((n) => ({
+      id: n.id,
+      at: n.at,
+      text: translateStatus(n.status, en) + " · " + n.text,
+      tone: n.severity,
+    }));
   const skip = ["capture", "desktop", "ai", "visual", "evaluation", "audit"];
   const seen = new Set<string>();
   const out: { id: number; at: number; text: string; tone: Tone }[] = [];
   for (const e of events) {
-    if (skip.includes(e.kind)) continue;
+    if (
+      skip.includes(e.kind) ||
+      e.kind === "failure" ||
+      e.kind === "failure-recovered" ||
+      ((e.kind === "alert" || e.kind === "control") &&
+        !notices.some((n) => n.id === "event-" + e.id))
+    )
+      continue;
     const d = describeEvent(e, en);
     if (e.kind === "decision" && /WAIT|HOLD/.test(String(e.body.action ?? "")))
       continue;
@@ -529,80 +778,279 @@ export function significantEvents(events: EventRow[], en: boolean, limit = 10) {
     out.push({ id: e.id, at: e.at, ...d });
     if (out.length >= limit) break;
   }
-  return out.sort((a, b) => b.at - a.at);
+  return [...out, ...timeline].sort((a, b) => b.at - a.at).slice(0, limit);
 }
 
-export function notifications(events: EventRow[], ack: number, en: boolean) {
-  return events
-    .filter(
-      (e) =>
-        e.kind !== "mermaid-history" ||
-        ["complete", "error", "backfill-pause", "backfill-cancel"].includes(
+// Historical audit rows have no shared ID. Pair only adjacent, matching
+// message templates, and never infer a recovery from elapsed time.
+export function notifications(
+  events: EventRow[],
+  ack: number,
+  en: boolean,
+  ledger: Incident[] = [],
+) {
+  const rows = ledger.map((i) => ({ ...i }));
+  let previous: EventRow | undefined;
+  for (const e of [...events].sort((a, b) => a.id - b.id)) {
+    if (e.body.incidentId && ledger.some((i) => i.id === e.body.incidentId))
+      continue;
+    if (e.kind === "alert" && e.body.incidentId) continue;
+    const reason = String(e.body.reason ?? "UNKNOWN"),
+      kind = String(e.body.kind ?? "unknown");
+    const correlation =
+      typeof e.body.incidentId === "string" ? e.body.incidentId : undefined;
+    const module =
+      typeof e.body.source === "string" ? e.body.source : "runtime";
+    const old = rows.findLast(
+      (i) =>
+        (correlation
+          ? i.id === "legacy-event-" + correlation
+          : i.id.startsWith("legacy-")) &&
+        i.source === module &&
+        i.kind === kind &&
+        i.reason === reason &&
+        !i.recovered &&
+        i.first <= e.at,
+    );
+    const sameLegacy = rows.find(
+      (i) =>
+        i.id.startsWith("legacy-") &&
+        !i.id.startsWith("legacy-event-") &&
+        i.reason === reason &&
+        i.kind === kind &&
+        i.source === module &&
+        Math.abs(i.first - e.at) < 1000,
+    );
+    if (e.kind === "failure") {
+      if (sameLegacy) {
+        previous = e;
+        continue;
+      }
+      rows.push({
+        id: "legacy-event-" + (correlation ?? e.id),
+        source: module,
+        reason,
+        kind,
+        first: e.at,
+        last: e.at,
+        count: 1,
+        status: reason === "UNKNOWN" ? "UNKNOWN" : "HISTORICAL",
+        severity: "warning",
+      });
+    } else if (e.kind === "failure-recovered") {
+      if (old && old.status === "HISTORICAL" && reason !== "UNKNOWN") {
+        old.recovered = e.at;
+        old.status = "RESOLVED";
+      } else
+        rows.push({
+          id: "past-" + e.id,
+          source: module,
+          reason,
+          kind,
+          first: e.at - Number(e.body.downMs ?? 0),
+          last: e.at,
+          count: 1,
+          status: reason === "UNKNOWN" ? "UNKNOWN" : "RESOLVED",
+          recovered: reason === "UNKNOWN" ? undefined : e.at,
+          severity: "info",
+        });
+    } else if (
+      (e.kind === "mermaid-history" &&
+        ["complete", "backfill-pause", "backfill-cancel"].includes(
           String(e.body.action),
-        ),
-    )
-    .filter((e) =>
-      [
-        "alert",
-        "failure",
-        "failure-recovered",
-        "control",
-        "mermaid-history",
-        "mermaid",
-      ].includes(e.kind),
-    )
-    .filter(
-      (e) =>
-        !(
-          e.kind === "control" &&
-          !["stop", "pause", "resume", "reset"].includes(
-            String(e.body.action ?? ""),
-          )
-        ),
-    )
-    .map((e) => {
-      const d = describeEvent(e, en);
-      const text = e.kind.startsWith("mermaid")
-        ? [d.text, e.body.action, e.body.error].filter(Boolean).join(" · ")
-        : String(e.body.message ?? d.text);
-      const severity: Tone =
-        e.kind === "failure" ||
-        e.body.error ||
-        /Darurat|STOP|mismatch|tidak cocok|gagal|gagal|risk|risiko/i.test(text)
-          ? "danger"
-          : e.kind === "failure-recovered"
-            ? "success"
-            : /peringatan|waspada|ditunda|dijeda/i.test(text) ||
-                e.kind === "control"
-              ? "warning"
-              : "info";
-      let link = "#/dashboard";
-      if (e.kind === "mermaid-history") link = "#/mermaid/data";
-      else if (/Mermaid|model|pelatih|dataset|histori/i.test(text))
-        link = "#/mermaid/overview";
-      else if (/MT5|MetaTrader|akun|koneksi|harga|tick|waktu/i.test(text))
-        link = "#/trading/market";
-      else if (/risiko|modal|darurat|posisi|transaksi/i.test(text))
-        link = "#/trading/positions";
+        )) ||
+      (e.kind === "mermaid" &&
+        !e.body.error &&
+        ["promote", "rollback", "compare", "evaluate"].includes(
+          String(e.body.action),
+        ))
+    ) {
+      const source = e.kind === "mermaid-history" ? "history" : "mermaid";
+      rows.push({
+        id: "event-" + e.id,
+        source,
+        kind: e.kind,
+        reason: String(e.body.action),
+        first: e.at,
+        last: e.at,
+        count: 1,
+        status: "HISTORICAL",
+        severity: "info",
+      });
+    } else if (
+      e.kind === "alert" ||
+      e.kind === "control" ||
+      (e.kind === "startup" && e.body.restart)
+    ) {
+      const code =
+        e.kind === "alert"
+          ? String(e.body.code ?? legacy(String(e.body.message)).code)
+          : e.kind === "startup"
+            ? "RESTART"
+            : String(e.body.action);
+      if (
+        previous?.kind === "failure" &&
+        previous.id + 1 === e.id &&
+        e.kind === "alert" &&
+        e.at >= previous.at &&
+        e.at - previous.at <= 1000 &&
+        (label(String(previous.body.kind), false) === e.body.message ||
+          (previous.body.kind === "broker" && code === "NOT_CONNECTED"))
+      )
+        continue;
+      if (
+        e.kind === "control" &&
+        !["stop", "pause", "resume", "reset"].includes(code)
+      )
+        continue;
+      if (
+        e.kind === "control" &&
+        ledger.some(
+          (i) =>
+            i.source === "emergency" &&
+            ((code === "stop" && e.at >= i.first && e.at <= i.last + 1000) ||
+              (code === "reset" &&
+                e.body.old === "stopped" &&
+                i.recovered !== undefined &&
+                e.at >= i.recovered &&
+                e.at <= i.recovered + 1000)),
+        )
+      )
+        continue;
+      rows.push({
+        id: "event-" + e.id,
+        source: /MERMAID|ML_|CANDIDATE|JOB|DRIFT/.test(code)
+          ? "mermaid"
+          : e.kind,
+        reason: code,
+        kind: code,
+        first: e.at,
+        last: e.at,
+        count: 1,
+        status: "HISTORICAL",
+        severity: "info",
+      });
+    }
+    previous = e;
+  }
+  return rows
+    .map((i) => {
+      const active = ["ACTIVE", "RECOVERING"].includes(i.status),
+        at = i.recovered ?? i.last;
+      const event = i.id.startsWith("event-")
+        ? events.find((e) => "event-" + e.id === i.id)
+        : undefined;
+      const isHistory = i.source.startsWith("history"),
+        ml = i.source.startsWith("mermaid");
+      const link =
+        isHistory || i.reason === "MERMAID"
+          ? "#/mermaid/data"
+          : ml
+            ? i.reason === "CANDIDATE"
+              ? "#/mermaid/history"
+              : "#/mermaid/training"
+            : ["control", "emergency"].includes(i.source)
+              ? "#/dashboard"
+              : i.reason === "ACCOUNT_CHANGED"
+                ? "#/settings/mt5"
+                : i.source === "charts"
+                  ? "#/trading/chart"
+                  : "#/settings/diagnostics";
+      const error = friendlyError(i.reason, en);
+      const description = event
+        ? event.kind === "mermaid-history"
+          ? tr(en, "Histori", "History") + " · " + translateStatus(i.reason, en)
+          : describeEvent(event, en).text
+        : ml
+          ? [
+              translateStatus(i.source.split(":")[1], en),
+              translateStatus(i.source.split(":")[2], en),
+              translateStatus(i.reason, en),
+            ].join(" · ")
+          : messages[i.reason] ||
+              /^(CHART_CONFLICT|INVALID_BARS|MISSING_BARS)_/.test(i.reason)
+            ? label(i.reason, en)
+            : i.kind === "stale"
+              ? label("STALE", en) + " " + (i.reason.split(" ")[2] ?? "")
+              : label(i.kind, en, "UNKNOWN");
+      // Separate the original cause from any present-tense safety impact.
+      const text =
+        i.source === "emergency" && i.recovered
+          ? tr(
+              en,
+              "Penghentian darurat direset ke jeda.",
+              "Emergency stop reset to pause.",
+            )
+          : description.replace(
+              / (Entries (are )?blocked|Entri (diblokir|dinonaktifkan))\.$/,
+              "",
+            );
+      const severity: Tone = i.recovered
+        ? "success"
+        : active
+          ? i.severity
+          : [
+                "PROTECTION",
+                "MISMATCH",
+                "stop",
+                "CAPITAL",
+                "CHART_CONFLICT",
+                "JOB_FAILED",
+              ].includes(i.reason)
+            ? "warning"
+            : "info";
       return {
-        id: e.id,
-        at: e.at,
+        ...i,
+        recoveryOnly: i.id.startsWith("past-"),
+        at,
         text,
         severity,
-        read: e.at <= ack || e.kind === "failure-recovered",
+        active,
         link,
-        module: link.includes("mermaid")
-          ? tr(en, "Mermaid Logic", "Mermaid Logic")
-          : link.includes("trading")
-            ? tr(en, "Trading", "Trading")
-            : tr(en, "Dashboard", "Dashboard"),
-        action:
-          e.kind === "failure"
-            ? friendlyError(String(e.body.reason ?? ""), en).next
-            : tr(en, "Periksa status terkait.", "Review the related status."),
+        read:
+          i.id.startsWith("event-") ||
+          i.id.startsWith("legacy-event") ||
+          i.id.startsWith("past-")
+            ? at <= ack
+            : !!i.acknowledged,
+        module: isHistory
+          ? tr(en, "Histori MT5", "MT5 history")
+          : ml
+            ? "Mermaid Logic"
+            : i.source === "maintenance"
+              ? tr(en, "Penyimpanan", "Storage")
+              : i.source === "charts"
+                ? tr(en, "Grafik", "Charts")
+                : i.source === "stream"
+                  ? "WebSocket"
+                  : i.source === "runtime"
+                    ? "MT5"
+                    : tr(en, "Sistem", "System"),
+        impact: active
+          ? isHistory
+            ? tr(en, "Sinkronisasi terhenti.", "Sync interrupted.")
+            : ml
+              ? tr(en, "Pekerjaan gagal.", "Job interrupted.")
+              : error.impact
+          : "",
+        action: active
+          ? i.source === "emergency"
+            ? tr(
+                en,
+                "Tinjau keselamatan sebelum mengatur ulang ke jeda.",
+                "Review safety before resetting to pause.",
+              )
+            : isHistory || ml
+              ? tr(
+                  en,
+                  "Periksa data dan ulangi proses.",
+                  "Check data and retry.",
+                )
+              : error.next
+          : tr(en, "Tinjau detail terkait.", "Review related details."),
       };
     })
-    .sort((a, b) => b.at - a.at);
+    .sort((a, b) => Number(b.active) - Number(a.active) || b.at - a.at);
 }
 
 export function mermaidActivity(
@@ -782,14 +1230,10 @@ export function recommendedAction(state: AppState, en: boolean): NextAction {
         route: "#/settings/mt5",
       };
     return {
-      title: tr(
-        en,
-        "Periksa koneksi MetaTrader 5",
-        "Check the MetaTrader 5 connection",
-      ),
-      detail: failure.hint || failure.message,
+      title: friendlyError(failure.reason, en).what,
+      detail: friendlyError(failure.reason, en).next,
       tone: "danger",
-      route: "#/trading/market",
+      route: "#/settings/diagnostics",
     };
   }
   if (!state.connected && m.source === "observed")
@@ -1204,4 +1648,107 @@ export function downloadCsv(filename: string, csv: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// Translate only controlled analysis vocabulary. Stored notes and imports are opaque.
+export function marketTerm(term: string | undefined, en: boolean) {
+  const terms: Record<string, string> = {
+    "arah utama": "primary direction",
+    "tren dominan": "dominant trend",
+    konfirmasi: "confirmation",
+    "waktu masuk": "entry timing",
+    penyempurnaan: "refinement",
+    konsolidasi: "consolidation",
+    "penolakan bawah": "lower rejection",
+    "penolakan atas": "upper rejection",
+    "jenuh beli": "overbought",
+    "jenuh jual": "oversold",
+    positif: "positive",
+    negatif: "negative",
+    meningkat: "rising",
+    "menurun/stabil": "falling/stable",
+    naik: "up",
+    turun: "down",
+    netral: "neutral",
+    "Harga menembus struktur atau tren berbalik":
+      "Price breaks structure or the trend reverses",
+  };
+  return term ? (en ? (terms[term] ?? term) : term) : "—";
+}
+export function analysisText(
+  a: NonNullable<AppState["workspace"]["analysis"]>["analysis"],
+  en: boolean,
+) {
+  const t = (id: string, eng: string) => tr(en, id, eng);
+  return [
+    a.instrument +
+      " · " +
+      localTime(a.at) +
+      " · " +
+      t("Analisis candle tertutup", "Closed candle analysis"),
+    "Bid " +
+      price(a.bid) +
+      " / Ask " +
+      price(a.ask) +
+      " · spread " +
+      price(a.spread),
+    ...a.frames.map((v) =>
+      [
+        v.key,
+        marketTerm(
+          v.direction > 0 ? "naik" : v.direction < 0 ? "turun" : "netral",
+          en,
+        ),
+        marketTerm(v.structure, en),
+        "EMA 20 " + price(v.fast) + " (Δ " + price(v.fastDistance) + ")",
+        "EMA 50 " + price(v.slow) + " (Δ " + price(v.slowDistance) + ")",
+        "RSI 14 " + number(v.rsi) + " " + marketTerm(v.momentum, en),
+        "ATR 14 " + price(v.atr) + " " + marketTerm(v.volatility, en),
+        t("Dukungan", "Support") + " " + price(v.support),
+        t("Resistansi", "Resistance") + " " + price(v.resistance),
+        marketTerm(v.pattern, en),
+      ].join(" · "),
+    ),
+    t("Prospek", "Outlook") +
+      " " +
+      marketTerm(a.outlook, en) +
+      " · " +
+      t("Searah", "Aligned") +
+      " " +
+      (a.supporting.join(", ") || "—") +
+      " · " +
+      t("Berlawanan", "Opposed") +
+      " " +
+      (a.contrary.join(", ") || "—"),
+    t(
+      "Pembatalan saat arah berubah atau struktur dilanggar. Tinjau pada penutupan M5 berikutnya atau perubahan risiko.",
+      "Invalidated by direction change or a structure break. Review at the next M5 close or risk change.",
+    ),
+  ].join("\n");
+}
+export function predictionText(
+  d: AppState["mermaid"]["latest"] | undefined,
+  en: boolean,
+) {
+  if (!d) return "";
+  return (
+    "RSI H1 " +
+    number(d.rsi) +
+    " · " +
+    tr(en, "Suara model", "Model votes") +
+    " " +
+    d.votes
+      .map((v) => marketTerm(v > 0 ? "naik" : v < 0 ? "turun" : "netral", en))
+      .join(", ") +
+    ". " +
+    (d.action
+      ? tr(en, "Dua atau lebih searah.", "At least two votes agree.")
+      : tr(en, "Tidak ada mayoritas arah.", "No directional majority.")) +
+    " " +
+    tr(
+      en,
+      "Tanpa probabilitas terkalibrasi. Evaluasi saat H1 berikutnya tutup.",
+      "No calibrated probabilities. Evaluate at the next H1 close.",
+    )
+  );
 }

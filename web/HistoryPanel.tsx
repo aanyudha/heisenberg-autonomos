@@ -1,3 +1,4 @@
+import { translateStatus, friendlyError } from "./utils.js";
 import React, { useState } from "react";
 import type { Action, MermaidStatus } from "../src/mermaid.js";
 
@@ -65,7 +66,8 @@ export function HistoryPanel({
       aria-label={t("Histori EURUSD", "EURUSD history")}
     >
       <h2>
-        {t("Histori EURUSD", "EURUSD history")} · {h.status}
+        {t("Histori EURUSD", "EURUSD history")} ·{" "}
+        {translateStatus(h.status, en)}
       </h2>
       <div aria-live="polite">
         {h.frame && h.frame + " · "}
@@ -76,7 +78,8 @@ export function HistoryPanel({
       </div>
       {h.error && (
         <p className="warn" role="alert">
-          {t("Aktif", "Active")} · {h.error} · {h.hint}
+          {t("Aktif", "Active")} · {translateStatus(h.error, en)} ·{" "}
+          {friendlyError(h.error, en).next}
         </p>
       )}
       {h.recovered && (

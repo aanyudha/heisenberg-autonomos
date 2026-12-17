@@ -1,3 +1,4 @@
+import { label } from "../src/messages.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { AppState, MemoryRow } from "./types.js";
 import { AppLayout, parseRoute, routeHref, type Route } from "./layout.js";
@@ -6,7 +7,8 @@ import { TradingPage } from "./pages/Trading.js";
 import { MermaidLogicPage } from "./pages/MermaidLogic.js";
 import { ReportsPage } from "./pages/Reports.js";
 import { SettingsPage } from "./pages/Settings.js";
-import { friendlyError, tr } from "./utils.js";
+import { streamTransition, savedStream } from "./stream.js";
+import { friendlyError, tr, localTime, describeEvent } from "./utils.js";
 import { MermaidCard } from "./Mermaid.js";
 import { TechnicalDetails } from "./ui.js";
 
@@ -45,7 +47,13 @@ function Login({
         <b>H</b>
         <span>Heisenberg Autonomos</span>
       </div>
-      <p className="login-tagline">Think, Analyze, Execute, Protect, Learn.</p>
+      <p className="login-tagline">
+        {tr(
+          en,
+          "Pikirkan, analisis, jalankan, lindungi, pelajari.",
+          "Think, Analyze, Execute, Protect, Learn.",
+        )}
+      </p>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -127,6 +135,10 @@ export default function App() {
   const [setup, setSetup] = useState(false);
   const [error, setError] = useState("");
   const [online, setOnline] = useState(false);
+  const [stream, setStream] = useState(savedStream);
+  useEffect(() => {
+    if (stream) sessionStorage.setItem("ha.stream", JSON.stringify(stream));
+  }, [stream]);
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [memory, setMemory] = useState<MemoryRow[]>([]);
@@ -154,6 +166,7 @@ export default function App() {
       const next = (await api("api/state")) as AppState;
       setState(next);
       setError("");
+      return true;
     } catch (err) {
       if (err instanceof Error && err.message === "401") {
         setState(undefined);
@@ -163,15 +176,11 @@ export default function App() {
           setSetup(false);
         }
       } else {
-        setError(
-          t(
-            "Pembaruan tertunda. Periksa koneksi lokal.",
-            "Update delayed. Check local connectivity.",
-          ),
-        );
+        setError("STATE_DELAY");
       }
     }
-  }, [en]);
+    return false;
+  }, []);
 
   useEffect(() => {
     void load().finally(() => setLoading(false));
@@ -188,10 +197,18 @@ export default function App() {
   }, []);
 
   const auth = !!snapshot;
-  const state =
-    snapshot && !online
-      ? { ...snapshot, connected: false, demo: null }
-      : snapshot;
+  const state = snapshot && {
+    ...snapshot,
+    ...(!online ? { connected: false, demo: null } : {}),
+    reliability: {
+      attempts: undefined,
+      ...snapshot.reliability,
+      rows: [
+        ...(snapshot.reliability?.rows ?? []),
+        ...(stream ? [stream] : []),
+      ],
+    },
+  };
   useEffect(() => {
     if (!auth) return;
     let done = false;
@@ -200,23 +217,36 @@ export default function App() {
     let pending: number | undefined;
     function connect() {
       ws = new WebSocket("ws://" + location.host + "/api/ws");
-      ws.onopen = () => setOnline(true);
+      const current = ws;
       ws.onmessage = () => {
-        setOnline(true);
+        if (done || ws !== current) return;
         if (pending === undefined)
           pending = window.setTimeout(() => {
             pending = undefined;
-            void load();
+            void load().then((ok) => {
+              if (
+                !done &&
+                ws === current &&
+                current.readyState === WebSocket.OPEN &&
+                ok
+              ) {
+                setOnline(true);
+                setStream((prior) => streamTransition(prior, true, Date.now()));
+              }
+            });
           }, 250);
       };
       ws.onerror = () => setOnline(false);
       ws.onclose = (event) => {
-        if (done) return;
+        if (done || ws !== current) return;
         setOnline(false);
+        clearTimeout(pending);
+        pending = undefined;
         if (event.code === 1008) {
           setState(undefined);
           return;
         }
+        setStream((prior) => streamTransition(prior, false, Date.now()));
         void load();
         if (!done) timer = window.setTimeout(connect, 3000);
       };
@@ -238,7 +268,7 @@ export default function App() {
         setMemory((await r.json()) as MemoryRow[]);
       } catch {
         setMemory([]);
-        setError(t("Memori gagal dimuat.", "Unable to load memory."));
+        setError("MEMORY_LOAD");
       }
     },
     [en],
@@ -262,6 +292,10 @@ export default function App() {
       setError("");
       try {
         const result = await api("api/action", { action, value });
+        if (action === "ack")
+          setStream((prior) =>
+            prior ? { ...prior, acknowledged: Date.now() } : prior,
+          );
         if (result.image) setShot(result);
         if (
           ["history", "manual", "disable", "delete", "preference"].includes(
@@ -276,12 +310,7 @@ export default function App() {
         }
         await load();
       } catch {
-        setError(
-          t(
-            "Permintaan gagal. Periksa konfigurasi dan status.",
-            "Request failed. Check configuration and status.",
-          ),
-        );
+        setError("REQUEST_FAILED");
       }
     },
     [load, search, en],
@@ -291,9 +320,10 @@ export default function App() {
     try {
       await api("api/logout", {});
     } catch {
-      setError(t("Gagal keluar. Coba lagi.", "Sign out failed. Retry."));
+      setError("SIGN_OUT");
       return;
     }
+    sessionStorage.removeItem("ha.stream");
     location.reload();
   }, [en]);
 
@@ -304,19 +334,20 @@ export default function App() {
         setError("");
         await load();
       } catch {
-        setError(t("Periksa kata sandi dan kode.", "Check password and code."));
+        setError("SIGN_IN");
       }
     },
     [load, en],
   );
 
+  const displayError = error ? label(error, en) : "";
   if (loading) return <main role="status">{t("Memuat…", "Loading…")}</main>;
   if (!state)
     return (
       <Login
         en={en}
         setup={setup}
-        error={error}
+        error={displayError}
         onLanguage={setLanguage}
         onLogin={login}
       />
@@ -346,7 +377,7 @@ export default function App() {
       {error && (
         <div className="banner banner-danger" role="alert">
           <div>
-            <strong>{error}</strong>
+            <strong>{displayError}</strong>
           </div>
           <button type="button" onClick={() => setError("")}>
             {t("Tutup", "Dismiss")}
@@ -368,7 +399,8 @@ export default function App() {
               {friendlyError(state.workspace.failure.reason, en).what}
             </strong>
             <p>
-              {state.workspace.failure.message} {state.workspace.failure.hint}
+              {friendlyError(state.workspace.failure.reason, en).impact}{" "}
+              {friendlyError(state.workspace.failure.reason, en).next}
             </p>
           </div>
           <button
@@ -411,12 +443,7 @@ export default function App() {
                 }
                 navigate("mermaid", "evaluation");
               } catch {
-                setError(
-                  t(
-                    "Sumber observasi belum tersedia.",
-                    "Observed source unavailable.",
-                  ),
-                );
+                setError("OBSERVED_UNAVAILABLE");
               }
             }}
           />
@@ -440,7 +467,9 @@ export default function App() {
           sub={route.sub}
           en={en}
           simple={simple}
-          reload={load}
+          reload={async () => {
+            await load();
+          }}
           memory={memory}
           search={search}
           act={act}
@@ -490,7 +519,7 @@ export default function App() {
             .map((e) => (
               <details key={e.id}>
                 <summary>
-                  {e.kind} · {new Date(e.at).toLocaleString()}
+                  {describeEvent(e, en).text} · {localTime(e.at)}
                 </summary>
                 <pre>{JSON.stringify(e.body, null, 2)}</pre>
               </details>
@@ -514,7 +543,7 @@ export default function App() {
           </div>
           {shot && (
             <>
-              <time>{new Date(shot.at).toLocaleString()}</time>
+              <time>{localTime(shot.at)}</time>
               <img alt="MT5" src={"data:image/png;base64," + shot.image} />
             </>
           )}
