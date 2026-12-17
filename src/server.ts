@@ -4,12 +4,15 @@ import helmet from "@fastify/helmet";
 import websocket from "@fastify/websocket";
 import rate from "@fastify/rate-limit";
 import { Type as T } from "@sinclair/typebox";
+import { createHash, randomBytes } from "node:crypto";
 import {
-  createHash,
-  randomBytes,
-  scryptSync,
-  timingSafeEqual,
-} from "node:crypto";
+  type Owner,
+  type Session,
+  matchesOwner,
+  newOwner,
+  passwordLimits,
+  sessionValid,
+} from "./owner-auth.js";
 import {
   readFileSync,
   readdirSync,
@@ -41,8 +44,9 @@ const token = () => randomBytes(32).toString("hex");
 const setup = root + "/setup.token";
 const bootstrap = s.get("owner", null) ? "" : token();
 if (bootstrap) writeFileSync(setup, bootstrap, { mode: 0o600 });
-const sessions = new Map<string, number>();
-const valid = (id = "") => (sessions.get(id) ?? 0) > Date.now();
+const sessions = new Map<string, Session>();
+const authEpoch = () => s.get<number>("authEpoch", 0);
+const valid = (id = "") => sessionValid(sessions, id, authEpoch());
 const refresh = () => {
   for (const socket of app.websocketServer.clients)
     if (socket.readyState === 1) socket.send("refresh");
@@ -99,7 +103,7 @@ app.post<{ Body: { password: string; code: string } }>(
     schema: {
       body: T.Object(
         {
-          password: T.String({ minLength: 14, maxLength: 160 }),
+          password: T.String(passwordLimits),
           code: T.String({ maxLength: 64 }),
         },
         { additionalProperties: false },
@@ -107,27 +111,25 @@ app.post<{ Body: { password: string; code: string } }>(
     },
   },
   async (req, res) => {
-    const owner = s.get<{ salt: string; hash: string } | null>("owner", null);
-    const salt = owner?.salt ?? token();
-    const key = scryptSync(req.body.password, salt, 64, {
-      N: 65536,
-      maxmem: 128 * 1024 * 1024,
-    });
+    const owner = s.get<Owner | null>("owner", null);
     if (
       owner
-        ? !timingSafeEqual(key, Buffer.from(owner.hash, "hex"))
+        ? !matchesOwner(req.body.password, owner)
         : !bootstrap || req.body.code !== bootstrap
     ) {
       s.log("auth", { ok: false });
       return res.code(401).send();
     }
     if (!owner) {
-      s.set("owner", { salt, hash: key.toString("hex") });
+      s.set("owner", newOwner(req.body.password));
       rmSync(setup, { force: true });
     }
     for (const id of sessions.keys()) if (!valid(id)) sessions.delete(id);
     const sid = token();
-    sessions.set(sid, Date.now() + 8 * 3600000);
+    sessions.set(sid, {
+      exp: Date.now() + 8 * 3600000,
+      epoch: authEpoch(),
+    });
     s.log("auth", { ok: true });
     return res
       .setCookie("sid", sid, {

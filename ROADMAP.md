@@ -39,6 +39,7 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [ ] 7. Walk-forward research, statistical uncertainty, execution quality, shadow candidates, long-term experiments, approval and rollback lifecycle.
 - [x] 8. Windows setup, doctor, optional logon task script, verified backup and restore, CI configuration, secret scanning workflow and audit.
 - [ ] 8. Verify Windows reboot, VPS recovery, scheduled task, hosted CI, encrypted migration, resource limits, retention and watchdog behavior. Live trading stays unavailable.
+- [x] Owner password recovery. npm run owner:reset-password prompts with hidden input, validates strength and confirmation, resets only the existing owner in one SQLite transaction, bumps the auth epoch so a running server invalidates all sessions, records a credential-free audit event and passes unit plus spawned CLI tests. README documents the flow. The real interactive reset stays with the owner.
 
 ## Section 53 implementation checklist
 

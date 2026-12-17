@@ -1,4 +1,6 @@
-import { seal, unseal } from "./crypto.js";
+import { unseal } from "./crypto.js";
+import { verifiedBackup, verify } from "./database-backup.js";
+export { verify } from "./database-backup.js";
 import { rmSync } from "node:fs";
 import Database from "better-sqlite3";
 import {
@@ -37,38 +39,8 @@ export function reports(s: Store) {
     );
   }
 }
-export function verify(path: string) {
-  const db = new Database(path, { readonly: true, fileMustExist: true });
-  try {
-    if (
-      db.pragma("integrity_check", { simple: true }) !== "ok" ||
-      db.pragma("user_version", { simple: true }) !== 1
-    )
-      throw Error("Invalid backup");
-    for (const name of ["events", "memory", "state", "search"])
-      db.prepare("SELECT * FROM " + name + " LIMIT 1").get();
-  } finally {
-    db.close();
-  }
-}
 export async function backup(s: Store) {
-  const file = root + "/backups/" + Date.now() + ".db";
-  await s.db.backup(file);
-  verify(file);
-  const password = process.env.HA_BACKUP_PASSWORD;
-  if (password) {
-    try {
-      const encrypted = file + ".enc";
-      const original = readFileSync(file);
-      writeFileSync(encrypted, seal(original, password), { flag: "wx" });
-      if (!unseal(readFileSync(encrypted), password).equals(original))
-        throw Error("Encryption check failed");
-      return encrypted;
-    } finally {
-      rmSync(file, { force: true });
-    }
-  }
-  return file;
+  return verifiedBackup(s.db, root + "/backups", process.env.HA_BACKUP_PASSWORD);
 }
 export async function restore(name: string): Promise<void> {
   if (/^\d+\.db\.enc$/.test(name)) {

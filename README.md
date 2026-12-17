@@ -21,6 +21,16 @@ npm install is also supported. npm run dev builds both applications and watches 
 
 The MIT-licensed repository contains public source and templates. All account history, private imports, SQLite files, backups and generated reports belong under ignored data/. No connector may move funds.
 
+## Owner password recovery
+
+If the owner password is forgotten, run from the checkout in the same Windows session while the backend is stopped or running:
+
+```powershell
+npm run owner:reset-password
+```
+
+Enter the new password and confirm it. Input is hidden in the terminal. The password must be 14 to 160 characters and both entries must match. The command updates only the existing owner account in data/forex.db, invalidates every existing session through the persisted auth epoch, and records an audit event that never contains the password, salt or hash. Sign in again with the new password. No other database records, configuration, trading history or models are changed. The actual reset must be performed interactively by the owner.
+
 ## Section 53 workspace
 
 Open **Analisis pasar → Contoh sintetis** to explore the six-timeframe dashboard without connecting a broker. See [workspace setup and verification](docs/WORKSPACE.md) for chart configuration, demo-only restrictions and the optional native chart manager.

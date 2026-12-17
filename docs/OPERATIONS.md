@@ -4,7 +4,7 @@
 
 Use a dedicated Windows user with sole access to the checkout and data directory. Keep the repository outside shared or synced directories. Anyone who can read the initial setup token or write the SQLite database can become the owner. Protect the volume with OS encryption. Git ignore rules do not enforce Windows access controls.
 
-The backend accepts only 127.0.0.1 with its configured port. HTTP is for local loopback use only. Remote access and Tailscale termination require a reviewed TLS and origin configuration that this build does not support. Never forward the port. Owner setup rotates data/setup.token on each unconfigured start. Enter the file contents in the local dashboard and choose a unique password of 14 or more characters. The token is removed after setup. Restart invalidates sessions.
+The backend accepts only 127.0.0.1 with its configured port. HTTP is for local loopback use only. Remote access and Tailscale termination require a reviewed TLS and origin configuration that this build does not support. Never forward the port. Owner setup rotates data/setup.token on each unconfigured start. Enter the file contents in the local dashboard and choose a unique password of 14 or more characters. The token is removed after setup. Restart invalidates sessions. Running npm run owner:reset-password also invalidates every existing session immediately; see the README for owner password recovery.
 
 ## Configuration
 

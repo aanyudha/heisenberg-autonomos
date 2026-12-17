@@ -20,6 +20,11 @@ Milestone 7. Added shared Section 53 alignment verification, label-based retrain
 
 Milestone 8. Final local checks passed on 17 December 2026. npm run mermaid:test passed 12 cases, .venv/Scripts/python.exe tests/test_workspace.py passed eight, npm run test passed 55 and npm run test:e2e passed two. npm run lint, npm run typecheck, npm run build, npm run doctor, npm run mermaid:doctor and git diff --check passed. Read-only Git baseline 513c7df with 31 modified and 13 added files, none staged. All 17 target environment settings matched and the pin remained configured. No new paid, broker, seasonal or hosted-CI verification.
 
+## Owner password reset · 17 December 2026
+
+- Root cause: package.json referenced src/reset-cli.ts and tests/owner-reset.test.ts but neither file existed. Added the interactive reset CLI on the existing scrypt owner-auth path, the auth epoch so a running server invalidates sessions across processes, and eight tests including two spawned CLI runs. npm run typecheck, npm run lint, npm test (63), npm run build and non-probing npm run doctor passed on Node 24.6.0. The command was exercised only with empty input and a fresh temporary database; both guard paths failed closed without writing.
+- Unresolved checks: the real interactive reset against data/forex.db must be performed by the owner. Session invalidation through the auth epoch requires the rebuilt server; a process running the previous build only invalidates its sessions on restart. Observer mode, demo-only execution and the owner-only Git policy are unchanged. All changes remain unstaged for owner review.
+
 ## Current scope, decisions and evidence
 
 - The default profile uses Mermaid with global AI enabled. OpenAI, chat and execution are off. Only the selected 17 settings in ignored .env were migrated. No secret or account changes were required.
