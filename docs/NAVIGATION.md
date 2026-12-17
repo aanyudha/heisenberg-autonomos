@@ -26,3 +26,5 @@ Compared with web/main.tsx at 0781ed1. Checkmarks indicate interface paths prese
 | [x] Security, local configuration and preferences | Pengaturan | account, mt5, strategy, mermaid, notifications, appearance |
 
 The additional route names follow their section root, e.g. #/reports/journal and #/settings/diagnostics. Restore and password recovery remain local maintenance procedures. No order-related control is available in Observer mode.
+
+Section 56 M1–M3 retains the five destinations. Mermaid Logic → Data & Indikator shows the H1 audit and broker inputs. Perbandingan Model → Bandingkan replays the newest observed candidate and displays B below feature influence.

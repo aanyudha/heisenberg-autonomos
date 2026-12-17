@@ -14,6 +14,66 @@ const date = (x?: number | null) =>
   x ? new Date(x).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—";
 const fmt = (x?: number | null) => (x == null ? "—" : x.toFixed(3));
 const short = (x?: string) => x?.slice(0, 8) ?? "—";
+function CostEvidence({
+  pricing,
+  en,
+}: {
+  pricing: import("../src/mermaid-worker.js").Pricing;
+  en: boolean;
+}) {
+  const t = label(en),
+    { broker, reason, spec } = pricing;
+  return (
+    <section>
+      <h3>{t("Kontrak broker dan biaya B", "Broker contract and B costs")}</h3>
+      {broker && (
+        <p>
+          {String(broker.symbol)} · {date(Number(broker.at))} ·{" "}
+          {t("Spread saat pengamatan", "Spot spread")}{" "}
+          {String(broker.spreadPips)} pip ·{" "}
+          {t("bukan riwayat spread", "historical spread unknown")}
+        </p>
+      )}
+      {reason && (
+        <p>
+          {reason} ·{" "}
+          {reason.startsWith("COST") || reason === "NO_COST_FILE"
+            ? t(
+                "Periksa costs.json di folder data Mermaid. Isi semua asumsi biaya dan lot, lalu validasi dan bandingkan.",
+                "Check costs.json in the Mermaid data folder. Supply all cost assumptions and lot, then validate and compare.",
+              )
+            : t(
+                "Periksa pin demo, properti EURUSD dan jam HAObserver. Kumpulkan observasi baru, validasi dan bandingkan.",
+                "Check demo pin, EURUSD properties and HAObserver clock. Collect a new observation, validate and compare.",
+              )}
+        </p>
+      )}
+      {spec && (
+        <p>
+          {t(
+            "Estimasi pemilik · pip pulang pergi",
+            "Owner estimate · round-trip pips",
+          )}{" "}
+          · spread {String(spec.spread)} · {t("komisi", "commission")}{" "}
+          {String(spec.commission)} · slippage {String(spec.slippage)} ·{" "}
+          {t("latensi", "latency")} {String(spec.latency)} · swap BUY / SELL{" "}
+          {String(spec.swapLong)} / {String(spec.swapShort)} pip/h ·{" "}
+          {String(spec.lot)} lot
+        </p>
+      )}
+      {broker && (
+        <details>
+          <summary>{t("Properti MT5", "MT5 properties")}</summary>
+          {Object.entries(broker).map(([k, v]) => (
+            <div key={k}>
+              {k} · {String(v ?? t("tidak tersedia", "unavailable"))}
+            </div>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
 function action(d: Decision) {
   return d.action > 0 ? "BUY" : d.action < 0 ? "SELL" : "WAIT";
 }
@@ -472,8 +532,72 @@ export function MermaidPanel({
               </p>
               <p>
                 {t("Kerangka tidak disertakan", "Excluded frames")} ·{" "}
-                {i.missing.join(", ") || "—"} · SHA256 {i.hash}
+                {i.missing.join(", ") || "—"}
               </p>
+              <details>
+                <summary>{t("Identitas dataset", "Dataset identity")}</summary>
+                SHA256 {i.hash}
+              </details>
+              {i.pricing && <CostEvidence pricing={i.pricing} en={en} />}
+              {i.audit && (
+                <section>
+                  <h3>{t("Mutu data H1", "H1 data quality")}</h3>
+                  {i.audit.cap && (
+                    <p>
+                      {t("Kelengkapan · tersimpan", "Completeness · stored")}{" "}
+                      {i.audit.inventory ?? t("belum tersedia", "unavailable")}{" "}
+                      · {t("dibaca", "read")} {i.audit.read} / {i.audit.cap} ·{" "}
+                      {t("duplikat saat digabung", "merge duplicates")}{" "}
+                      {i.audit.duplicates} ·{" "}
+                      {t("tersisih saat digabung", "merge exclusions")}{" "}
+                      {i.audit.omitted}
+                    </p>
+                  )}
+                  <p>
+                    {t(
+                      "Kegunaan · menunggu hasil",
+                      "Usability · awaiting outcome",
+                    )}{" "}
+                    {i.audit.pending} ·{" "}
+                    {t(
+                      "Kelayakan sampel bukan akurasi prediksi.",
+                      "Sample eligibility does not measure prediction accuracy.",
+                    )}
+                  </p>
+                  {i.audit.holdout !== undefined && (
+                    <p>
+                      {t(
+                        "Rencana validasi · latih awal tanpa skor",
+                        "Validation plan · initial unscored training",
+                      )}{" "}
+                      {i.audit.unscored} ·{" "}
+                      {t(
+                        "dikeluarkan di batas holdout",
+                        "purged before holdout",
+                      )}{" "}
+                      {i.audit.purged} · holdout {i.audit.holdout}
+                    </p>
+                  )}
+                  <p>
+                    {t(
+                      "Kebenaran · urutan, OHLC dan waktu penutupan lolos pemeriksaan. Jam kosong",
+                      "Correctness · order, OHLC and close times checked. Empty hours",
+                    )}{" "}
+                    {i.audit.missingSlots} ·{" "}
+                    {t("interval tidak bulat", "irregular intervals")}{" "}
+                    {i.audit.irregular}.{" "}
+                    {t(
+                      "Akhir pekan dan libur belum dikonfirmasi.",
+                      "Weekends and holidays unconfirmed.",
+                    )}{" "}
+                    {i.audit.cap &&
+                      t(
+                        "Proyeksi sesi belum memastikan DST historis.",
+                        "Session projection cannot verify historical DST.",
+                      )}
+                  </p>
+                </section>
+              )}
               <Chart
                 values={i.classes.map((n, k) => [
                   ["SELL", "WAIT", "BUY"][k],
@@ -643,19 +767,118 @@ export function MermaidPanel({
                   "Stop first on ambiguous bars. Hypothetical alternatives in pips.",
                 )}
               </p>
-              {report.exits
-                ? Object.entries(report.exits).map(([name, rules]) => (
-                    <details key={name}>
-                      <summary>{name}</summary>
-                      <Chart
-                        values={Object.entries(rules).map(([k, x]) => [
-                          k,
-                          x.net,
-                        ])}
-                      />
-                    </details>
-                  ))
-                : "—"}
+              {report.evaluation && (
+                <>
+                  <p>
+                    {t(
+                      "Holdout yang sudah ditinjau · peluang independen dan portofolio berurutan",
+                      "Previously inspected holdout · independent opportunities and sequential portfolio",
+                    )}{" "}
+                    · {short(report.evaluation.id)}
+                  </p>
+                  <CostEvidence pricing={report.evaluation.pricing} en={en} />
+                  {report.exits && !report.evaluation.portfolioReason && (
+                    <p>
+                      {t(
+                        "Portofolio memakai batas risiko yang sama. Target kotor 2R dapat gagal memenuhi minimum 2R setelah biaya (reward). Akhir pekan diblokir (session).",
+                        "Portfolio uses the existing risk limits. A gross 2R target can fail the net 2R minimum after costs (reward). Weekends are blocked (session).",
+                      )}
+                    </p>
+                  )}
+                  {report.evaluation.portfolioReason && (
+                    <p>
+                      {t(
+                        "Portofolio belum tersedia. Periksa capitalUSD di costs.json dan properti broker",
+                        "Portfolio unavailable. Check capitalUSD in costs.json and broker properties",
+                      )}{" "}
+                      · {report.evaluation.portfolioReason}
+                    </p>
+                  )}
+                </>
+              )}
+              {report.exits ? (
+                Object.entries(report.exits).map(([name, rules]) => (
+                  <details key={name}>
+                    <summary>{name}</summary>
+                    <Chart
+                      values={Object.entries(rules).map(([k, x]) => [k, x.net])}
+                    />
+                    {Object.entries(rules).map(
+                      ([k, x]) =>
+                        x.gross !== undefined && (
+                          <div key={k}>
+                            <strong>{k}</strong>
+                            <p>
+                              {t(
+                                "Kotor / biaya / bersih",
+                                "Gross / costs / net",
+                              )}{" "}
+                              · {fmt(x.gross)} / {fmt(x.costs)} / {fmt(x.net)}{" "}
+                              pip · USD{" "}
+                              {x.usd === null
+                                ? t(
+                                    "konversi tidak tersedia, periksa nilai tick",
+                                    "conversion unavailable, check tick values",
+                                  )
+                                : fmt(x.usd)}
+                            </p>
+                            <p>
+                              {x.active} / {x.n}{" "}
+                              {t(
+                                "transaksi per peluang",
+                                "trades per opportunity set",
+                              )}{" "}
+                              · {x.heldHours} H1 · {x.ambiguous}{" "}
+                              {t("ambigu", "ambiguous")} · {x.excluded}{" "}
+                              {t(
+                                "tanpa enam bar berurutan",
+                                "without six consecutive bars",
+                              )}
+                            </p>
+                            {x.sequential && (
+                              <p>
+                                {t("Berurutan", "Sequential")} ·{" "}
+                                {x.sequential.trades} {t("transaksi", "trades")}{" "}
+                                · USD {fmt(x.sequential.usd)} ·{" "}
+                                {t("Diblokir", "Blocked")}{" "}
+                                {Object.entries(x.sequential.blocked)
+                                  .map(([key, n]) => key + " " + n)
+                                  .join(", ") || 0}
+                              </p>
+                            )}
+                          </div>
+                        ),
+                    )}
+                  </details>
+                ))
+              ) : (
+                <p>
+                  {report.evaluation?.reason ??
+                    t(
+                      "Laporan lama atau tanpa kontrak",
+                      "Legacy or missing contract",
+                    )}{" "}
+                  ·{" "}
+                  {report.evaluation?.reason === "NO_SIX_CLOSED_BARS"
+                    ? t(
+                        "Sinkronkan enam H1 berurutan dan latih kandidat baru.",
+                        "Sync six consecutive H1 bars and train a new candidate.",
+                      )
+                    : [
+                          "PRICE_GRID",
+                          "FEATURE_MISMATCH",
+                          "DATASET_INTEGRITY",
+                        ].includes(report.evaluation?.reason ?? "")
+                      ? t(
+                          "Periksa grid harga, fitur dan cadangan dataset asli. Pulihkan salinan terverifikasi.",
+                          "Check price grid, features and original dataset backup. Restore a verified copy.",
+                        )
+                      : t(
+                          "Periksa kontrak dan asumsi di Data & Indikator lalu pilih Bandingkan untuk kandidat terbaru.",
+                          "Check contract and assumptions in Data & Indicators then Compare the latest candidate.",
+                        )}
+                </p>
+              )}
             </>
           )}
         </article>

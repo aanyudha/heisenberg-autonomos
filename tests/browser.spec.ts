@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 // Full-document exports must lay the sticky header and fixed phone bar out
 // once at the edges. The 30 viewport screenshots exercise unmodified CSS.
@@ -344,6 +344,41 @@ test("offline rates fixture · authenticated history, candidate and responsive c
     })
     .toBe(1);
   expect((await status()).versions[0].automatic).toBe(true);
+  const first = (await status()).versions[0].id;
+  const comparison = async (id: string) =>
+    (await page.request.get("/api/mermaid/comparison/" + id)).json();
+  expect((await comparison(first)).evaluation.reason).toBe("NO_COST_FILE");
+  const dir = "data/browser-" + process.env.HA_RUN_ID;
+  expect(process.env.HA_RUN_ID).toMatch(/^test-\d+$/);
+  writeFileSync(
+    dir + "/mermaid/costs.json",
+    JSON.stringify({
+      version: 1,
+      symbol: "EURUSD",
+      spread: 1,
+      commission: 0.5,
+      slippage: 0.1,
+      latency: 0.2,
+      swapLong: 0.1,
+      swapShort: -0.1,
+      lot: 0.1,
+      capitalUSD: 10000,
+    }),
+    { flag: "wx" },
+  );
+  await page
+    .getByRole("button", { name: "Perbandingan Model", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Bandingkan", exact: true }).click();
+  await expect
+    .poll(async () => (await comparison(first)).exits?.majority?.hold?.n, {
+      timeout: 60000,
+    })
+    .toBeGreaterThan(0);
+  expect((await status()).versions).toHaveLength(1);
+  await page
+    .getByRole("button", { name: "Data & Indikator", exact: true })
+    .click();
   for (const [index, width] of [1366, 390].entries()) {
     await page.setViewportSize({ width, height: 844 });
     await click("Periksa ketersediaan histori");
@@ -383,6 +418,10 @@ test("offline rates fixture · authenticated history, candidate and responsive c
     const result = await (
       await page.request.get("/api/mermaid/comparison/" + st.versions[0].id)
     ).json();
+    expect(result.exits.majority.hold.sequential.trades).toBe(0);
+    expect(
+      result.exits.majority.hold.gross - result.exits.majority.hold.costs,
+    ).toBeCloseTo(result.exits.majority.hold.net);
     expect(result.folds).toHaveLength(4);
     expect(Object.keys(result.holdout.scores)).toHaveLength(7);
     expect(
@@ -397,6 +436,38 @@ test("offline rates fixture · authenticated history, candidate and responsive c
         ".png",
       ...fullDocument,
     });
+  }
+  for (const [width, height] of [
+    [360, 800],
+    [390, 844],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, selector, tag] of [
+      ["Data & Indikator", "Mutu data H1", "audit"],
+      ["Perbandingan Model", "majority", "benchmark"],
+    ]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      const section =
+        tag === "audit"
+          ? page.getByRole("heading", { name: selector, exact: true })
+          : page
+              .locator("summary")
+              .filter({ hasText: /^majority$/ })
+              .first();
+      await expect(section).toBeVisible();
+      if (tag === "benchmark") await section.click();
+      await section.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(width);
+      await page.screenshot({
+        path: dir + "/" + tag + "-" + width + ".png",
+        style:
+          'body::after{content:"FIXTURE OFFLINE · DATA SINTETIS";position:fixed;top:0;right:0;background:#102637;color:#fff;z-index:9999;font-size:10px;padding:2px}',
+      });
+    }
   }
 });
 

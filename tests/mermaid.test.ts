@@ -145,3 +145,54 @@ it.runIf(installed())(
   },
   30000,
 );
+
+it("replays B through margin, capital and the independent net reward gate", async () => {
+  const { portfolio } = await import("../src/benchmark.js");
+  const scenario = (capitalUSD: number, marginBuy: number) => {
+    const e: import("../src/mermaid-worker.js").Evaluation = {
+      id: "fixture",
+      model: "fixture",
+      data: "fixture",
+      version: 1,
+      pricing: {
+        broker: {
+          marginBuy,
+          marginSell: 1000,
+          trade_stops_level: 0,
+          trade_freeze_level: 0,
+          trade_tick_value_profit: 1,
+          trade_tick_value_loss: 1,
+          point: 0.00001,
+        },
+        spec: {
+          capitalUSD,
+          spread: 1,
+          lot: 0.1,
+          tick: 0.00001,
+          tickValueLoss: 1,
+          step: 0.01,
+          minimum: 0.01,
+          maximum: 10,
+          commission: 0.5,
+          slippage: 0.1,
+          latency: 0.1,
+          swapLong: 0,
+        },
+      },
+      paths: [[Date.UTC(2025, 0, 6), 1.1, 0.001, [1], [], [[1, 100]]]],
+      exits: {
+        buy: { hold: { n: 1, active: 1, heldHours: 1, net: 1, usd: 100 } },
+      },
+    };
+    portfolio(e);
+    expect(e.paths).toBeUndefined();
+    return e.exits!.buy.hold.sequential;
+  };
+  expect(scenario(100, 1000)?.blocked.margin).toBe(1);
+  expect(scenario(1, 1)?.blocked.capital).toBe(1);
+  expect(scenario(10000, 1000)).toEqual({
+    trades: 0,
+    usd: 0,
+    blocked: { reward: 1 },
+  });
+});

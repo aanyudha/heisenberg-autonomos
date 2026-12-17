@@ -39,3 +39,7 @@ Open **Analisis pasar → Contoh sintetis** to explore the six-timeframe dashboa
 ## Section 54 · Mermaid
 
 Open **Beranda → Mermaid → Data & Indikator**. Choose **Sintetis · simulasi** for a local demonstration. Validate the dataset, train under **Pelatihan**, then compare under **Perbandingan**. Approval in **Riwayat Model** is limited to shadow evaluation. Use **Prediksi & Evaluasi** for simulated H1 steps. The default observed profile starts untrained. See [setup, data formats and controls](docs/MERMAID.md).
+
+## Section 56 M1–M3
+
+In Mermaid Logic validate observed data, review the H1 audit and [broker evidence](docs/BROKER_COSTS.md), then run Compare on the latest candidate. [Reference replay](docs/STRATEGY_VALIDATION.md) is hypothetical. Existing data and candidate artifacts can be reused. No order or promotion is involved.

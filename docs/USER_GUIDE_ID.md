@@ -10,3 +10,7 @@
 8. Di **Pengaturan**, periksa koneksi, batas risiko dan **Sistem & Diagnostik**. Nilai layanan bersifat baca-saja. **Backup & Restore** membuat cadangan dan laporan lokal. Pemulihan memerlukan server berhenti dan cadangan tepercaya.
 
 **Jeda** menahan entri baru. **Darurat** memerlukan konfirmasi. Setelah pemeriksaan, reset mengembalikan sistem ke jeda. Lanjutkan hanya dengan tindakan manual. Jangan menganggap posisi broker otomatis ditutup. Menandai notifikasi sebagai dibaca tidak mengatasi penyebab gangguan.
+
+### Audit dan biaya observasi
+
+Di Mermaid Logic → Data & Indikator pilih Observasi MT5. Setelah siklus demo terverifikasi pilih Validasi dataset. Lihat Mutu data H1 serta Kontrak broker dan biaya B. Isi berkas privat sesuai [petunjuk biaya](BROKER_COSTS.md), termasuk capitalUSD untuk simulasi berurutan. Pilih Perbandingan Model → Bandingkan untuk kandidat terbaru. Buka majority di bagian B. Periksa biaya, jumlah ambigu, data kurang dan penolakan risiko. Target kotor 2R bisa gagal memenuhi batas bersih. Jangan turunkan batas risiko. Tidak perlu mengunduh ulang atau mempromosikan kandidat.

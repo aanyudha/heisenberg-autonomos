@@ -2438,3 +2438,7 @@ Display per-frame progress, overlapping coverage after warm-up, validation losse
 Preserve prior functionality under Dashboard, Trading, Mermaid Logic, Laporan and Pengaturan. Provide collapsible desktop navigation, mobile bottom navigation, persistent simple and advanced views, Indonesian and English, guided readiness, recommended actions, notifications and global pause and emergency controls.
 
 Distinguish account, risk, market and multi-frame evidence from simulation and shadow research. Retain acquisition, training, evaluation, model comparison, manual approval, memory, reports, decision journal, backtesting, configuration and diagnostics. Explain failures, distinguish unavailable values from zero and disclose technical evidence on demand. Verify the six viewport sizes in docs/UI_UX.md without interacting with owner data or external services.
+
+# 56. Real Market Learning, Strategy Optimization & Validation
+
+The complete owner-held SECTION_56.md is authoritative and remains private. This increment covers M1 calculation audit, M2 read-only broker evidence and estimated costs, and M3 observed Benchmark B reference replay only. Preserve prior scope, observer mode, manual shadow approval and independent risk checks. Later research requires separate authorization.

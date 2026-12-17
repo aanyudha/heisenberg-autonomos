@@ -108,6 +108,15 @@ class MergeTests(unittest.TestCase):
         self.assertEqual([r[5] for r in rows], [raws[0], raws[1], raws[3]])
         m.check(np.asarray([r[:5] for r in rows], float), ms)
 
+    def test_conflicting_native_overlap_rejected(self):
+        rows=closing('H1',3,self.now)
+        (self.data/'observed.json').write_text(json.dumps({'H1':observed(rows,0)}))
+        rows[-1][4]=1.1
+        write_history(self.data/'history.db',{'H1':rows})
+        with patch.multiple(w,DATA=self.data,SOURCE='observed',REQ={},create=True):
+            with self.assertRaisesRegex(ValueError,'CONFLICTING_CANDLE'):
+                w.inputs()
+
     def test_future_bar_fails_closed(self):
         ms = m.PERIOD['H1']
         future = (self.now // ms) * ms + ms
@@ -167,6 +176,8 @@ class MergeTests(unittest.TestCase):
         with patch.multiple(w, DATA=self.data, SOURCE='observed', REQ=req,
                             m=m, np=np, create=True):
             info = w.run()['info']
+        self.assertEqual(info['audit']['inventory'],300)
+        self.assertEqual(info['usable']+info['rejected']+info['audit']['pending'],info['rows'])
         self.assertFalse(info['ready'])
         self.assertEqual(info['usable'],0)
         self.assertEqual(info['missingByFrame']['M5'],800)

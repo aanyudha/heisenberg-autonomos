@@ -68,3 +68,8 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] Desktop collapse, phone controls, both languages and modes, notification center, guide, learning, memory, readiness, trading views, reporting, diagnostics and read-only settings.
 - [x] Compiled application, authenticated offline workflows, synthetic restart, six viewport sizes, phone subpage sweep and private screenshot review. See [verification](docs/VERIFICATION.md).
 - [ ] External evidence remains separate. Native capture, broker-specific session behavior, actual historical coverage and performance cannot be established by the offline run.
+
+## Section 56
+
+- [x] M1 calculation audit and Indonesian quality breakdown, M2 pinned demo contract and cost assumptions, M3 immutable observed Benchmark B replay and reference risk checks. Offline verification in docs/VERIFICATION.md.
+- [ ] Owner review and real-environment checks remain separate. Stop before M4. Consult the complete private SECTION_56.md for M4–M10.

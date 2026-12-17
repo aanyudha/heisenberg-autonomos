@@ -99,6 +99,20 @@ class WorkspaceTests(unittest.TestCase):
                     bridge.submit('EURUSD', {}, self.t, True)
                 mt.order_send.assert_called_once()
 
+    def test_read_only_contract_allowlist(self):
+        from types import SimpleNamespace as Obj
+        spec = Obj(point=.00001, digits=5, trade_tick_value_loss=1.1,
+                   swap_long=-3, swap_short=2, spread_float=True, volume_step=float('nan'))
+        with patch.object(bridge,'mt') as sdk:
+            c=bridge.research_contract('EURUSD',spec,Obj(bid=1.1,ask=1.10012),
+                                       Obj(currency='USD',login=123),123456)
+            self.assertEqual(c['spreadPips'],1.2)
+            self.assertIsNone(c['volume_min'])
+            self.assertIsNone(c['volume_step'])
+            self.assertEqual(c['swap_long'],-3)
+            self.assertNotIn('login',c)
+            sdk.order_send.assert_not_called()
+
     def test_probe_uses_mock_sdk_and_clock_only(self):
         import diagnostics
         sdk = Mock(__version__='fixture')

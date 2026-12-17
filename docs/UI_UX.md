@@ -9,3 +9,5 @@ The dashboard distinguishes an unavailable reading (—), an empty record set an
 ## Visual regression matrix
 
 Inspect Dashboard, Trading, Mermaid Logic, Laporan and Pengaturan at 360×800, 390×844, 412×915, 768×1024, 1366×768 and 1920×1080. Playwright saves PNGs as WIDTH-INDEX.png, with indices 0–4 in that order, under the isolated browser profile. Check for overflow, overlap, wrapping, readable empty states and global controls. See VERIFICATION.md for the latest run.
+
+For observed B, show a corrective action for missing contract, costs or frozen evidence. Label estimated costs and separate overlapping opportunities from simulated portfolio admissions. H1 usability is distinct from accuracy. Keep the audit and comparison accessible in the existing bilingual tabs.

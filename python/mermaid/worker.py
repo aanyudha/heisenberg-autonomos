@@ -75,7 +75,7 @@ def contract(value):
 HARD_CAPS = dict(D1=500, H4=1250, H1=4900, M30=8000, M15=16000, M5=59000)
 
 
-def history_rows(with_offset=False):
+def history_rows(with_offset=False, audit=None):
     """Read-only view of the owner's acquired bars keyed by frame."""
     path = DATA / 'history.db'
     if not path.is_file() or path.is_symlink():
@@ -94,6 +94,8 @@ def history_rows(with_offset=False):
                 offset = meta[0]
                 if type(offset) is not int or offset % 900000 or not -43200000 <= offset <= 50400000:
                     raise ValueError('INVALID_ROWS')
+        if audit is not None:
+            audit['inventory']=con.execute("SELECT count(*) FROM bars WHERE tf='H1'").fetchone()[0]
         rows = []
         for frame, cap in HARD_CAPS.items():
             rows.extend(reversed(con.execute(
@@ -171,7 +173,7 @@ def reasons(b, valid):
                 frames=int((~warm & ~gap & ~valid[:-1]).sum()))
 
 
-def inputs():
+def inputs(audit=None):
     if SOURCE=='synthetic':
         return m.simulation(REQ['cursor']),m.SPEC,'synthetic UTC',None
     if SOURCE=='import':
@@ -208,19 +210,104 @@ def inputs():
         for key,rows in snap['frames'].items():
             # A raw broker opening seen in two sessions keeps its earliest projection.
             old=prior.get(key,[])
+            stamps=snap['rawTimes'][key]
+            if len(rows)!=len(stamps) or any(a>=b for a,b in zip(stamps,stamps[1:])):
+                raise ValueError('INVALID_ROWS')
+            existing={r[5]:r[1:5] for r in old}
+            if any(stamp in existing and existing[stamp]!=r[1:] for r,stamp in zip(rows,stamps)):
+                raise ValueError('CONFLICTING_CANDLE')
             last=old[-1][5] if old else 0
             delta=[[ *r,stamp] for r,stamp in zip(rows,snap['rawTimes'][key]) if stamp>last]
             merged=(old+delta)[-min(54000,max(600,4500*m.HOUR//m.PERIOD[key])):]
             m.check(np.asarray(merged,float)[:,:5],m.PERIOD[key])
             prior[key]=merged
-        save(path,prior)
     # Observed rows stay unmerged on disk; acquired bars join only in memory.
-    hist,projection=history_rows(True)
+    hist,projection=history_rows(True,audit)
+    for key,rows in prior.items():
+        native=[r[5] for r in rows]
+        if any(type(r[5]) is not int or (r[5]-r[0])%900000 or
+               not -43200000<=r[5]-r[0]<=50400000 for r in rows) or any(
+               a>=b for a,b in zip(native,native[1:])):
+            raise ValueError('INVALID_ROWS')
+        known={r[5]:r[1:5] for r in rows}
+        if any(r[0] in known and known[r[0]]!=r[1:] for r in hist.get(key,[])):
+            raise ValueError('CONFLICTING_CANDLE')
     if hist and projection is None and not any(prior.values()):
         raise ValueError('ARCHIVE_CLOCK_REQUIRED')
     merged=merge_history(prior,hist,projection)
-    return ({k:[r[:5] for r in rows] for k,rows in merged.items()},None,'terminal session projection',
+    if audit is not None:
+        native={r[5] for r in prior.get('H1',[])}
+        acquired={r[0] for r in hist.get('H1',[])}
+        audit.update(cap=HARD_CAPS['H1'], duplicates=len(native & acquired),
+                     omitted=len(native | acquired)-len(merged.get('H1',[])),
+                     read=len(acquired), offsetMs=projection)
+    if REQ.get('snapshot'):
+        save(path,prior)
+    pricing=observed_costs()
+    if audit is not None:
+        audit['pricing']=pricing
+    return ({k:[r[:5] for r in rows] for k,rows in merged.items()},pricing.get('spec'),'terminal session projection',
             {k:[r[5] for r in rows] for k,rows in merged.items()})
+
+
+def observed_costs():
+    import costs
+    broker=REQ.get('broker')
+    path=DATA/'costs.json'
+    try:
+        owner=read(path,4096) if path.exists() else None
+    except (ValueError,OSError,UnicodeError):
+        return dict(broker=broker,reason='COST_FILE_INVALID')
+    try:
+        spec=costs.normalize(broker,owner,REQ.get('symbol','EURUSD'))
+        return dict(broker=broker,spec=spec)
+    except ValueError as exc:
+        return dict(broker=broker,reason=str(exc))
+
+
+def replay(model, pricing, model_hash):
+    """Recreate holdout signals from immutable weights and original observed inputs."""
+    identity=model['lineage']
+    evidence=dict(version=1, data=identity, model=model_hash, pricing=pricing,
+                  risk=REQ.get('risk'), rules=m.PARAM, libraries=m.VERSIONS)
+    evaluation=dict(**evidence, exits=None, reason=pricing.get('reason'))
+
+    def finish():
+        evaluation['id']=m.digest([evidence,evaluation['reason']])
+        return evaluation
+    spec=pricing.get('spec')
+    if not spec:
+        return finish()
+    if not re.fullmatch('[a-f0-9]{64}',identity):
+        raise ValueError('DATASET_INTEGRITY')
+    try:
+        frozen=read(DATA/(identity+'.json'))
+        raw,original=frozen['frames'],frozen['rawTimes']
+        if identity!=m.digest([raw,None,'terminal session projection',original,REQ['workspace'],m.PARAM]):
+            raise ValueError('DATASET_INTEGRITY')
+    except (OSError,ValueError,KeyError,TypeError):
+        evaluation['reason']='DATASET_INTEGRITY'
+        return finish()
+    frames={k:np.asarray(v,float) for k,v in raw.items()}
+    b=frames['H1']
+    from costs import aligned
+    if not all(aligned(float(px),spec['tick']) for px in b[:,1:].flat):
+        evaluation['reason']='PRICE_GRID'
+        return finish()
+    x,valid,names=m.join(frames)
+    if names!=model['features'] or set(frames)!=set(m.PERIOD):
+        evaluation['reason']='FEATURE_MISMATCH'
+        return finish()
+    _,_,_,t,idx=m.targets(b,x,valid,model['cost'])
+    hold=idx[int(len(t)*.8):]
+    actions=m.predict(model['weights'],x[hold],names)
+    paths=[]
+    evaluation['exits']=m.benchmark_b(b,hold,actions,spec,paths)
+    if not evaluation['exits']:
+        evaluation['reason']='NO_SIX_CLOSED_BARS'
+    else:
+        evaluation['paths']=paths
+    return finish()
 
 
 def run():
@@ -230,7 +317,11 @@ def run():
     health=dict(python=m.VERSIONS['python'],libraries=m.VERSIONS,heartbeat=True,integrity=bool(model))
     if op=='doctor':
         return dict(health=health)
-    raw,spec,clock,original=inputs()
+    audit={}
+    raw,contract_spec,clock,original=inputs(audit)
+    # An observed scenario belongs to B only. It cannot change legacy A
+    # features, labels, data hashes, fold boundaries or model compatibility.
+    spec=None if SOURCE=='observed' else contract_spec
     if not isinstance(raw,dict) or 'H1' not in raw or set(raw)-set(m.PERIOD):
         raise ValueError('MISSING_H1')
     if any(not isinstance(row,list) or len(row)!=5 or any(type(v) not in (float,int) for v in row)
@@ -278,6 +369,16 @@ def run():
               reasons=reasons(b,valid),missingByFrame=missing_by_frame,flat=int((b[199:-1,2]==b[199:-1,3]).sum()),
               ready=bool(len(b)>=600 and len(y)>=350 and len(set(y.tolist()))>=2),
               latest=bool(valid[-1]),workspace=REQ['workspace'],basis='EURUSD H1 bid')
+    audit.update(pending=1,missingSlots=int(np.maximum(0,np.floor(gaps/m.HOUR)-1).sum()),
+                 irregular=int((gaps%m.HOUR!=0).sum()))
+    if info['ready']:
+        _,dev,hold=m.windows(t,6 if spec else 1)
+        audit.update(purged=len(t)-len(dev)-len(hold),holdout=len(hold),
+                     unscored=len(dev)//5+len(dev)%5)
+    if SOURCE=='observed':
+        info['pricing']=audit.pop('pricing')
+        info['contract']=contract_spec
+    info['audit']=audit
     result=dict(health=health,info=info)
     if op in ('validate','train','compare'):
         target=DATA/(fingerprint+'.json')
@@ -302,6 +403,11 @@ def run():
         model_id=REQ['id']
         sha=save(MODELS/(model_id+'.json'),artifact)
         report['data_sha256']=fingerprint
+        if SOURCE=='observed':
+            evaluation=replay(artifact,info['pricing'],sha)
+            result['evaluation']=evaluation
+            report.update(contract=contract_spec,exits=evaluation['exits'],
+                          evaluationId=evaluation['id'],exitReason=evaluation['reason'])
         save(DATA/(model_id+'.report.json'),report)
         result.update(report=report,hash=sha)
     if op in ('compare','evaluate','predict','collect') and model:
@@ -334,6 +440,8 @@ def run():
             result['prediction']=dict(at=stamp,action=action,trend=direction,rsi=float(x[-1,3]),
                 votes=[int(votes[k][0]) for k in ('logistic','forest','boosting')],
                 cost=cost,drift=bool(np.mean(np.abs(z)>3)>.2),next=stamp+m.HOUR)
+    if SOURCE=='observed' and op=='compare' and model:
+        result['evaluation']=replay(model,info['pricing'],ref['hash'])
     if op in ('collect','predict','evaluate'):
         # Matured labels only. The parent links them to saved forecasts by target opening.
         wanted=set(REQ.get('pending',[]))

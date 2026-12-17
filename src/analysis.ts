@@ -9,6 +9,7 @@ type Evidence = {
   status: string;
 };
 export type Snapshot = Quote & {
+  contract?: Record<string, string | boolean | number | null>;
   rawTimes?: Record<string, number[]>;
   frames: Record<string, Bar[]>;
   inspection: {

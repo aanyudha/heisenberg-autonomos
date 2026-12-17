@@ -34,7 +34,27 @@ export type WindowScore = {
   last_test_decision_ms: number;
   scores: Record<string, Score>;
 };
+export type PathRow = [
+  number,
+  number,
+  number,
+  number[],
+  [number, number | null][],
+  [number, number | null][],
+];
+export type Evaluation = {
+  id: string;
+  data: string;
+  model: string;
+  version: number;
+  pricing: Pricing;
+  reason?: string;
+  paths?: PathRow[];
+  exits: Report["exits"];
+  portfolioReason?: string;
+};
 export type Report = {
+  evaluation?: Evaluation;
   folds: WindowScore[];
   holdout: WindowScore;
   importance: [string, number][];
@@ -44,7 +64,22 @@ export type Report = {
     string,
     Record<
       string,
-      { n: number; active: number; net: number; heldHours: number; usd: number }
+      {
+        n: number;
+        active: number;
+        net: number;
+        heldHours: number;
+        usd: number | null;
+        gross?: number;
+        costs?: number;
+        ambiguous?: number;
+        excluded?: number;
+        sequential?: {
+          trades: number;
+          usd: number;
+          blocked: Record<string, number>;
+        };
+      }
     >
   > | null;
   params: Record<string, number | string | number[]>;
@@ -57,7 +92,26 @@ export type Health = {
   heartbeat: boolean;
   integrity: boolean;
 };
+export type Pricing = {
+  broker?: Record<string, string | number | boolean | null> | null;
+  spec?: Record<string, unknown>;
+  reason?: string;
+};
 export type Info = {
+  pricing?: Pricing;
+  audit?: {
+    inventory?: number;
+    cap?: number;
+    read?: number;
+    duplicates?: number;
+    omitted?: number;
+    pending: number;
+    missingSlots: number;
+    irregular: number;
+    purged?: number;
+    holdout?: number;
+    unscored?: number;
+  };
   indicators?: {
     frame: string;
     count: number;
@@ -84,7 +138,7 @@ export type Info = {
   ready: boolean;
   clock: string;
   hash: string;
-  contract: Record<string, number> | null;
+  contract: Record<string, unknown> | null;
   cost: number;
   latest: boolean;
   workspace: string;
@@ -101,6 +155,7 @@ export type Prediction = {
   trend: number;
 };
 export type Reply = {
+  evaluation?: Evaluation;
   blocker?: string;
   alignment?: number[][];
   health: Health;
@@ -185,7 +240,7 @@ export async function worker(
         child.stdout.setEncoding("utf8");
         child.stdout.on("data", (chunk: string) => {
           size += chunk.length;
-          if (size > 512000) return finish("SIZE_LIMIT");
+          if (size > 1024000) return finish("SIZE_LIMIT");
           buffer += chunk;
           while (buffer.includes("\n")) {
             const n = buffer.indexOf("\n"),

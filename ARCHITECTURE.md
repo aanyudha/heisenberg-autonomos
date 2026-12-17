@@ -48,3 +48,9 @@ web/main.tsx mounts App. The session, refresh stream, actions and memory query l
 Authenticated GET /api/config accepts lang=en for English. It constructs read-only rows from selected settings and the approved template. Login and server pins remain concealed. GET /api/reports reads SQLite events by timestamp and channel. Paper closes and demo-close receipts are distinct. Unattributed legacy fields remain unknown. The state endpoint aggregates paper closes since local midnight and Monday separately from the limited activity feed. The browser renders CSV locally and guards text against spreadsheet formulas.
 
 No route bypasses session validation or the action gates. Browser preferences contain only language, display mode, guide dismissal and sidebar state. Stream loss invalidates the displayed broker connection. Server authorization remains authoritative.
+
+## Section 56 M1–M3
+
+A verified observer cycle sends allowlisted numeric symbol and quote evidence to Mermaid.observe. The authenticated bridge retains the pinned demo and USD checks. Account identifiers stay out of the isolated ML interpreter. Existing SQLite WAL state stores a bounded sample ring per pin and workspace. Acquisition still writes only native OHLC and projection evidence to history.db.
+
+The worker keeps the observed A feature schema and price digest unchanged. It reads the private cost file and normalizes a separate v1 contract for B. Training and Compare verify the frozen data digest and use exported predictors to replay the original holdout. The supervisor checks model and dataset bindings, applies engine.size to ephemeral simulation paths and inserts immutable ml:b:<digest> evaluations in state. ml:b:latest:<model> selects evidence for the authenticated comparison response. The original mermaid_models row and artifacts stay intact. No schema migration. See BROKER_COSTS.md and STRATEGY_VALIDATION.md.

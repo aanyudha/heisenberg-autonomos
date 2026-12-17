@@ -229,50 +229,94 @@ def purge(indices,ends,first):
     return indices[ends[indices]<first]
 
 
-def exit_pips(b,i,side,atr,spec,rule):
-    # Price data are bid OHLC. Unknown intrabar order uses adverse stop first.
-    if not side:
-        return 0.,0
-    entry=b[i+1,1]+(spec['spread']/10000 if side>0 else 0)
+RULES = ('hold','early','breakEven','trailing')
+
+
+def simulate_exit(b,i,side,atr,spec,rule):
+    from costs import settlement
     tick=spec['tick']
-    risk=np.ceil(max(1.5*atr,tick)/tick)*tick
+    # Work in integer ticks. The executable quote includes the spread once.
+    spread=spec['spread']/10000
+    entry=round((b[i+1,1]+(spread if side>0 else 0))/tick)
+    risk=max(1, int(np.ceil(1.5*atr/tick-1e-9)))
     stop=-risk
     for j in range(1,7):
-        _,o,h,l,c=b[i+j]
-        shift=spec['spread']/10000 if side<0 else 0
-        first,close=(o+shift-entry)*side,(c+shift-entry)*side
-        lo,hi=sorted(((l+shift-entry)*side,(h+shift-entry)*side))
-        if lo<=stop:
-            gain=min(first,stop)
+        o,h,l,c=b[i+j,1:]
+        shift=spread if side<0 else 0
+        first,high,low,close=[(round((float(px)+shift)/tick)-entry)*side for px in (o,h,l,c)]
+        lo,hi=sorted((low,high))
+        ambiguous=False
+        if first<=stop:
+            gain,reason=first,'gap' if first<stop else 'stop'
+        elif first>=2*risk:
+            gain,reason=2*risk,'target'
+        elif lo<=stop:
+            ambiguous=hi>=2*risk
+            gain,reason=stop,'stop'
         elif hi>=2*risk:
-            gain=2*risk
+            gain,reason=2*risk,'target'
         elif j==6 or (rule=='early' and close<0):
-            gain=close
+            gain,reason=close,'timeout' if j==6 else 'early'
         else:
+            # Changes based on the close become active on the next bar.
             if rule=='breakEven' and close>=risk:
-                stop=0.
+                stop=0
             if rule=='trailing':
                 stop=max(stop,close-risk)
             continue
-        return float(gain*10000-spec['commission']-spec['latency']-spec['slippage']-spec['swap']*j),j
+        return dict(**settlement(gain*tick*10000,side,j,spec), hours=j,
+                    ambiguous=ambiguous, reason=reason, risk=risk*tick)
 
 
-def benchmark_b(b,i,actions,spec):
+def exit_pips(b,i,side,atr,spec,rule):
+    if not side:
+        return 0.,0
+    outcome=simulate_exit(b,i,side,atr,spec,rule)
+    return outcome['net'],outcome['hours']
+
+
+def benchmark_b(b,i,actions,spec,paths=None):
     if spec is None:
         return None
     atr=indicators(b)[:,3]
-    eligible=np.array([j+6<len(b) and b[j+6,0]-b[j,0]==6*HOUR for j in i])
-    if not eligible.any():
+    available=[(n,j) for n,j in enumerate(i) if j+6<len(b)
+               and np.all(np.diff(b[j:j+7,0])==HOUR)]
+    if not available:
         return None
+    cache={}
+    for n,j in available:
+        sides=[int(a[n]) for a in actions.values()]
+        if not any(sides):
+            continue
+        fills=[]
+        for side in (-1,1):
+            series=[]
+            if side in sides:
+                for rule in RULES:
+                    r=simulate_exit(b,j,side,atr[j],spec,rule)
+                    cache[j,side,rule]=r
+                    series.append([r['hours'],r['usd']])
+            fills.append(series)
+        if paths is not None:
+            paths.append([int(b[j+1,0]),float(b[j+1,1]),r['risk'],sides,*fills])
     output={}
     for k,a in actions.items():
         output[k]={}
-        for rule in ('hold','early','breakEven','trailing'):
-            results=[exit_pips(b,j,int(side),atr[j],spec,rule) for j,side in zip(i[eligible],a[eligible])]
-            pnl=np.array([v[0] for v in results])
-            output[k][rule]=dict(n=len(results),active=int((a[eligible]!=0).sum()),net=float(pnl.sum()),
-                 heldHours=sum(v[1] for v in results),usd=float(pnl.sum()*spec['lot']*spec['tickValue']/(10000*spec['tick'])))
+        for rule in RULES:
+            results=[cache[j,int(a[n]),rule] for n,j in available if a[n]]
+            totals={key:sum(r[key] for r in results) for key in ('gross','net','costs','ambiguous')}
+            cash=all(spec.get(key,spec['tickValue']) for key in ('tickValueProfit','tickValueLoss'))
+            output[k][rule]=dict(n=len(available),active=len(results),excluded=len(i)-len(available),
+                heldHours=sum(r['hours'] for r in results),**totals,
+                usd=sum(r['usd'] for r in results) if cash else None)
     return output
+
+
+def windows(t, horizon):
+    ends=t+horizon*HOUR
+    boundary=int(len(t)*.8)
+    development=purge(np.arange(boundary),ends,t[boundary])
+    return ends,development,np.arange(boundary,len(t))
 
 
 def experiment(b,joined,cost,source,spec=None,progress=lambda _:None):
@@ -281,10 +325,7 @@ def experiment(b,joined,cost,source,spec=None,progress=lambda _:None):
     if len(b)<600 or len(x)<350:
         raise ValueError('INSUFFICIENT_DATA')
     # Purge the maximum possible exit horizon for B, one hour for A alone.
-    ends=t+(6 if spec else 1)*HOUR
-    boundary=int(len(t)*.8)
-    development=purge(np.arange(boundary),ends,t[boundary])
-    hold=np.arange(boundary,len(t))
+    ends,development,hold=windows(t,6 if spec else 1)
     folds,pooled,actual=[],{},[]
     splits=list(TimeSeriesSplit(n_splits=4).split(development))+[(development,hold)]
     with threadpool_limits(limits=1):

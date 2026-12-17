@@ -71,6 +71,21 @@ def connect(symbol, template):
     return account, terminal, spec
 
 
+def research_contract(symbol, spec, tick, account, at):
+    """Numeric allowlist only. Never export account identifiers or deal records."""
+    fields = ("digits point trade_tick_size trade_tick_value trade_tick_value_profit "
+              "trade_tick_value_loss trade_contract_size volume_min volume_max volume_step "
+              "trade_stops_level trade_freeze_level spread spread_float swap_long swap_short "
+              "swap_mode swap_rollover3days trade_exemode filling_mode order_mode trade_mode "
+              "trade_calc_mode expiration_mode order_gtc_mode volume_limit").split()
+    def measurement(value):
+        return value if type(value) in (int, float, bool) and math.isfinite(value) else None
+    values = {key: measurement(getattr(spec, key, None)) for key in fields}
+    return dict(version=1, symbol=symbol, at=at, currency=account.currency,
+                bid=tick.bid, ask=tick.ask, spreadPips=round((tick.ask-tick.bid)*10000, 9),
+                **values)
+
+
 def snapshot(symbol, template, native):
     account, terminal, spec = connect(symbol, template)
     tick = mt.symbol_info_tick(symbol)
@@ -93,6 +108,8 @@ def snapshot(symbol, template, native):
     current = mt.account_info()
     if not current or current.login != account.login or current.server != account.server or current.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO:
         raise ValueError()
+    if current.currency != 'USD':
+        raise Unavailable('ACCOUNT_CHANGED')
     if not tick:
         raise Unavailable('NO_TICK')
     audit = market_clock.normalize(tick, clock, int(time.time()*1000))
@@ -126,10 +143,14 @@ def snapshot(symbol, template, native):
                                        exitAt=deal.time_msc, exitDeal=deal.ticket,
                                        exitPnl=sum(d.profit+d.commission+d.swap+d.fee for d in group))
                     break
-    return dict(at=audit["at"], rawTimes=raw_times, bid=tick.bid, ask=tick.ask,
+    margin = mt.order_calc_margin(mt.ORDER_TYPE_BUY, symbol, 1., tick.ask)
+    contract = research_contract(symbol, spec, tick, current, audit["at"])
+    contract['marginBuy'] = margin
+    contract['marginSell'] = mt.order_calc_margin(mt.ORDER_TYPE_SELL, symbol, 1., tick.bid)
+    return dict(contract=contract, at=audit["at"], rawTimes=raw_times, bid=tick.bid, ask=tick.ask,
                 tick=spec.trade_tick_size, value=spec.trade_tick_value_loss,
                 minimum=spec.volume_min, maximum=spec.volume_max, step=spec.volume_step,
-                margin=mt.order_calc_margin(mt.ORDER_TYPE_BUY, symbol, 1., tick.ask),
+                margin=margin,
                 distance=max(spec.trade_stops_level, spec.trade_freeze_level)*spec.point,
                 bars=frames['M5'], frames=frames, inspection=inspection,
                 demo=dict(balance=account.balance, equity=account.equity,

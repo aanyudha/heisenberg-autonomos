@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { freemem, cpus } from "node:os";
-import { cfg, ml } from "./config.js";
+import { portfolio } from "./benchmark.js";
+import { cfg, ml, risk } from "./config.js";
 import { template, native } from "./template.js";
 import { type Snapshot, verifiedTime } from "./analysis.js";
 import type { Store } from "./store.js";
@@ -320,6 +321,23 @@ function reason(e: unknown) {
     ? e.message
     : "LOCAL_STORAGE";
 }
+// Account pins never cross the ML process boundary.
+function contractKey() {
+  return (
+    "ml:contract:" +
+    createHash("sha256")
+      .update(
+        JSON.stringify([
+          workspace,
+          cfg.symbol,
+          process.env.MT5_ACCOUNT_LOGIN,
+          process.env.MT5_SERVER,
+        ]),
+      )
+      .digest("hex")
+  );
+}
+
 export class Mermaid {
   controller?: AbortController;
   running?: Promise<void>;
@@ -365,7 +383,17 @@ export class Mermaid {
     const row = this.s.db
       .prepare("SELECT report FROM mermaid_models WHERE source=? AND id=?")
       .get(source(this.s), id) as { report: string } | undefined;
-    return row ? (JSON.parse(row.report) as Report) : null;
+    if (!row) return null;
+    const report = JSON.parse(row.report) as Report;
+    const latest = this.s.get<string | null>("ml:b:latest:" + id, null);
+    if (latest) {
+      const e = this.s.get<Report["evaluation"]>("ml:b:" + latest, undefined);
+      if (e && e.id === latest && e.data === report.data_sha256) {
+        report.evaluation = e;
+        report.exits = e.exits;
+      }
+    }
+    return report;
   }
   stop() {
     this.controller?.abort();
@@ -475,8 +503,7 @@ export class Mermaid {
       this.s.get<string>("control", "running") !== "running" ||
       !ml.enabled ||
       !validConfig() ||
-      !ml.auto ||
-      this.controller ||
+      !cfg.mt5 ||
       this.s.get("ml:paused", false) ||
       !native ||
       !q.inspection.charts ||
@@ -488,6 +515,21 @@ export class Mermaid {
       !verifiedTime(q, Date.now())
     )
       return;
+    const c = q.contract;
+    if (
+      c?.version === 1 &&
+      c.symbol === cfg.symbol &&
+      c.currency === "USD" &&
+      c.at === q.at &&
+      c.bid === q.bid &&
+      c.ask === q.ask
+    ) {
+      const key = contractKey();
+      const samples = this.s.get<NonNullable<Snapshot["contract"]>[]>(key, []);
+      if (!samples.length || q.at - Number(samples.at(-1)?.at) >= 60000)
+        this.s.set(key, [...samples.slice(-119), c]);
+    }
+    if (!ml.auto || this.controller) return;
     this.flushHistory();
     if (this.controller) return;
     this.history?.tick();
@@ -554,6 +596,14 @@ export class Mermaid {
       model: ref(["validate", "train"].includes(action) ? undefined : target),
       champion: ref(champion?.id === target?.id ? undefined : champion),
       pending: this.decisions(key, true).map((p) => p.at),
+      risk,
+      broker:
+        key === "observed"
+          ? this.s
+              .get<NonNullable<Snapshot["contract"]>[]>(contractKey(), [])
+              .at(-1)
+          : undefined,
+      symbol: cfg.symbol,
       snapshot: q && { frames: q.frames, rawTimes: q.rawTimes },
     };
     this.running = (async () => {
@@ -589,6 +639,25 @@ export class Mermaid {
             ].includes(st.error ?? "")
           )
             delete st.error;
+          if (r.evaluation) {
+            const e = r.evaluation,
+              version = action === "train" ? modelId : candidate?.id;
+            if (
+              !version ||
+              key !== "observed" ||
+              e.version !== 1 ||
+              !/^[a-f0-9]{64}$/.test(e.id) ||
+              e.model !== (action === "train" ? r.hash : candidate?.hash) ||
+              e.data !== (action === "train" ? r.info?.hash : candidate?.data)
+            )
+              throw Error("EVALUATION_INTEGRITY");
+            portfolio(e);
+            const id = "ml:b:" + e.id;
+            s.db
+              .prepare("INSERT OR IGNORE INTO state(k,v) VALUES(?,?)")
+              .run(id, JSON.stringify(e));
+            s.set("ml:b:latest:" + version, e.id);
+          }
           if (r.info) {
             if (key === "observed" && !r.info.ready && st.info?.ready !== false)
               s.alert(

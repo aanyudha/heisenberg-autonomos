@@ -52,3 +52,7 @@ See [the complete Sections 1–53 classification and verification record](VERIFI
 - Use a synthetic owner. Check access denial for state, config, reports, diagnostics and charts. Verify unavailable profit measures, separated sources, manual-only approval and untrusted note rendering.
 - Check the six sizes in UI_UX.md, inspect primary screenshots, switch language and display mode, reload and verify the active page. Exercise all subpages at phone width.
 - Keep broker identity, native capture, seasonal time, real acquisition and external-provider evidence separate from fixture acceptance.
+
+## Section 56 M1–M3
+
+Check stored versus bounded input counts and the H1 partition. Reproduce missing evidence, add explicit costs to an isolated observed fixture, then Compare without creating another model. Verify four exits, gross minus costs equals net, missing conversion and ambiguous stops, risk blocks and continued manual shadow control. Confirm changed assumptions change the evaluation ID and preserve price lineage. Real contract, DST and future market evidence remain separate.

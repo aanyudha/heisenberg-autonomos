@@ -151,3 +151,25 @@ Type checking, lint, 49 Vitest tests, one Playwright scenario and the production
 - Changed src/analysis.ts, src/bridge.ts, src/config.ts, src/demo.ts, src/diagnostics.ts, src/runtime.ts and src/workflow.ts.
 - Changed tests/test_workspace.py, tests/unit.test.ts, tests/workspace.test.ts, web/Workspace.tsx and web/main.tsx.
 - No deletions. Local environment, reports and compiled outputs remain ignored.
+
+## Section 56 · recovery · 2026-12-18
+
+Base c113c78. Read the complete private SECTION_56.md, preserved locally and now ignored. Only M1–M3 authorized. Baseline Mermaid 22 passed offline. Worker history query and merge bound H1 at 4900. Observed inputs discard contract evidence, so benchmark_b returns None and the UI printed a dash. Next audit counts, acquisition and costs, then repair comparison. No live checks.
+
+### M1 · complete offline
+
+Changed AGENTS.md, .gitignore, mermaid.py, worker.py, test_history_merge.py, mermaid-worker.ts and Mermaid.tsx. Audit separates stored/read/merged rows, missing slots, eligibility, one pending target, training-only and purge exclusions. Conflicting raw overlaps now fail closed. Mermaid 23/23. Reference delta is consistent with the SQL cap before merging. No owner DB inspected. Gaps are unclassified and historical DST is unverified. Next M2 acquire whitelisted demo properties and validate explicit cost scenarios, then M3 bind to versioned holdout replay, diagnostics and regression checks. Stop before M4.
+
+### M2 · complete offline
+
+Changed python/bridge.py, tests/test_workspace.py, src/analysis.ts, src/mermaid.ts, src/mermaid-worker.ts, web/Mermaid.tsx and worker.py. Added costs.py, test_costs.py and docs/BROKER_COSTS.md. Verified official SDK field semantics against documentation. Read-only quote and contract snapshots use existing verified observer and private pin-scoped SQLite state. ML receives no identifiers. Explicit costs.json estimates remain separate from reported values. Mocked bridge 13/13 including probe, cost tests 2/2, typecheck passed. No real SDK, seasonal, transaction or historical spread evidence. Next M3 integrate cost-aware reference exits, frozen candidate replay, separate risk-limited reference results, immutable evaluation identity, UI reasons and offline regression. M4 onward remains unauthorized.
+
+### M3 · complete offline · stop here
+
+Observed training and Compare now replay the original holdout for four reference exits with cost provenance, gross/net, ambiguity counts, duration, conversion gaps and separate sequential blocks through unchanged engine.size. Immutable SQLite state keeps prior evaluations. Prior model files and reports remain unchanged. No broker session or owner data used. See VERIFICATION.md for fixture results and captures. Passed typecheck, lint, build, 81 Vitest, 30 Mermaid, 13 mocked bridge, four Playwright workflows, the final observed UI rerun, both non-probing doctors and whitespace check. No staged files, deletions, commits or remote operations.
+
+Changed across M1–M3: .gitignore, AGENTS.md, ARCHITECTURE.md, README.md, ROADMAP.md, SCOPE.md, docs/{ACCEPTANCE,MERMAID,NAVIGATION,OPERATIONS,SESSION_HANDOFF,UI_UX,USER_GUIDE_ID,VERIFICATION}.md, python/bridge.py, python/mermaid/{mermaid,worker,test_history_merge}.py, src/{analysis,mermaid,mermaid-worker}.ts, tests/{browser.spec.ts,mermaid.test.ts,offline.mjs,test_workspace.py}, web/Mermaid.tsx. Added docs/{BROKER_COSTS,STRATEGY_VALIDATION}.md, python/mermaid/{costs,test_costs}.py and src/benchmark.ts.
+
+Next owner check when separately authorized: use the verified pinned demo observer, confirm the timestamp and properties in Data & Indikator, configure private costs.json per BROKER_COSTS.md, validate and Compare the latest observed candidate. Verify actual tick values, margin, rollover and fee evidence before interpreting estimates. Historical DST, holidays, true bid/ask history, tick order and genuinely unseen forward outcomes remain unresolved. Do not assume profitability. Preserve the prior inspected holdout as research evidence.
+
+M4 has not started. Only after new authorization, read SECTION_56.md in full and begin 56.4–56.5 with decision-time regimes, feature ablation, abstention and chronological calibration. M5 multi-horizon labels, M6 alternative exit research and extended sequential simulation, M7 statistical validation and sensitivity, M8 prospective shadow and acceptance, M9 dashboard work and M10 final verification and documentation remain outstanding. Keep later forward and acceptance specifications pending. No Section 57.

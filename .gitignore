@@ -63,3 +63,5 @@ Thumbs.db
 !tests/mt5/HAOffline.mq5
 *.html
 !web/index.html
+
+/SECTION_56.md

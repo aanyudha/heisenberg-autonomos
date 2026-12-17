@@ -21,6 +21,37 @@ if (
 ) {
   const { Bridge } = await import("../dist/bridge.js");
   const end = Math.floor(Date.now() / 3600000) * 3600000;
+  const { Store } = await import("../dist/store.js");
+  const read = Store.prototype.get;
+  Store.prototype.get = function (key, fallback) {
+    if (key.startsWith("ml:contract:"))
+      return [
+        {
+          version: 1,
+          symbol: "EURUSD",
+          currency: "USD",
+          at: end,
+          bid: 1.1,
+          ask: 1.10025,
+          spreadPips: 2.5,
+          digits: 5,
+          point: 0.00001,
+          trade_tick_size: 0.00001,
+          trade_tick_value: 1,
+          trade_tick_value_loss: 1,
+          trade_tick_value_profit: 1,
+          volume_min: 0.01,
+          volume_step: 0.01,
+          volume_max: 20,
+          trade_contract_size: 100000,
+          marginBuy: 1100,
+          marginSell: 1100,
+          trade_stops_level: 0,
+          trade_freeze_level: 0,
+        },
+      ];
+    return read.call(this, key, fallback);
+  };
   Bridge.prototype.historyOffset = () => 0;
   Bridge.prototype.call = async function (op, { frame, from, to } = {}) {
     if (op !== "rates") throw Error("Offline");
