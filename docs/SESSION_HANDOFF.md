@@ -1,4 +1,21 @@
-# Section 55 · 2026-12-17 · current handoff
+# Section 55.1 · 2026-12-18 · current recovery
+M1. Found all 17 interrupted files (five tracked edits and twelve additions). Five page modules, hash routing, read-only config and reports exist. CSS closes through 380px. Typecheck fails on JSX values, empty panels and plan union access. Browser selectors still target the previous shell. Preserve these edits and verify offline before acceptance.
+M2. Production build passed after type fixes. Restored history, chat, desktop capture and Mermaid links. Added desktop collapse, mobile tabs and migrated browser checks. Layout and data verification pending.
+M3. First Playwright pass captured 30 layouts with installed Chrome. Reduced phone header, corrected report channel mapping and paper risk units, masked pins, localized config and added regressions. Ambiguous browser selectors under repair. Offline Python Mermaid 22 and bridge 12 passed.
+
+M4. Restored dashboard M5 trace and observed evaluation shortcut from HEAD 0781ed1. Added modal keyboard dismissal, stale stream handling, report export filters and a narrow-screen subpage sweep. Vitest 80/80 and production build passed. Final browser verification in progress.
+
+M5. All four Playwright workflows passed. The separate restart check recovered two synthetic versions, the manually selected shadow version and the saved evaluation ledger. Reviewed all six sizes. Adjusted label wrapping, added phone mode and connection status, restored the paper position timestamp and added a readable holdout table for M5 replay. Rechecked authentication, 30 screenshots, report error recovery, English settings and mobile subpages. Final suite pending.
+
+M6. The final build, typecheck, lint and all 80 Vitest cases passed. Both non-probing doctors returned zero with heartbeat, WAL, shadow enabled, OpenAI and execution disabled. Acquisition and restart checks use separate profiles. See NAVIGATION.md for the comparison against 0781ed1 and USER_GUIDE_ID.md for usage.
+
+M7. All four production Playwright tests passed on the final application bundle. Reviewed all 30 viewport captures and the pre-acquisition empty states. A full-document screenshot of a scrolled page showed sticky navigation over its contents. The four long exports now place fixed bars in document flow during capture only. Typecheck and lint passed after the screenshot adjustment.
+
+M8. Four browser tests passed again. The first export-only rule also moved the hidden phone drawer into document flow. Removed the drawer from that rule, reran typecheck and lint, and recaptured the four long pages directly from isolated persisted fixtures with the corrected rule. Inspected the captures and checked all 40 images in the offline gallery. See data/browser-test-1797528444417/screenshots/index.html and the adjacent ZIP. The archive excludes databases, tokens, logs and models.
+
+Local Section 55.1 work ends here. No staged files, deletions, commits or remote changes. Owner review remains pending. Do not use simulated rates as real history or infer broker readiness. Prior native, seasonal and forward checks remain open.
+
+# Section 55 · 2026-12-17 · earlier handoff
 
 Objective and status. Continue the 18 OpenCode changes on main at 76276ac and secure local owner recovery. M1–M7 implemented and verified offline. Earlier notes below are chronological evidence, superseded by this entry. No staged files, commits, branch changes or pushes by this session.
 

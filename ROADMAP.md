@@ -61,3 +61,10 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] Recovered the 18 OpenCode changes and corrected the optional raw time fixture. Added separate read-only history, range pagination, replay, recovery, synchronized validation and manual-only candidate promotion.
 - [x] Verified isolated TypeScript, Python and browser workflows including all nine controls, signed-in updates, four folds and seven holdout strategy scores. Local owner recovery now verifies a backup and requires exclusive database access.
 - [ ] Owner evidence still required for actual availability, historical depth, eligible counts, seasonal offset changes and real candidate evaluation. Keep historical data and screenshots private.
+
+## Section 55.1 · 2026-12-18
+
+- [x] Recovered all 17 interrupted paths and compared the previously committed frontend with the five destinations. See [feature migration](docs/NAVIGATION.md).
+- [x] Desktop collapse, phone controls, both languages and modes, notification center, guide, learning, memory, readiness, trading views, reporting, diagnostics and read-only settings.
+- [x] Compiled application, authenticated offline workflows, synthetic restart, six viewport sizes, phone subpage sweep and private screenshot review. See [verification](docs/VERIFICATION.md).
+- [ ] External evidence remains separate. Native capture, broker-specific session behavior, actual historical coverage and performance cannot be established by the offline run.

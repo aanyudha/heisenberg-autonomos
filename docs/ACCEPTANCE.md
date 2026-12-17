@@ -45,3 +45,10 @@ See [the complete Sections 1–53 classification and verification record](VERIFI
 - Verify the six-frame training threshold, target gaps and warm-up counts. A candidate must preserve four chronological folds, a separate holdout, seven scores, a persisted model and manual-only activation. Inspect desktop and phone widths. Keep synthetic browser profiles separate from owner evidence.
 - Check active versus recovered failures, deduplication and suggested remediation. A skipped poll cannot prove recovery.
 - Owner recovery requires the stopped server, trusted local account, hidden matching password of at least 14 characters, verified backup, fresh scrypt salt, session revocation and sanitized audit. Refuse concurrent or missing databases and preserve all other state. Never run recovery against owner data as a test.
+
+## Section 55.1
+
+- Compare the feature checklist in NAVIGATION.md against the committed frontend. Verify both navigation patterns, session expiry, disabled controls, keyboard dismissal, global pause, emergency confirmation and reset to paused.
+- Use a synthetic owner. Check access denial for state, config, reports, diagnostics and charts. Verify unavailable profit measures, separated sources, manual-only approval and untrusted note rendering.
+- Check the six sizes in UI_UX.md, inspect primary screenshots, switch language and display mode, reload and verify the active page. Exercise all subpages at phone width.
+- Keep broker identity, native capture, seasonal time, real acquisition and external-provider evidence separate from fixture acceptance.

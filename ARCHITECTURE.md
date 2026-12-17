@@ -40,3 +40,11 @@ A separate Bridge child handles rates only for the History service. The observer
 The main Store persists ml:history and the pending validation flag. Page transactions precede cursor checkpoints so interrupted writes can be replayed. On restart counts come from SQLite and unfinished work is paused. Range and repair scans walk backwards. Repair replays existing coverage rather than creating interpolated bars. The read-only worker uses a consistent SQLite transaction, limits recent rows per timeframe and prioritizes previously observed evidence. H1 joins use only completed bars. Successful acquisition queues observed validation through the existing single ML worker. Automatic training obeys resource checks and cooldown. Only the existing authenticated confirmation flow can promote.
 
 The password CLI validates local OS ownership, takes an exclusive SQLite lock without migration and verifies a backup before an atomic owner, session generation and security audit update. There is no HTTP recovery route.
+
+## Section 55.1
+
+web/main.tsx mounts App. The session, refresh stream, actions and memory query live in App. Layout validates hash routes against its navigation list. Page components share formatting, diagnostics and disclosure controls. Existing Workspace, MermaidPanel and HistoryPanel retain the underlying analysis and learning workflows.
+
+Authenticated GET /api/config accepts lang=en for English. It constructs read-only rows from selected settings and the approved template. Login and server pins remain concealed. GET /api/reports reads SQLite events by timestamp and channel. Paper closes and demo-close receipts are distinct. Unattributed legacy fields remain unknown. The state endpoint aggregates paper closes since local midnight and Monday separately from the limited activity feed. The browser renders CSV locally and guards text against spreadsheet formulas.
+
+No route bypasses session validation or the action gates. Browser preferences contain only language, display mode, guide dismissal and sidebar state. Stream loss invalidates the displayed broker connection. Server authorization remains authoritative.

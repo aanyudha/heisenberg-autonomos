@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "rootDir": ".", "jsx": "react-jsx", "noEmit": true },
-  "include": ["web/*.tsx", "tests/*.ts", "playwright.config.ts"]
+  "include": ["web/**/*.tsx", "web/**/*.ts", "tests/*.ts", "playwright.config.ts"]
 }

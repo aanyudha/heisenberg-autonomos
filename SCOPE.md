@@ -2432,3 +2432,9 @@ Store model versions, decisions and outcomes locally. Separate simulated, archiv
 Extend the authenticated Mermaid Data & Indikator workspace with demo-pinned, read-only EURUSD acquisition. Support bounded pages, dates, availability checks, automatic and manual synchronization, missing interval replay, persisted pause/resume/cancel and recovery. Default closed-bar targets are D1 500, H4 1250, H1 4000, M30 8000, M15 16000 and M5 48000. Preserve observed timestamps and original research data.
 
 Display per-frame progress, overlapping coverage after warm-up, validation losses, readiness, current failures, recovery and historical notifications. Require at least 600 H1, 350 synchronized eligible decisions and two target classes. Keep chronological evaluation, frozen holdout, seven strategies, candidate artifacts and manual shadow approval. No synthetic fallback or trading authority. Verify on desktop and mobile with isolated fixtures.
+
+# 55.1. UI/UX Redesign & Simplification
+
+Preserve prior functionality under Dashboard, Trading, Mermaid Logic, Laporan and Pengaturan. Provide collapsible desktop navigation, mobile bottom navigation, persistent simple and advanced views, Indonesian and English, guided readiness, recommended actions, notifications and global pause and emergency controls.
+
+Distinguish account, risk, market and multi-frame evidence from simulation and shadow research. Retain acquisition, training, evaluation, model comparison, manual approval, memory, reports, decision journal, backtesting, configuration and diagnostics. Explain failures, distinguish unavailable values from zero and disclose technical evidence on demand. Verify the six viewport sizes in docs/UI_UX.md without interacting with owner data or external services.

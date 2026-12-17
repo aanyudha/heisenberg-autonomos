@@ -12,12 +12,12 @@ Gunakan satu nilai per kunci. Variabel proses mendahului .env. Periksa sumber pe
 
 ## Dari dasbor
 
-1. Masuk pada alamat lokal. Buka Beranda → Mermaid → Ringkasan → Periksa kesiapan. Sistem → Diagnostik menunjukkan versi pustaka, memori, pekerja, sumber dan status model.
+1. Masuk pada alamat lokal. Buka Mermaid Logic → Ringkasan → Periksa kesiapan. Pengaturan → Sistem & Diagnostik menunjukkan versi pustaka, memori, pekerja, sumber dan status model.
 2. Di Data & Indikator pilih sumber dan tekan Validasi data. Status UNTRAINED berarti belum ada model. INSUFFICIENT_DATA berarti data belum memenuhi syarat. Sumber sintetis harus dipilih sendiri. Perpindahan tab atau penyegaran halaman tidak melatih model.
 3. Buka Pelatihan → Latih kandidat. Tunggu pekerjaan selesai. Batalkan menghentikan pekerja. Jeda pelatihan otomatis menghentikan siklus otomatis baru. Lanjutkan membuka kembali siklus. Data yang tidak berubah tidak dilatih ulang.
-4. Buka Perbandingan → Bandingkan. Tinjau jendela pelatihan, hasil tertahan dan pengaruh fitur. CANDIDATE_ONLY belum memiliki persetujuan. Di Riwayat Model pilih Promosikan bayangan dan konfirmasi. Pulihkan memilih kembali versi sebelumnya dengan konfirmasi. Semua versi tetap terbatas pada sumber asal.
+4. Buka Perbandingan Model → Bandingkan. Tinjau jendela pelatihan, hasil tertahan dan pengaruh fitur. CANDIDATE_ONLY belum memiliki persetujuan. Di Riwayat Model pilih Promosikan bayangan dan konfirmasi. Pulihkan memilih kembali versi sebelumnya dengan konfirmasi. Semua versi tetap terbatas pada sumber asal.
 5. Untuk simulasi, buka Prediksi & Evaluasi → Prediksi simulasi, lalu +1 H1. Hasil hanya diselesaikan ketika candle sasaran telah ditutup. +24 H1 memajukan jam simulasi tanpa mengarang prediksi di antara dua observasi. Evaluasi ulang hanya membandingkan bukti yang telah tersedia. Riwayat Model → Lihat bukti membuka laporan lama.
-6. Analisis pasar menautkan penilaian observasi yang tersimpan. Bedakan tanggal pengamatan, arah tren dan suara model. Hasil lampau tidak mengizinkan transaksi.
+6. Trading → Grafik & Indikator menautkan penilaian observasi yang tersimpan. Bedakan tanggal pengamatan, arah tren dan suara model. Hasil lampau tidak mengizinkan transaksi.
 
 ## Sumber dan waktu
 
@@ -47,7 +47,7 @@ Periksa PERMISSION dan ruang penyimpanan lokal, RUN_MERMAID_SETUP untuk lingkung
 ## Section 55 · Histori EURUSD
 
 1. Gunakan terminal demo yang sudah masuk, pin login dan server lokal yang sesuai, HAObserver dan jam Windows yang benar. Pertahankan TRADING_MODE=observer, MT5_ENABLED=true, MT5_CHARTS=true, AI_PROVIDER=mermaid, MERMAID_SHADOW_MODE=true dan OPENAI_ENABLED=false. Pastikan diagnostik dan waktu tick valid saat pasar aktif. Jangan bagikan .env.
-2. Pilih **Mermaid → Data & Indikator → Observasi MT5**. **Periksa ketersediaan histori** membaca sampel sekitar sepekan tanpa menyimpan bar. Hasil ini tidak membuktikan kedalaman maksimum broker. **Unduh data historis** dengan tanggal kosong mengejar target. Isi kedua tanggal UTC untuk mengunduh rentang hingga lima tahun termasuk hari terakhir hingga saat ini. Hanya candle tertutup yang masuk.
+2. Pilih **Mermaid Logic → Data & Indikator → Observasi MT5**. **Periksa ketersediaan histori** membaca sampel sekitar sepekan tanpa menyimpan bar. Hasil ini tidak membuktikan kedalaman maksimum broker. **Unduh data historis** dengan tanggal kosong mengejar target. Isi kedua tanggal UTC untuk mengunduh rentang hingga lima tahun termasuk hari terakhir hingga saat ini. Hanya candle tertutup yang masuk.
 3. **Sinkronisasi sekarang** mengambil bar baru. **Lengkapi data yang kurang** membaca ulang rentang tersimpan dan mencoba menambah cakupan bila kurang. Akhir pekan, hari libur dan batas broker dapat menyisakan celah. Periksa Max bars in chart bila cakupan berhenti. **Jeda** menyimpan posisi. Setelah restart pilih **Lanjutkan**. **Batalkan** mempertahankan bar dan menangguhkan penjadwalan sampai perintah baru.
 4. **Validasi dataset** menilai gabungan observasi dan histori. Pemanasan memerlukan 200 H1 dan 60 bar pada setiap frame lain. Cakupan bersama adalah rentang potensial. Sampel hilang antarframe bisa bertumpang tindih. Total ditolak memisahkan pemanasan, target H1 berikut yang hilang dan frame belum siap atau H1 datar. Candle terakhir belum punya target. Mutu adalah persentase keputusan layak. Kekurangan yang ditampilkan adalah batas bawah.
 5. Minimal 600 H1, 350 keputusan layak, enam frame lengkap pada setiap keputusan dan dua kelas. Setiap lipatan latih juga memerlukan dua kelas. Pilih **Latih kandidat** bila belum dilatih otomatis, lalu **Perbandingan → Bandingkan**. Laporan memakai empat lipatan kronologis dan holdout akhir 20% terpisah. Persetujuan model bayangan tetap manual. Histori tidak mengizinkan transaksi.

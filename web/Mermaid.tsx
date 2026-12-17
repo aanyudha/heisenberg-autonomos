@@ -238,10 +238,12 @@ export function MermaidPanel({
   tab,
   show,
   reload,
+  hideTabs = false,
 }: Props & {
   tab: number;
   show: (n: number) => void;
   reload: () => Promise<void>;
+  hideTabs?: boolean;
 }) {
   const t = label(en),
     i = s.info,
@@ -349,17 +351,19 @@ export function MermaidPanel({
       ];
   return (
     <div className="ml">
-      <div className="mlTabs">
-        {tabs.map((name, n) => (
-          <button
-            key={name}
-            className={n === tab ? "selected" : ""}
-            onClick={() => show(n)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      {!hideTabs && (
+        <div className="mlTabs">
+          {tabs.map((name, n) => (
+            <button
+              key={name}
+              className={n === tab ? "selected" : ""}
+              onClick={() => show(n)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       <article>
         <small>
           EURUSD · H1 · Observer · Shadow · {t("Tanpa order", "No orders")}

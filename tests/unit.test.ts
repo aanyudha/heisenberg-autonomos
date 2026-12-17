@@ -348,3 +348,84 @@ it("restores state, preferences, reports and evidence across reopen", async () =
   expect(reopened.find("bahasa").length).toBeGreaterThan(0);
   reopened.db.close();
 });
+
+import { paperRealized, reportSummary } from "../src/reports.js";
+import { configView } from "../src/config-view.js";
+import { csvCell, friendlyError, money } from "../web/utils.js";
+
+it("keeps unavailable evidence distinct from a measured zero", () => {
+  const store = s();
+  try {
+    expect(reportSummary(store).metrics).toMatchObject({
+      netProfit: null,
+      winRate: null,
+      totalCosts: null,
+      averageLoss: null,
+    });
+    expect(paperRealized(store)).toEqual({ dayPnl: null, weekPnl: null });
+    store.log("close", { pnl: 0 });
+    expect(reportSummary(store).metrics).toMatchObject({
+      netProfit: 0,
+      breakEvenTrades: 1,
+      averageProfit: null,
+      averageLoss: null,
+      totalCosts: null,
+    });
+    expect(paperRealized(store)).toEqual({ dayPnl: 0, weekPnl: 0 });
+    expect(money(null)).toBe("—");
+  } finally {
+    store.db.close();
+  }
+});
+it("reports paper and demo events separately and preserves unknown provenance", () => {
+  const store = s();
+  try {
+    store.log("close", { pnl: 12, costs: 2 });
+    store.log("demo-close", { pnl: -5 });
+    store.log("close", { pnl: null });
+    store.log("decision", { action: "WAIT" });
+    expect(reportSummary(store, { symbol: "EURUSD" }).trades).toHaveLength(0);
+    expect(reportSummary(store).trades[0]).toMatchObject({
+      strategy: "—",
+      symbol: "—",
+    });
+    expect(reportSummary(store).metrics).toMatchObject({
+      netProfit: 12,
+      totalCosts: 2,
+      averageLoss: null,
+    });
+    expect(reportSummary(store, { channel: "demo" }).metrics).toMatchObject({
+      netProfit: -5,
+      averageProfit: null,
+    });
+    expect(reportSummary(store, { channel: "all" }).metrics).toMatchObject({
+      netProfit: 7,
+      maxDrawdown: 5,
+      winRate: 50,
+    });
+    expect(
+      reportSummary(store, { from: Date.now() + 10000 }).trades,
+    ).toHaveLength(0);
+    expect(reportSummary(store).decisions).toHaveLength(1);
+    expect(paperRealized(store).dayPnl).toBe(12);
+  } finally {
+    store.db.close();
+  }
+});
+it("masks private settings in both languages and guards spreadsheet cells", () => {
+  vi.stubEnv("MT5_ACCOUNT_LOGIN", "123456789");
+  vi.stubEnv("MT5_SERVER", "private-fixture");
+  try {
+    for (const en of [true, false]) {
+      const view = configView(en);
+      expect(view.rows[0].label).toBe(en ? "Trading mode" : "Mode trading");
+      expect(JSON.stringify(view)).not.toMatch(/123456789|private-fixture/);
+      expect(view.rows.every((r) => r.editing === "read-only")).toBe(true);
+    }
+    expect(friendlyError("STALE_DATA", true).next).toContain("clock");
+    expect(csvCell("  =1+1")).toContain("'  =");
+    expect(csvCell(-3)).toBe('"-3"');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

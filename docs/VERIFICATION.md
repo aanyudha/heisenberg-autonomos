@@ -149,3 +149,62 @@ The earlier Section 53 evidence above belongs to earlier sessions. This run used
 For owner validation follow docs/MERMAID.md Section 55. Record actual broker limits, common coverage, eligible counts, rejection breakdown and model comparison privately. Never infer a seasonal historical offset from a fresh tick. No native component, risk limit, trading setting, API authorization or owner database was changed by verification.
 
 A separate full-target offline run exercised the compiled History → Mermaid pipeline with the deterministic rates fixture and default targets. SQLite held D1 500, H4 1250, H1 4000, M30 9979, M15 19958 and M5 49894. Whole pages can exceed targets. Of 3999 labeled decision slots, 3800 were eligible and 199 rejected for warm-up. The automatic candidate produced four folds and seven holdout scores. No model was activated. These numbers describe the fixture exclusively.
+
+## Section 55.1 · 2026-12-18 Jakarta
+
+The baseline was main at 0781ed1. Five tracked edits and twelve untracked files existed at recovery. Initial typecheck and lint failures included JSX labels, empty section bodies, union access and unused values. The interrupted CSS ended with a closed 380px rule. Earlier tab-specific selectors were replaced with navigation and role assertions. See [migration checklist](NAVIGATION.md).
+
+### Isolated reproduction
+
+Use Node 24 and the existing bridge and separate Mermaid Python environments. Keep the owner server and all existing profiles separate. The following PowerShell environment applies only to a disposable verification shell.
+
+~~~powershell
+$env:HA_TEST = '1'
+$env:TRADING_MODE = 'observer'
+$env:MT5_ENABLED = 'false'
+$env:MT5_CHARTS = 'false'
+$env:AI_PROVIDER = 'mermaid'
+$env:OPENAI_ENABLED = 'false'
+$env:AI_CHAT_ENABLED = 'false'
+$env:OPENAI_API_KEY = ''
+$env:MERMAID_SHADOW_MODE = 'true'
+$env:MERMAID_AUTO_PROMOTION = 'false'
+npm run typecheck
+npm run lint
+npm run test
+npm run mermaid:test
+.venv\Scripts\python.exe tests/test_workspace.py
+npm run build
+$env:CHROMIUM_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$env:HA_RUN_ID = 'test-' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+npm run test:e2e
+$env:HA_RUN_ID = 'test-' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+npm run test:e2e -- --grep "Mermaid observer"
+$env:HA_VERIFY_RESTART = '1'
+npm run test:e2e -- --grep "reopen saved"
+$env:HA_BROWSER = '1'
+$env:HA_RUN_ID = 'ui-doctor-' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$env:NODE_OPTIONS = '--import=./tests/offline.mjs'
+npm run doctor
+npm run mermaid:doctor
+git diff --check
+~~~
+
+Playwright starts npm start on loopback port 32961 with tests/offline.mjs, a fresh browser database and deterministic rates. The preload blocks outbound server TCP and fetch. The installed Chrome executable was used because the matching bundled Chromium headless shell was absent. The restart test reuses only the dedicated synthetic lifecycle profile. Running the history test before restart would change its selected source.
+
+### Results and limits
+
+- Typecheck, ESLint and production build passed. Vitest passed 80 tests across six files. New cases distinguish no evidence from break-even, isolate demo and paper, check date and symbol filtering, mask login and server, localize configuration and guard CSV exports.
+- Mermaid Python passed 22 tests. The mocked MT5 workspace bridge passed 12. Both doctors exited zero in a new profile with WAL, healthy Python IPC, UNTRAINED, shadow enabled and execution disabled. No live probe was requested.
+- The restart test passed after a separate server launch. Two synthetic versions, the selected shadow version, three predictions and two outcomes persisted. These are fixture counts only.
+- No native attachment, owner authentication reset, paid call, order, live market acquisition, real performance measurement or automatic promotion. Prior broker, clock and seasonal limitations remain open.
+
+- Production Playwright passed all four tests. Verified authenticated WebSocket, origin and session rejection, global pause, resume, emergency stop and reset, charts, four-strategy replay, untrusted notes, configuration, error recovery, synthetic training and rollback, and offline historical operations through candidate comparison. The 360px sweep opened every subpage. English and Advanced mode persisted across reload.
+- Reviewed all five destinations at 360×800, 390×844, 412×915, 768×1024, 1366×768 and 1920×1080. The primary viewport captures use application CSS. Full-document captures of long research screens put sticky and fixed bars into normal flow during export to avoid capturing them over scrolled content. This setting does not affect the viewport checks.
+- git diff --check passed. Untracked sources were scanned separately for trailing whitespace. All screenshots remain in ignored data/. Do not treat screenshot metrics as broker observations.
+
+### Screenshot evidence
+
+The local gallery at data/browser-test-1797528444417/screenshots/index.html contains 30 unmodified viewport captures, six pre-acquisition views and four long research screens. The adjacent section-55-1-screenshots.zip contains only these 40 PNGs and the index. The ZIP passed its integrity check and Chrome decoded all images. Stored snapshots can show CHECK_INTEGRITY after restart until a new readiness check.
+
+The complete browser suite passed twice on the final application bundle. After the last suite started, a capture-only style adjustment excluded the hidden drawer from the normal flow override. A separate Playwright run reopened isolated synthetic and history profiles and verified the corrected exports at phone and desktop widths. No production CSS changed during this adjustment.

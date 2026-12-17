@@ -156,6 +156,8 @@ app.get("/api/ws", { websocket: true }, (ws, req) => {
 });
 import { Mermaid, summary, actions, sources } from "./mermaid.js";
 import { History } from "./history.js";
+import { reportSummary, paperRealized } from "./reports.js";
+import { configView } from "./config-view.js";
 const mermaid = new Mermaid(s, refresh);
 const runtime = new Runtime(s, refresh, mermaid);
 import { Bridge } from "./bridge.js";
@@ -215,6 +217,41 @@ app.post<{ Body: Parameters<Mermaid["control"]>[0] }>(
   },
 );
 app.get("/api/illustration", () => preview());
+app.get<{ Querystring: { lang?: string } }>("/api/config", (req) =>
+  configView(req.query.lang === "en"),
+);
+app.get<{
+  Querystring: {
+    from?: string;
+    to?: string;
+    channel?: string;
+    symbol?: string;
+  };
+}>(
+  "/api/reports",
+  {
+    schema: {
+      querystring: T.Object({
+        from: T.Optional(T.String({ maxLength: 20 })),
+        to: T.Optional(T.String({ maxLength: 20 })),
+        channel: T.Optional(
+          T.Union([T.Literal("demo"), T.Literal("paper"), T.Literal("all")]),
+        ),
+        symbol: T.Optional(T.String({ maxLength: 30 })),
+      }),
+    },
+  },
+  (req) => {
+    const from = req.query.from ? Number(req.query.from) : undefined;
+    const to = req.query.to ? Number(req.query.to) : undefined;
+    return reportSummary(s, {
+      from: Number.isFinite(from) ? from : undefined,
+      to: Number.isFinite(to) ? to : undefined,
+      channel: req.query.channel,
+      symbol: req.query.symbol,
+    });
+  },
+);
 app.get(
   "/api/diagnostics",
   { config: { rateLimit: { max: 8, timeWindow: 60000 } } },
@@ -290,6 +327,7 @@ app.get("/api/state", () => {
     ack: s.get("ack", 0),
     events: s.recent(undefined, 80),
     market: s.get("market", null),
+    realized: paperRealized(s),
     paper: s.get("paper", null),
     stats: s.get("stats", null),
     demo: runtime.connected ? s.get("demo", null) : null,

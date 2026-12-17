@@ -1,10 +1,19 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+
+// Full-document exports must lay the sticky header and fixed phone bar out
+// once at the edges. The 30 viewport screenshots exercise unmodified CSS.
+const fullDocument = {
+  fullPage: true,
+  style: ".topbar,.mobile-nav {position:static !important}",
+};
 test("owner setup, authorization, stream, controls and private memory", async ({
   page,
   request,
 }) => {
   test.setTimeout(75000);
+  for (const url of ["/api/config", "/api/reports"])
+    expect((await request.get(url)).status()).toBe(401);
   expect((await request.get("/api/state")).status()).toBe(401);
   expect((await request.get("/api/chart/historical/M5")).status()).toBe(401);
   expect((await request.get("/api/diagnostics")).status()).toBe(401);
@@ -38,12 +47,18 @@ test("owner setup, authorization, stream, controls and private memory", async ({
       })
     ).status(),
   ).toBe(403);
-  await page.getByText(/Darurat/).click();
+  await page.locator(".safety-buttons").getByText("Jeda").click();
+  await expect(page.getByText("observer / paused")).toBeAttached();
+  await page.locator(".safety-buttons").getByText("Lanjut").click();
+  await expect(page.getByText("observer / running")).toBeAttached();
+  await page.locator(".stop").click();
+  await page.getByRole("button", { name: "Aktifkan Emergency Stop" }).click();
   await expect(page.getByText(/observer \/ stopped/)).toBeVisible();
-  await page.getByText(/Reset/).click();
+  await page.locator(".safety-buttons").getByText(/Reset/).click();
   await page.getByText("Lanjut", { exact: true }).click();
-  await page.getByText("Analisis pasar", { exact: true }).click();
-  await page.getByText("Contoh sintetis").click();
+  await page.locator(".sidebar").getByText("Trading", { exact: true }).click();
+  await page.locator(".subnav").getByText("Grafik & Indikator").click();
+  await page.getByRole("button", { name: "Contoh sintetis" }).click();
   await expect(
     page.getByRole("img", { name: /H1 · candlestick/ }),
   ).toBeVisible();
@@ -52,26 +67,34 @@ test("owner setup, authorization, stream, controls and private memory", async ({
     page.getByRole("img", { name: /H4 · candlestick/ }),
   ).toBeVisible();
   await expect(page.getByText("SIMULASI · SYNTHETIC")).toBeVisible();
-  await page.getByText("Eksperimen", { exact: true }).click();
+  await page.locator(".mode-toggle").click();
+  await page.locator(".sidebar").getByText("Laporan", { exact: true }).click();
+  await page.locator(".subnav").getByText("Backtesting").click();
   await page.getByText("Simulasi sintetis").click();
-  await page
-    .getByText(/experiment/)
-    .first()
-    .click();
+  await expect(page.locator("main table tbody tr")).toHaveCount(4);
+  await page.getByText("Hasil eksperimen teknis").click();
   await expect(page.getByText(/"source": "synthetic"/).first()).toBeVisible();
-  await page.getByText("Memori", { exact: true }).click();
+  await page
+    .locator(".sidebar")
+    .getByText("Mermaid Logic", { exact: true })
+    .click();
+  await page.locator(".subnav").getByText("Memori").click();
   await page.getByLabel("Impor catatan").fill("<script>synthetic</script>");
   await page.getByText("Impor catatan", { exact: true }).click();
-  await expect(page.getByText("<script>synthetic</script>")).toBeVisible();
+  await expect(
+    page.getByText("<script>synthetic</script>", { exact: true }),
+  ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
-  await page.getByText("Sistem", { exact: true }).click();
+  await page.locator(".mobile-nav").getByText("Pengaturan").click();
+  await page.locator(".section-tabs").getByText("Sistem & Diagnostik").click();
   await page.getByText("Diagnostik", { exact: true }).click();
   await expect(page.getByText(/"journal": "wal"/)).toBeVisible({
     timeout: 30000,
   });
+  await page.locator(".profile-menu > button").click();
   await page.getByText("Keluar").click();
   await expect(page.getByText("Masuk")).toBeVisible();
   expect((await page.request.get("/api/state")).status()).toBe(401);
@@ -109,7 +132,9 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
       .toBe(op);
     expect((await status()).job.error).toBeUndefined();
   };
-  await page.locator(".mlCard").click();
+  await page
+    .getByRole("button", { name: "Mermaid Logic", exact: true })
+    .click();
   expect(
     (
       await api.post("/api/mermaid/control", {
@@ -128,16 +153,18 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
   await click("Latih kandidat");
   await completed("train");
   expect((await status()).status).toBe("CANDIDATE_ONLY");
-  await click("Perbandingan");
+  await click("Perbandingan Model");
   await click("Bandingkan");
   await completed("compare");
   await expect(page.getByText("Pengaruh fitur")).toBeVisible();
   await page.screenshot({
-    path: "data/mermaid-comparison.png",
-    fullPage: true,
+    path: "data/browser-" + process.env.HA_RUN_ID + "/mermaid-comparison.png",
+    ...fullDocument,
   });
   await page.reload();
-  await click("Mermaid");
+  await expect(page.locator(".sidebar .nav-item.selected")).toHaveText(
+    "Mermaid Logic",
+  );
   await click("Riwayat Model");
   page.on("dialog", (d) => d.accept());
   await click("Promosikan bayangan");
@@ -153,7 +180,10 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
   await completed("advance");
   expect((await status()).counts.outcomes).toBe(1);
   await expect(page.getByText(/Suara model/).first()).toBeVisible();
-  await page.screenshot({ path: "data/mermaid-mobile.png", fullPage: true });
+  await page.screenshot({
+    path: "data/browser-" + process.env.HA_RUN_ID + "/mermaid-mobile.png",
+    ...fullDocument,
+  });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
@@ -163,7 +193,7 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
   expect(state.active).toBe(active);
   expect(state.versions[0].automatic).toBe(true);
   expect(state.versions).toHaveLength(2);
-  await click("Perbandingan");
+  await click("Perbandingan Model");
   await click("Bandingkan");
   await completed("compare");
   await click("Riwayat Model");
@@ -172,14 +202,20 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
   await click("Pulihkan");
   await completed("rollback");
   expect((await status()).active).toBe(active);
-  await click("Sistem");
+  await click("Pengaturan");
+  await click("Sistem & Diagnostik");
+  await page.locator(".mode-toggle").click();
   await click("Diagnostik");
   await expect(page.getByText(/"journal": "wal"/)).toBeVisible({
     timeout: 30000,
   });
-  await click("Beranda");
-  await page.locator(".mlCard").click();
-  await expect(page.getByText(/prediksi ·/)).toBeVisible();
+  await click("Dashboard");
+  await page
+    .getByRole("button", { name: "Mermaid Logic", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: /3 prediksi · 2 hasil/ }),
+  ).toBeVisible();
   await click("Memori");
   await expect(page.getByLabel("Impor catatan")).toBeVisible();
 });
@@ -190,7 +226,9 @@ if (process.env.HA_VERIFY_RESTART === "1")
     await page.goto("/");
     await page.locator("[name=password]").fill("synthetic local test password");
     await page.getByText("Lanjutkan").click();
-    await page.locator(".mlCard").click();
+    await page
+      .getByRole("button", { name: "Mermaid Logic", exact: true })
+      .click();
     const status = async () =>
       await (await page.request.get("/api/mermaid/status")).json();
     const s = await status();
@@ -224,7 +262,9 @@ if (process.env.HA_VERIFY_RESTART === "1")
       s.cpuCount,
       rows[0].message,
     );
-    await page.getByText("Prediksi & Evaluasi", { exact: true }).click();
+    await page
+      .getByRole("button", { name: "Prediksi & Evaluasi", exact: true })
+      .click();
     await page.getByText("Prediksi simulasi", { exact: true }).click();
     await expect
       .poll(
@@ -255,7 +295,9 @@ test("offline rates fixture · authenticated history, candidate and responsive c
         ),
       );
   await page.getByText("Lanjutkan").click();
-  await page.locator(".mlCard").click();
+  await page
+    .getByRole("button", { name: "Mermaid Logic", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Data & Indikator", exact: true })
     .click();
@@ -353,7 +395,124 @@ test("offline rates fixture · authenticated history, candidate and responsive c
         "/fixture-history-" +
         width +
         ".png",
-      fullPage: true,
+      ...fullDocument,
     });
   }
+});
+
+test("responsive navigation and preferences", async ({ page }) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.locator("[name=password]").fill("synthetic local test password");
+  const dir = "data/browser-" + process.env.HA_RUN_ID;
+  if (await page.locator("[name=code]").count())
+    await page
+      .locator("[name=code]")
+      .fill(readFileSync(dir + "/setup.token", "utf8"));
+  await page.getByText("Lanjutkan").click();
+  await expect(page.locator(".dashboard")).toBeVisible();
+  for (const [width, height] of [
+    [360, 800],
+    [390, 844],
+    [412, 915],
+    [768, 1024],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const nav = page.locator(width <= 900 ? ".mobile-nav" : ".sidebar nav");
+    const names = [
+      "Dashboard",
+      "Trading",
+      "Mermaid Logic",
+      "Laporan",
+      "Pengaturan",
+    ];
+    for (const [i, name] of names.entries()) {
+      await nav.getByRole("button", { name, exact: true }).click();
+      await expect(page.locator("main .page")).toBeVisible();
+      await expect(page).toHaveURL(
+        new RegExp(
+          "#/" +
+            ["dashboard", "trading", "mermaid", "reports", "settings"][i] +
+            "/",
+        ),
+      );
+      await expect(page.locator(".stop")).toBeInViewport();
+      await expect(
+        page.locator(".safety-buttons button").first(),
+      ).toBeInViewport();
+      await page.screenshot({
+        path: dir + "/" + width + "-" + i + ".png",
+        fullPage: false,
+      });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    }
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.locator(".stop").click();
+  await expect(page.getByRole("dialog")).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  for (const name of ["Trading", "Mermaid Logic", "Laporan", "Pengaturan"]) {
+    await page
+      .locator(".mobile-nav")
+      .getByRole("button", { name, exact: true })
+      .click();
+    const tabs = page.locator(".section-tabs button");
+    await expect(tabs.first()).toHaveAttribute("aria-current", "page");
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("main .page")).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        await tab.innerText(),
+      ).toBeLessThanOrEqual(360);
+    }
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.locator(".menu-button").click();
+  await expect(page.locator(".sidebar")).toBeHidden();
+  await page.locator(".mode-toggle").click();
+  await page.locator(".lang-button").click();
+  await page.reload();
+  await expect(page.locator(".mode-toggle")).toHaveText("Advanced");
+  await expect(page.locator(".sidebar")).toBeHidden();
+  await page.locator(".notif > button").click();
+  await expect(
+    page.getByRole("dialog", { name: "Notification center" }),
+  ).toBeVisible();
+  await page.locator(".notif > button").click();
+  await page.locator(".menu-button").click();
+  await expect(page.locator(".sidebar")).toBeVisible();
+  await page.locator(".sidebar").getByText("Reports", { exact: true }).click();
+  await expect(
+    page.getByText("No closed trades in this period."),
+  ).toBeVisible();
+  await page.route("**/api/reports?*", (r) =>
+    r.fulfill({ status: 503, body: "unavailable" }),
+  );
+  await page.getByLabel("Data source").selectOption("demo");
+  await expect(page.getByRole("alert")).toContainText(
+    "Report could not be loaded.",
+  );
+  await page.unroute("**/api/reports?*");
+  await page.getByLabel("Data source").selectOption("paper");
+  await expect(
+    page.getByText("No closed trades in this period."),
+  ).toBeVisible();
+  await page.locator(".sidebar").getByText("Settings", { exact: true }).click();
+  await page
+    .locator(".subnav")
+    .getByText("Advanced Settings", { exact: true })
+    .click();
+  await expect(
+    page.locator(".config-list").getByText("Trading mode", { exact: true }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
 });

@@ -50,3 +50,7 @@ Preserve the owner-only Git policy above. Keep workspace.json versioned and pres
 ## Section 55 development
 
 Preserve the Git policy, private data boundary and Sections 1–54. Keep historical EURUSD reads isolated from operational snapshots and require demo identity, measured session time and closed bars. Use deterministic offline fixtures under isolated test profiles for acquisition, restart and browser checks. Keep shadow promotion manual. Record real evidence separately from test results. Do not run password recovery against the owner's data during tests. Update docs/SESSION_HANDOFF.md at each milestone.
+
+## Section 55.1 development
+
+Preserve the mandatory owner-only Git policy and all Section 55 boundaries. Use the five destinations in docs/NAVIGATION.md and the name Mermaid Logic. Keep authenticated controls reachable in both languages and display modes. Missing measurements must remain unavailable. Exercise the compiled server only with fresh isolated profiles and the offline preload during UI verification. Keep screenshots below ignored data/. Record milestones and real-world gaps in docs/SESSION_HANDOFF.md.
