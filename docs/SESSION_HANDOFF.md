@@ -187,3 +187,17 @@ The notification center groups related events and prioritizes active critical in
 Scope stops at 55.2. Observer, Shadow, risk limits, training methodology and the existing Section 56 implementation are preserved. No broker connection, paid request, credential change or Git write. Live outage behavior and the underlying cause of any clock discrepancy remain unverified. Future operational checks require separately authorized evidence. No 56 M3.1 or M4 work.
 
 Verification passed for the production build including both type checks, lint, 90 Vitest tests, 30 Mermaid tests, 13 workspace tests, both non-probing doctors and four offline browser scenarios. The two affected browser scenarios passed again on the final build. See docs/VERIFICATION.md for capture locations. Owner review is next.
+
+## Section 56 M3.1 · recovery and implementation
+
+Resumed on clean 96e5090 with 55.2 and M1–M3 intact. The existing observer snapshots, account pins and SQLite WAL support private cost evidence. The dashboard will use the scoped revision history after first save and read version 1 costs.json until then. Only aggregate deal evidence crosses IPC. Verify scenarios, replay identity, bilingual UI, restart and safety boundaries before sign-off. No M4.
+
+## Section 56 M3.1 · broker cost configuration
+
+Settings → Broker & Transaction Costs now owns the active scoped revision after first save. Version 1 costs.json remains a read-only fallback before that save. The observer collects timestamped verified quotes and refreshes broker metadata. Optional 30-day deal analysis exports aggregates only. Clock, transaction sufficiency, directional conversion, signed swap and simulation sizing limits are described in docs/BROKER_COSTS.md. Owner priority is the default. Evidence priority preserves assumptions for fallback. Automatic median needs 20 samples. Demo commission and adverse slippage need at least three matched completed positions. The calendar requires owner verification. Gross Diagnostic is comparison-only.
+
+Mermaid Logic links to readiness from Overview, Data & Indicators and Model Comparison. After reviewing configuration, Compare on the existing observed candidate. The evaluation captures provenance and effective assumptions, original weight hash and dataset identity. Saving does not start training, promotion or downloads. All prior evaluations and the Section 55.2 incident journal remain in place.
+
+Open real-environment checks are a correctly pinned connected demo snapshot, supported swap units and actual weekday cutoff, fee attribution, sufficient matched fills and measured spread coverage. Keep unknown costs unavailable until evidence or an explicit assumption exists. No live verification, market execution, paid request, credential or risk change occurred. Stop at M3.1. M4 remains unstarted. Future work requires separate authorization and the intact private SECTION_56.md. The earlier M4–M10 list remains applicable.
+
+M3.1 verification passed. Production build, type checks, lint, 99 Vitest, 31 Mermaid, 15 mocked bridge, 5 Playwright and both non-probing doctors passed. The isolated dashboard changed commission and created a distinct immutable comparison for the same model and dataset, then restored the previous configuration. Screenshots and synthetic results are indexed in docs/VERIFICATION.md. Owner review is next. No staging, commit or push.

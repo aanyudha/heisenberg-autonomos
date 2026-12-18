@@ -942,8 +942,9 @@ export function notifications(
         : undefined;
       const isHistory = i.source.startsWith("history"),
         ml = i.source.startsWith("mermaid");
-      const link =
-        isHistory || i.reason === "MERMAID"
+      const link = i.reason.startsWith("COST_")
+        ? "#/settings/costs"
+        : isHistory || i.reason === "MERMAID"
           ? "#/mermaid/data"
           : ml
             ? i.reason === "CANDIDATE"

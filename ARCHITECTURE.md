@@ -64,3 +64,9 @@ Runtime recovery requires a completed inspected cycle. History operations are sc
 The notification center joins this projection with recent journal activity. Legacy failures are historical unless backed by the current failure state. Matching prior alert text is suppressed only for adjacent rows within one second. A matching recovery identifies a resolved legacy episode. The original records are never edited. Browser stream failures are scoped to sessionStorage for the current tab. A new socket message plus a successful authenticated state read verifies recovery. Language changes do not restart the socket.
 
 src/messages.ts defines stable message codes, safe legacy templates and bilingual text. web/utils.ts formats statuses, dates, numbers and generated analysis from structured evidence. Owner notes, imported evidence and technical JSON remain in their original form.
+
+## Section 56 M3.1
+
+The runtime passes clock-verified demo snapshots to the cost observer independently of training. The bridge rechecks pins around optional bounded history reads and exports aggregate commission and matched slippage only. GET and POST /api/costs use the existing private session and origin checks. The SQLite cost_quotes primary key separates timestamped samples by hashed workspace, account pin, server and symbol. cost_config stores immutable per-context revisions. An immediate transaction checks the expected revision, appends a save or restoration and records the audit event. A valid legacy file supplies initial values until the first save.
+
+The same resolver serves the readiness panels and captures the effective prices, sources and assumptions in the observed worker request. Python validates normalized values and replays a frozen candidate. The selected scenario retains all four exit alternatives and the independent sequential gate. Additional Hold comparisons cannot trigger model promotion. See [cost evidence](docs/BROKER_COSTS.md).

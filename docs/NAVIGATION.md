@@ -32,3 +32,7 @@ Section 56 M1–M3 retains the five destinations. Mermaid Logic → Data & Indik
 ### Section 55.2
 
 Use the bell for Active, Unread, Resolved or All and Open module for the corresponding operational view. Settings → MetaTrader 5 Connection, Notifications and System & Diagnostics show connection reliability. Acknowledgment preserves safety controls.
+
+## M3.1
+
+Settings → Broker & Transaction Costs / Pengaturan → Broker & Biaya Transaksi uses `#/settings/costs`. Mermaid Logic Overview, Data & Indicators and Model Comparison link to this settings page. Edit assumptions and Review & save jump within the page. The five primary destinations are unchanged.

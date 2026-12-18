@@ -63,4 +63,8 @@ Urutan naik, OHLC, batas waktu tutup dan kesegaran tiap frame diperiksa. EMA 20/
 
 ## Benchmark B observasi · M2–M3
 
-Untuk observasi gunakan [kontrak dan biaya](BROKER_COSTS.md) dan [aturan simulasi](STRATEGY_VALIDATION.md). Ketentuan spec lama tetap berlaku untuk impor dan sintetis. Tunggu observasi demo terverifikasi. Buka Data & Indikator, validasi dan periksa waktu kontrak. Lengkapi costs.json secara lokal. Bandingkan menghitung ulang B untuk kandidat terbaru dengan data aslinya. Skenario biaya baru membuat identitas evaluasi baru tanpa mengubah hasil A. Periksa peluang independen dan penolakan risiko secara terpisah. Hasil pengamatan lama sudah pernah ditinjau.
+Untuk observasi gunakan [kontrak dan biaya](BROKER_COSTS.md) dan [aturan simulasi](STRATEGY_VALIDATION.md). Ketentuan spec lama tetap berlaku untuk impor dan sintetis. Tunggu observasi demo terverifikasi. Buka Data & Indikator, validasi dan periksa waktu kontrak. Lengkapi Pengaturan → Broker & Biaya Transaksi. Berkas costs.json versi 1 tetap dapat dibaca sebelum penyimpanan pertama. Bandingkan menghitung ulang B untuk kandidat terbaru dengan data aslinya. Skenario biaya baru membuat identitas evaluasi baru tanpa mengubah hasil A. Periksa peluang independen dan penolakan risiko secara terpisah. Hasil pengamatan lama sudah pernah ditinjau.
+
+## M3.1 · Kesiapan Biaya Broker
+
+Ringkasan, Data & Indikator, serta Perbandingan Model menampilkan kesiapan data biaya dan tautan pengaturan. Periksa penghalang Benchmark B dan simulasi berurutan secara terpisah. Bandingkan memakai model dan data observasi tersimpan. Lihat Skenario biaya untuk bruto, biaya, neto, titik impas dan penurunan. Diagnostik bruto tidak dipakai untuk menerima model. Benchmark A dan proses pelatihan tetap sama.

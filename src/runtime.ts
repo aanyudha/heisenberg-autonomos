@@ -13,6 +13,7 @@ import { simulate } from "./experiments.js";
 import { Demo } from "./demo.js";
 import { Store } from "./store.js";
 import { cfg, risk } from "./config.js";
+import { observeCosts } from "./cost-store.js";
 import { Bridge } from "./bridge.js";
 import {
   type Quote,
@@ -510,7 +511,19 @@ export class Runtime {
         cycle = new Cycle(s);
         cycle.enter("INSPECT_ENVIRONMENT");
         retry(s, "runtime");
-        const q = validate(await this.bridge.call("snapshot")) as Snapshot;
+        const raw = (await this.bridge.call("snapshot")) as Snapshot;
+        if (
+          !this.ended &&
+          cfg.mode === "observer" &&
+          s.get<string>("control", "running") !== "stopped"
+        ) {
+          try {
+            observeCosts(s, raw);
+          } catch {
+            s.alert("Mermaid tidak tersedia. Periksa diagnostik.");
+          }
+        }
+        const q = validate(raw) as Snapshot;
         if (this.ended) return;
         if (s.get<string>("control", "running") === "stopped") return;
         inspected = q;

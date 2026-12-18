@@ -120,6 +120,11 @@ export const NAV = [
         idLabel: "Koneksi MetaTrader 5",
         enLabel: "MetaTrader 5 Connection",
       },
+      {
+        id: "costs",
+        idLabel: "Broker & Biaya Transaksi",
+        enLabel: "Broker & Transaction Costs",
+      },
       { id: "risk", idLabel: "Risiko & Modal", enLabel: "Risk & Capital" },
       {
         id: "strategy",

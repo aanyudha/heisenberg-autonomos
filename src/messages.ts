@@ -164,6 +164,18 @@ export const messages: Record<string, [string, string]> = {
     "Atur model dan kunci lokal atau matikan AI.",
     "Configure the reasoning model and local AI key or disable AI.",
   ],
+  COST_REQUIRED: [
+    "Periksa kontrak dan lengkapi asumsi biaya broker.",
+    "Review the broker contract and supply missing cost assumptions.",
+  ],
+  COST_HISTORY: [
+    "Riwayat komisi demo belum memadai.",
+    "Insufficient demo commission history.",
+  ],
+  COST_READY: [
+    "Biaya broker siap untuk simulasi.",
+    "Broker costs are ready for simulation.",
+  ],
   NO_DEMO_CONTRACT: [
     "Kontrak demo belum tersedia",
     "Demo contract unavailable",

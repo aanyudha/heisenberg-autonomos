@@ -1,3 +1,4 @@
+import { pricing } from "./cost-store.js";
 import { randomUUID, createHash } from "node:crypto";
 import { freemem, cpus } from "node:os";
 import { failed, verified } from "./incidents.js";
@@ -324,22 +325,6 @@ function reason(e: unknown) {
     : "LOCAL_STORAGE";
 }
 // Account pins never cross the ML process boundary.
-function contractKey() {
-  return (
-    "ml:contract:" +
-    createHash("sha256")
-      .update(
-        JSON.stringify([
-          workspace,
-          cfg.symbol,
-          process.env.MT5_ACCOUNT_LOGIN,
-          process.env.MT5_SERVER,
-        ]),
-      )
-      .digest("hex")
-  );
-}
-
 export class Mermaid {
   controller?: AbortController;
   running?: Promise<void>;
@@ -517,20 +502,6 @@ export class Mermaid {
       !verifiedTime(q, Date.now())
     )
       return;
-    const c = q.contract;
-    if (
-      c?.version === 1 &&
-      c.symbol === cfg.symbol &&
-      c.currency === "USD" &&
-      c.at === q.at &&
-      c.bid === q.bid &&
-      c.ask === q.ask
-    ) {
-      const key = contractKey();
-      const samples = this.s.get<NonNullable<Snapshot["contract"]>[]>(key, []);
-      if (!samples.length || q.at - Number(samples.at(-1)?.at) >= 60000)
-        this.s.set(key, [...samples.slice(-119), c]);
-    }
     if (!ml.auto || this.controller) return;
     this.flushHistory();
     if (this.controller) return;
@@ -599,12 +570,7 @@ export class Mermaid {
       champion: ref(champion?.id === target?.id ? undefined : champion),
       pending: this.decisions(key, true).map((p) => p.at),
       risk,
-      broker:
-        key === "observed"
-          ? this.s
-              .get<NonNullable<Snapshot["contract"]>[]>(contractKey(), [])
-              .at(-1)
-          : undefined,
+      ...(key === "observed" ? pricing(this.s) : {}),
       symbol: cfg.symbol,
       snapshot: q && { frames: q.frames, rawTimes: q.rawTimes },
     };

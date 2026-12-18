@@ -39,11 +39,13 @@ export class Bridge {
       | "demo"
       | "history"
       | "focus"
+      | "costHistory"
       | "rates",
     intent?: unknown,
   ): Promise<unknown> {
     if (
       (op === "demo" && cfg.mode !== "demo") ||
+      (op === "costHistory" && cfg.mode !== "observer") ||
       this.busy ||
       (!cfg.mt5 && op !== "ping") ||
       process.platform !== "win32" ||

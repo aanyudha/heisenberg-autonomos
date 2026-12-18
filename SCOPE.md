@@ -2446,3 +2446,7 @@ The complete owner-held SECTION_56.md is authoritative and remains private. This
 ## Section 55.2 · Notification reliability and internationalization
 
 Preserve the event journal and correlate operational incidents by module, kind and reason. Require positive recovery evidence, separate acknowledgement from protection and distinguish the browser stream from MT5 connectivity. Present localized Indonesian and English notifications, reliability measurements and corrective actions through the five existing destinations. This corrective increment follows the existing Section 56 M1–M3 work and leaves its research methodology intact.
+
+## Section 56 M3.1 · Automatic broker cost discovery and configuration
+
+Extend M3 with authenticated bilingual dashboard settings, pinned read-only discovery, scoped spread monitoring, optional aggregate demo history, explicit missing-data assumptions, simulation volume, scenario comparisons and versioned restoration. Preserve existing evidence, risk policy, observer and shadow restrictions. The complete private Section 56 specification remains authoritative. M4 and subsequent milestones are separate.

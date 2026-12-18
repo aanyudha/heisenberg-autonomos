@@ -20,3 +20,12 @@ Di Mermaid Logic → Data & Indikator pilih Observasi MT5. Setelah siklus demo t
 Buka ikon lonceng. Pilih Aktif, Belum dibaca, Pulih atau Semua. Tanda × menunjukkan jumlah kejadian dalam satu gangguan. Beberapa penyebab dapat aktif bersamaan. Buka modul mengarah ke halaman pemeriksaan. Tandai dibaca hanya mencatat bahwa pesan telah dilihat. Blokir risiko tetap berlaku dan penghentian darurat tetap memerlukan reset ke jeda.
 
 Lihat Pengaturan → Sistem & Diagnostik untuk waktu keberhasilan, kegagalan dan pemulihan terakhir serta jumlah pemeriksaan gagal hari ini. Durasi gangguan diukur dari pemeriksaan gagal pertama hingga pemeriksaan berhasil. Waktu saat aplikasi mati tidak dianggap sebagai gangguan terukur. Gangguan WebSocket hanya menunjukkan sambungan dasbor lokal. Ubah bahasa dengan tombol EN atau ID tanpa memulai ulang. Catatan pemilik dan bukti teknis tidak diterjemahkan.
+
+## M3.1 · Mengatur biaya dari dasbor
+
+1. Buka Pengaturan → Broker & Biaya Transaksi. Periksa waktu, mata uang dan simbol. Gunakan Temukan Pengaturan Broker dengan terminal demo yang sudah dipasangkan. Tidak ada order.
+2. Pilih jendela spread. Analisis Riwayat Transaksi bersifat opsional. Riwayat kosong berarti biaya belum diketahui. Bukti demo tidak memastikan tarif akun riil.
+3. Pilih prioritas bukti atau asumsi. Isi biaya pulang pergi dalam pip. Latensi hanya untuk dampak harga tambahan di luar slippage. Swap positif berarti biaya, negatif berarti kredit. Gunakan jadwal UTC hanya bila diketahui.
+4. Masukkan modal simulasi USD. Untuk lot otomatis, tetapkan risiko dan jarak stop. Jika minimum lot melampaui anggaran, simulasi terhalang. Saldo dan batas risiko akun tidak berubah.
+5. Pilih skenario lalu Validasi Konfigurasi. Periksa sumber dan alasan penghalang. Simpan Konfigurasi, lalu gunakan Bandingkan pada kandidat observasi. Tidak perlu melatih ulang atau mengunduh data lagi.
+6. Pulihkan Konfigurasi Sebelumnya membuat versi baru. Atur Ulang Perubahan membuang suntingan yang belum disimpan. Lihat [rincian biaya](BROKER_COSTS.md).

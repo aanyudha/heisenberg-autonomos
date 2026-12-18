@@ -175,6 +175,57 @@ if (ml.enabled) {
     );
   }
 }
+import { view, save, observeCosts, historyResult } from "./cost-store.js";
+import type { Settings, HistoryEvidence } from "./costs.js";
+import type { Snapshot } from "./analysis.js";
+app.get("/api/costs", () => view(s));
+app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
+  "/api/costs",
+  { config: { rateLimit: { max: 30, timeWindow: 60000 } } },
+  async (req, res) => {
+    try {
+      const { action, version, settings } = req.body;
+      if (
+        Object.keys(req.body).some(
+          (k) => !["action", "settings", "version"].includes(k),
+        ) ||
+        !Number.isSafeInteger(version)
+      )
+        return res.code(400).send();
+      let result;
+      if (action === "validate" && settings) {
+        result = view(s, settings);
+        if (result.saved.version !== version) throw Error("CONFLICT");
+      } else if (action === "save" && settings)
+        result = save(s, version, settings);
+      else if (action === "restore") result = save(s, version);
+      else if (
+        (action === "discover" || action === "history") &&
+        cfg.mode === "observer" &&
+        cfg.mt5 &&
+        !runtime.bridge.busy &&
+        s.get<string>("control", "running") !== "stopped"
+      ) {
+        if (action === "history") {
+          const data = (await runtime.bridge.call(
+            "costHistory",
+          )) as HistoryEvidence;
+          result = historyResult(s, data);
+        } else {
+          const q = (await runtime.bridge.call("snapshot")) as Snapshot;
+          if (!observeCosts(s, q, Date.now(), true)) throw Error();
+          result = view(s);
+        }
+      } else return res.code(422).send();
+      if (action !== "validate") refresh();
+      return result;
+    } catch (e) {
+      return res
+        .code(e instanceof Error && e.message === "CONFLICT" ? 409 : 422)
+        .send();
+    }
+  },
+);
 app.get("/api/mermaid/status", () => summary(s));
 app.get("/api/mermaid/jobs", () =>
   s.db

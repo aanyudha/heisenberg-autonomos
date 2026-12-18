@@ -72,21 +72,41 @@ def connect(symbol, template):
 
 
 def research_contract(symbol, spec, tick, account, at):
-    """Numeric allowlist only. Never export account identifiers or deal records."""
+    """Public contract fields only. Never export account identifiers or deal records."""
     fields = ("digits point trade_tick_size trade_tick_value trade_tick_value_profit "
               "trade_tick_value_loss trade_contract_size volume_min volume_max volume_step "
               "trade_stops_level trade_freeze_level spread spread_float swap_long swap_short "
               "swap_mode swap_rollover3days trade_exemode filling_mode order_mode trade_mode "
               "trade_calc_mode expiration_mode order_gtc_mode volume_limit").split()
     def measurement(value):
-        return value if type(value) in (int, float, bool) and math.isfinite(value) else None
+        return value if type(value) in (int, float) and math.isfinite(value) else None
     values = {key: measurement(getattr(spec, key, None)) for key in fields}
+    floating = getattr(spec, 'spread_float', None)
+    values['spread_float'] = floating if type(floating) is bool else None
+    def public(value):
+        return value.strip()[:80] if isinstance(value, str) and value.isprintable() else None
     return dict(version=1, symbol=symbol, at=at, currency=account.currency,
+                broker=public(getattr(account, 'company', None)), classification='demo',
+                description=public(getattr(spec, 'description', None)), pip=.0001,
                 bid=tick.bid, ask=tick.ask, spreadPips=round((tick.ask-tick.bid)*10000, 9),
                 **values)
 
 
+def analyze_costs(symbol, template):
+    from cost_history import aggregate
+    connect(symbol, template)
+    end = datetime.datetime.now(datetime.timezone.utc)
+    start = end-datetime.timedelta(days=30)
+    deals = mt.history_deals_get(start, end)
+    orders = mt.history_orders_get(start, end)
+    if deals is None or len(deals) > 20000 or (orders and len(orders) > 20000):
+        raise Unavailable('HISTORY_UNAVAILABLE')
+    connect(symbol, template)
+    return aggregate(mt, deals, orders or (), symbol, int(start.timestamp()*1000), int(end.timestamp()*1000))
+
+
 def snapshot(symbol, template, native):
+    started = time.perf_counter()
     account, terminal, spec = connect(symbol, template)
     tick = mt.symbol_info_tick(symbol)
     positions = mt.positions_get()
@@ -104,7 +124,9 @@ def snapshot(symbol, template, native):
         except (OSError, ValueError):
             pass
     frames = workspace.collect(mt, symbol, template['roles'])
+    request = time.perf_counter()
     tick = mt.symbol_info_tick(symbol)
+    terminal_ms = (time.perf_counter()-request)*1000
     current = mt.account_info()
     if not current or current.login != account.login or current.server != account.server or current.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO:
         raise ValueError()
@@ -145,8 +167,12 @@ def snapshot(symbol, template, native):
                     break
     margin = mt.order_calc_margin(mt.ORDER_TYPE_BUY, symbol, 1., tick.ask)
     contract = research_contract(symbol, spec, tick, current, audit["at"])
-    contract['marginBuy'] = margin
-    contract['marginSell'] = mt.order_calc_margin(mt.ORDER_TYPE_SELL, symbol, 1., tick.bid)
+    contract['terminalMs'] = terminal_ms
+    def estimate(value):
+        return value if type(value) in (int, float) and math.isfinite(value) and value >= 0 else None
+    contract['marginBuy'] = estimate(margin)
+    contract['marginSell'] = estimate(mt.order_calc_margin(mt.ORDER_TYPE_SELL, symbol, 1., tick.bid))
+    contract['workerMs'] = (time.perf_counter()-started)*1000
     return dict(contract=contract, at=audit["at"], rawTimes=raw_times, bid=tick.bid, ask=tick.ask,
                 tick=spec.trade_tick_size, value=spec.trade_tick_value_loss,
                 minimum=spec.volume_min, maximum=spec.volume_max, step=spec.volume_step,
@@ -330,6 +356,8 @@ for line in (sys.stdin if __name__ == '__main__' else ()):
             result = workspace.screenshot(mt.terminal_info().data_path, req['intent'])
         elif req['op'] == 'snapshot':
             result = snapshot(req['symbol'], template, native)
+        elif req['op'] == 'costHistory':
+            result = analyze_costs(req['symbol'], template)
         elif req['op'] == 'rates':
             try:
                 result = rates(req['symbol'], req['intent'], template)

@@ -79,7 +79,8 @@ export function portfolio(e: Evaluation) {
           Number(s.commission) +
           Number(s.latency) +
           Number(s.slippage) +
-          6 * Math.max(0, Number(side > 0 ? s.swapLong : s.swapShort));
+          (s.schedule ? 3 : 6) *
+            Math.max(0, Number(side > 0 ? s.swapLong : s.swapShort));
         if (((distance + fees / 10000) / q.tick) * q.value * lot > a.equity) {
           reject("capital");
           continue;

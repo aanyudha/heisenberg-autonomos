@@ -250,9 +250,32 @@ def inputs(audit=None):
             {k:[r[5] for r in rows] for k,rows in merged.items()})
 
 
+def scenario_spec(broker, config, scenario):
+    import costs
+    symbol=REQ['symbol']
+    spec=costs.normalize(broker,dict(version=1,symbol=symbol,**scenario['owner']),symbol)
+    spec['scenario']=scenario['name'] if 'name' in scenario else config['scenario']
+    schedule=config.get('schedule')
+    if schedule and spec['scenario']!='gross':
+        if (len(schedule)!=2 or any(type(n) is not int for n in schedule)
+                or not 0<=schedule[0]<24 or not 1<=schedule[1]<=5):
+            raise ValueError('COST_SCHEDULE')
+        spec['schedule']=schedule
+    return spec
+
+
 def observed_costs():
     import costs
     broker=REQ.get('broker')
+    config=REQ.get('configuration')
+    if config is not None:
+        info=dict(broker=broker,configuration=config)
+        if config.get('reason'):
+            return dict(**info,reason=config['reason'])
+        try:
+            return dict(**info,spec=scenario_spec(broker,config,config))
+        except ValueError as exc:
+            return dict(**info,reason=str(exc))
     path=DATA/'costs.json'
     try:
         owner=read(path,4096) if path.exists() else None
@@ -276,8 +299,11 @@ def replay(model, pricing, model_hash):
         evaluation['id']=m.digest([evidence,evaluation['reason']])
         return evaluation
     spec=pricing.get('spec')
-    if not spec:
+    config=pricing.get('configuration',{})
+    alternatives=config.get('alternatives',[])
+    if not spec and not alternatives:
         return finish()
+    reference=spec or scenario_spec(pricing['broker'],config,alternatives[0])
     if not re.fullmatch('[a-f0-9]{64}',identity):
         raise ValueError('DATASET_INTEGRITY')
     try:
@@ -291,7 +317,7 @@ def replay(model, pricing, model_hash):
     frames={k:np.asarray(v,float) for k,v in raw.items()}
     b=frames['H1']
     from costs import aligned
-    if not all(aligned(float(px),spec['tick']) for px in b[:,1:].flat):
+    if not all(aligned(float(px),reference['tick']) for px in b[:,1:].flat):
         evaluation['reason']='PRICE_GRID'
         return finish()
     x,valid,names=m.join(frames)
@@ -302,11 +328,20 @@ def replay(model, pricing, model_hash):
     hold=idx[int(len(t)*.8):]
     actions=m.predict(model['weights'],x[hold],names)
     paths=[]
-    evaluation['exits']=m.benchmark_b(b,hold,actions,spec,paths)
-    if not evaluation['exits']:
-        evaluation['reason']='NO_SIX_CLOSED_BARS'
-    else:
+    if spec:
+        evaluation['exits']=m.benchmark_b(b,hold,actions,spec,paths)
+        if not evaluation['exits']:
+            evaluation['reason']='NO_SIX_CLOSED_BARS'
+            return finish()
         evaluation['paths']=paths
+    comparisons={}
+    for scenario in alternatives:
+        alt=scenario_spec(pricing['broker'],config,scenario)
+        totals=evaluation['exits'] if alt==spec else m.benchmark_b(b,hold,actions,alt)
+        if totals:
+            comparisons[scenario['name']]={k:v['hold'] for k,v in totals.items()}
+    if comparisons:
+        evaluation['scenarios']=comparisons
     return finish()
 
 

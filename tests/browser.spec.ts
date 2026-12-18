@@ -24,7 +24,7 @@ test("owner setup, authorization, stream, controls and private memory", async ({
       }
     };
   });
-  for (const url of ["/api/config", "/api/reports"])
+  for (const url of ["/api/config", "/api/reports", "/api/costs"])
     expect((await request.get(url)).status()).toBe(401);
   expect((await request.get("/api/state")).status()).toBe(401);
   expect((await request.get("/api/chart/historical/M5")).status()).toBe(401);
@@ -434,9 +434,41 @@ test("offline rates fixture · authenticated history, candidate and responsive c
     })
     .toBeGreaterThan(0);
   expect((await status()).versions).toHaveLength(1);
+  const prior = (await comparison(first)).evaluation;
+  await page.reload();
+  const scenarios = page
+    .locator("summary")
+    .filter({ hasText: /Skenario biaya/ });
+  await scenarios.click();
+  await expect(page.getByText(/Diagnostik bruto/).first()).toBeVisible();
+  await scenarios.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: dir + "/scenarios.png" });
+  expect(prior.scenarios.gross.majority.costs).toBe(0);
+  expect(prior.scenarios.stress.majority.costs).toBeGreaterThan(
+    prior.scenarios.owner.majority.costs,
+  );
+  await page.goto("/#/settings/costs");
+  await expect(page.locator(".costs")).toContainText("Impor costs.json");
+  await page.locator(".costs").getByLabel("Komisi & biaya").fill("0.75");
+  await page.getByRole("button", { name: "Simpan Konfigurasi" }).click();
+  await expect(page.locator(".costs")).toContainText("Dasbor · v1");
+  await page.goto("/#/mermaid/comparison");
+  await page.getByRole("button", { name: "Bandingkan", exact: true }).click();
+  await expect
+    .poll(async () => (await comparison(first)).evaluation.id, {
+      timeout: 60000,
+    })
+    .not.toBe(prior.id);
+  const after = (await comparison(first)).evaluation;
+  expect(after.pricing.spec.commission).toBe(0.75);
+  expect(after.model).toBe(prior.model);
+  expect(after.data).toBe(prior.data);
+  await page.goto("/#/settings/costs");
   await page
-    .getByRole("button", { name: "Data & Indikator", exact: true })
+    .getByRole("button", { name: "Pulihkan Konfigurasi Sebelumnya" })
     .click();
+  await expect(page.locator(".costs")).toContainText("Dasbor · v2");
+  await page.goto("/#/mermaid/data");
   for (const [index, width] of [1366, 390].entries()) {
     await page.setViewportSize({ width, height: 844 });
     await click("Periksa ketersediaan histori");
@@ -644,4 +676,50 @@ test("responsive navigation and preferences", async ({ page }) => {
     page.locator(".config-list").getByText("Trading mode", { exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("broker cost dashboard · settings and languages", async ({ page }) => {
+  const dir = "data/browser-" + process.env.HA_RUN_ID;
+  await page.goto("/");
+  await page.locator("[name=password]").fill("synthetic local test password");
+  if (await page.locator("[name=code]").count())
+    await page
+      .locator("[name=code]")
+      .fill(readFileSync(dir + "/setup.token", "utf8"));
+  await page.getByText("Lanjutkan").click();
+  await expect(page.locator(".dashboard")).toBeVisible();
+  await page.goto("/#/settings/costs");
+  const costs = page.locator(".costs");
+  await expect(costs).toContainText("Broker & Biaya Transaksi");
+  await page.locator(".lang-button").click();
+  await expect(costs).toContainText("Broker & Transaction Costs");
+  await costs.getByLabel("Spread · pip", { exact: false }).first().fill("1.2");
+  await costs.getByRole("button", { name: "Validate Configuration" }).click();
+  await expect(costs).toContainText("Draft checked");
+  await costs.getByRole("button", { name: "Save Configuration" }).click();
+  await expect(costs).toContainText("Configuration saved");
+  for (const [width, height] of [
+    [1366, 900],
+    [360, 800],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await costs
+      .locator("h1")
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+    await page.screenshot({ path: dir + "/costs-" + width + ".png" });
+    await costs
+      .locator(".cost-panel")
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: dir + "/readiness-" + width + ".png" });
+  }
+  await page.locator(".lang-button").click();
+  await expect(costs).toContainText("Kesiapan Biaya Broker");
+  await costs
+    .locator("h1")
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: dir + "/costs-id.png" });
 });

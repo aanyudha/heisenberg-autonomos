@@ -78,3 +78,8 @@ All phases remain open until their full scope and acceptance gates are verified.
 
 - [x] Correlated audit events, independent incident lifecycles, bilingual notifications, reliability diagnostics and offline regression checks. See docs/VERIFICATION.md.
 - [ ] Real terminal and broker outages remain unverified. No live checks authorized in this session.
+
+## Section 56 M3.1
+
+- [x] Owner dashboard, provenance, scoped monitoring, optional demo history, conservative simulation sizing, revision restoration and observed Benchmark B scenario comparisons. Offline verification in docs/VERIFICATION.md.
+- [ ] Separately verify pinned terminal metadata, actual commission conventions, price matching and rollover calendar with owner-authorized evidence. No transactions for testing. M4 has not started.

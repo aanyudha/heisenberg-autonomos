@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import type { AppState, MemoryRow } from "../types.js";
+import { Costs } from "../Costs.js";
 import { MermaidPanel } from "../Mermaid.js";
 import {
   Section,
@@ -554,6 +555,9 @@ export function MermaidLogicPage({
   if (sub === "memory")
     return (
       <div className="page page-mermaid">
+        {["overview", "data", "comparison"].includes(sub) && (
+          <Costs en={en} compact />
+        )}
         <button
           disabled={!state.connected}
           onClick={() => {

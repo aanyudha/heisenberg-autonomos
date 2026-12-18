@@ -11,6 +11,15 @@ OWNER = dict(version=1,symbol='EURUSD',spread=1,commission=.5,slippage=.1,latenc
 
 
 class Costs(unittest.TestCase):
+    def test_scheduled_swap_and_credits(self):
+        spec=costs.normalize(BROKER,OWNER,'EURUSD')
+        spec['schedule']=[22,3]
+        wed=1704067200000+(48+21)*3600000
+        self.assertAlmostEqual(costs.settlement(0,1,2,spec,wed)['net'],-1.1)
+        self.assertAlmostEqual(costs.settlement(0,-1,2,spec,wed)['net'],-.5)
+        self.assertEqual(costs.rollovers(wed+3600000,6,spec['schedule']),0)
+        self.assertEqual(costs.rollovers(wed+72*3600000,2,spec['schedule']),0)
+
     def test_evidence(self):
         for key, value in [('digits',True),('trade_tick_size',0),('volume_min',None),
                            ('point',.01),('currency','EUR'),('volume_step',float('nan'))]:

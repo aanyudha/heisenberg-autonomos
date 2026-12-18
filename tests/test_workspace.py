@@ -99,13 +99,54 @@ class WorkspaceTests(unittest.TestCase):
                     bridge.submit('EURUSD', {}, self.t, True)
                 mt.order_send.assert_called_once()
 
+    def test_history_costs_partial_fills_separate_fees_and_direction(self):
+        from types import SimpleNamespace as Obj
+        from cost_history import aggregate
+        sdk = Obj(DEAL_TYPE_BUY=0, DEAL_TYPE_SELL=1, DEAL_TYPE_COMMISSION=7,
+                  DEAL_ENTRY_IN=0, DEAL_ENTRY_OUT=1, ORDER_TYPE_BUY=0, ORDER_TYPE_SELL=1)
+        def deal(ticket, side, volume, price, commission, pid=12):
+            return Obj(ticket=ticket, order=ticket, type=side, entry=side, position_id=pid,
+                       symbol='EURUSD', fee=0., commission=commission, price=price,
+                       time_msc=100+ticket, volume=volume)
+        rows = [deal(1,0,.4,1.1001,-1),deal(2,0,.6,1.1,-2),
+                deal(3,1,.75,1.1001,0),deal(4,1,.25,1.0999,0),
+                deal(5,0,1,1.1,0,13),deal(6,1,1,1.1,-4,13)]
+        orders = [Obj(symbol='EURUSD',ticket=d.order,type=d.type,position_id=d.position_id,
+                      time_setup_msc=90,time_done_msc=120,price_open=1.1,volume_initial=1) for d in rows]
+        fee = deal(7,7,0,0,0)
+        fee.profit=-1
+        def calc(records):
+            return aggregate(sdk,records,orders,'EURUSD',50,200)
+        result=calc([fee,*rows])
+        self.assertEqual((result['count'],result['lots'],result['commissionUSD']),(2,2,4))
+        self.assertAlmostEqual(result['adverse'],.65/4)
+        self.assertAlmostEqual(result['favorable'],.75/4)
+        self.assertTrue(result['complete'])
+        self.assertIsNone(calc(rows[:3])['commissionUSD'])
+        self.assertIsNone(calc([])['commissionUSD'])
+        fee.position_id=0
+        self.assertIsNone(calc([fee,*rows])['commissionUSD'])
+        orders[0].price_open=0
+        self.assertFalse(calc(rows)['complete'])
+        self.assertNotIn('position',json.dumps(result))
+
+    def test_history_rechecks_identity_before_export(self):
+        with patch.object(bridge,'mt') as sdk, patch.object(bridge,'connect') as connect:
+            connect.side_effect=[None,bridge.Unavailable('ACCOUNT_CHANGED')]
+            sdk.history_deals_get.return_value=[]
+            sdk.history_orders_get.return_value=[]
+            with self.assertRaises(bridge.Unavailable):
+                bridge.analyze_costs('EURUSD',self.t)
+            sdk.order_send.assert_not_called()
+
     def test_read_only_contract_allowlist(self):
         from types import SimpleNamespace as Obj
-        spec = Obj(point=.00001, digits=5, trade_tick_value_loss=1.1,
+        spec = Obj(point=.00001, digits=5, trade_tick_value_loss=1.1, description='Euro', trade_freeze_level=0,
                    swap_long=-3, swap_short=2, spread_float=True, volume_step=float('nan'))
         with patch.object(bridge,'mt') as sdk:
             c=bridge.research_contract('EURUSD',spec,Obj(bid=1.1,ask=1.10012),
-                                       Obj(currency='USD',login=123),123456)
+                                       Obj(currency='USD',login=123,company='Demo'),123456)
+            self.assertEqual((c['description'],c['broker'],c['trade_freeze_level'],c['pip']),('Euro','Demo',0,.0001))
             self.assertEqual(c['spreadPips'],1.2)
             self.assertIsNone(c['volume_min'])
             self.assertIsNone(c['volume_step'])

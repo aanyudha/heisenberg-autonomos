@@ -49,6 +49,8 @@ export class Store {
  PRAGMA user_version=1;`),
       )();
     else if (v !== 1) throw Error("Unsupported schema");
+    db.exec(`CREATE TABLE IF NOT EXISTS cost_config(context TEXT,version INTEGER,at INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(context,version)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS cost_quotes(context TEXT,at INTEGER,bid REAL NOT NULL,ask REAL NOT NULL,session INTEGER NOT NULL,PRIMARY KEY(context,at)) WITHOUT ROWID;`);
   }
   get<T>(key: string, fallback: T): T {
     const row = this.db.prepare("SELECT v FROM state WHERE k=?").get(key) as

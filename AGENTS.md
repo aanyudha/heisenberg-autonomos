@@ -58,3 +58,7 @@ Preserve the mandatory owner-only Git policy and all Section 55 boundaries. Use 
 ## Section 56
 
 Keep SECTION_56.md intact, private and authoritative. Record milestone checks and remaining work in docs/SESSION_HANDOFF.md. Preserve the owner-only Git policy, observer and manual shadow boundaries. Use offline profiles and mocked MT5.
+
+## Section 56 M3.1
+
+Keep dashboard cost revisions, quote samples, aggregate history, audit evidence and screenshots under ignored data/. Use authenticated observer reads, isolated demo mocks and the offline browser preload. Keep raw deals and account identifiers out of Mermaid. Preserve costs.json compatibility and separate gross diagnostics from acceptance. No order, credential change, automatic promotion or modification of risk policy. Stop before M4.

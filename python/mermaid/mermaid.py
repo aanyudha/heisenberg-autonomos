@@ -264,7 +264,7 @@ def simulate_exit(b,i,side,atr,spec,rule):
             if rule=='trailing':
                 stop=max(stop,close-risk)
             continue
-        return dict(**settlement(gain*tick*10000,side,j,spec), hours=j,
+        return dict(**settlement(gain*tick*10000,side,j,spec,b[i+1,0]), hours=j,
                     ambiguous=ambiguous, reason=reason, risk=risk*tick)
 
 

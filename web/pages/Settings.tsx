@@ -69,6 +69,7 @@ function ConfigTable({ rows, en }: { rows: ConfigRow[]; en: boolean }) {
   );
 }
 
+import { Costs } from "../Costs.js";
 export function SettingsPage({
   state,
   sub,
@@ -333,6 +334,7 @@ export function SettingsPage({
     </>
   );
 
+  if (sub === "costs") return <Costs en={en} />;
   if (sub === "diagnostics")
     return (
       <div className="page">

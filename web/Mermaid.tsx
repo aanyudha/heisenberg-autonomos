@@ -6,6 +6,7 @@ import type {
   Decision,
   MermaidStatus,
 } from "../src/mermaid.js";
+import { name as costName } from "./Costs.js";
 import { HistoryPanel } from "./HistoryPanel.js";
 import type { Report, Score } from "../src/mermaid-worker.js";
 
@@ -40,8 +41,8 @@ function CostEvidence({
           {translateStatus(reason, en)} ·{" "}
           {reason.startsWith("COST") || reason === "NO_COST_FILE"
             ? t(
-                "Periksa costs.json di folder data Mermaid. Isi semua asumsi biaya dan lot, lalu validasi dan bandingkan.",
-                "Check costs.json in the Mermaid data folder. Supply all cost assumptions and lot, then validate and compare.",
+                "Buka Pengaturan → Broker & Biaya Transaksi, lalu validasi dan bandingkan.",
+                "Check Settings → Broker & Transaction Costs, then validate and compare.",
               )
             : t(
                 "Periksa pin demo, properti EURUSD dan jam HAObserver. Kumpulkan observasi baru, validasi dan bandingkan.",
@@ -49,17 +50,20 @@ function CostEvidence({
               )}
         </p>
       )}
+      {pricing.configuration && (
+        <p>
+          {costName(pricing.configuration.scenario, en)} · v
+          {pricing.configuration.revision}
+        </p>
+      )}
       {spec && (
         <p>
-          {t(
-            "Estimasi pemilik · pip pulang pergi",
-            "Owner estimate · round-trip pips",
-          )}{" "}
-          · spread {String(spec.spread)} · {t("komisi", "commission")}{" "}
+          {t("Estimasi · pip pulang pergi", "Estimate · round-trip pips")} ·
+          spread {String(spec.spread)} · {t("komisi", "commission")}{" "}
           {String(spec.commission)} · slippage {String(spec.slippage)} ·{" "}
           {t("latensi", "latency")} {String(spec.latency)} · swap BUY / SELL{" "}
-          {String(spec.swapLong)} / {String(spec.swapShort)} pip/h ·{" "}
-          {String(spec.lot)} lot
+          {String(spec.swapLong)} / {String(spec.swapShort)}{" "}
+          {spec.schedule ? "pip/rollover" : "pip/h"} · {String(spec.lot)} lot
         </p>
       )}
       {broker && (
@@ -782,6 +786,58 @@ export function MermaidPanel({
                     )}{" "}
                     · {short(report.evaluation.id)}
                   </p>
+                  {report.evaluation.scenarios && (
+                    <details>
+                      <summary>
+                        {t("Skenario biaya", "Cost scenarios")} · Hold · pip
+                      </summary>
+                      <p>
+                        {t(
+                          "Bruto / biaya / neto / biaya per sinyal / impas per sinyal / penurunan vs bruto (%)",
+                          "Gross / costs / net / cost per signal / break-even per signal / deterioration vs gross (%)",
+                        )}
+                      </p>
+                      {Object.entries(report.evaluation.scenarios).map(
+                        ([scenario, models]) => (
+                          <section key={scenario}>
+                            <h3>
+                              {costName(scenario, en)}{" "}
+                              {["stress", "conservative"].includes(scenario) &&
+                                "× " +
+                                  fmt(
+                                    report.evaluation?.pricing.configuration?.alternatives.find(
+                                      (v) => v.name === scenario,
+                                    )?.factor,
+                                  )}
+                            </h3>
+                            {Object.entries(models).map(([model, v]) => (
+                              <p key={model}>
+                                {model} ·{" "}
+                                {[
+                                  v.gross,
+                                  v.costs,
+                                  v.net,
+                                  v.active ? v.costs / v.active : null,
+                                  v.active ? v.gross / v.active : null,
+                                  v.gross
+                                    ? (100 * (v.gross - v.net)) /
+                                      Math.abs(v.gross)
+                                    : null,
+                                ]
+                                  .map((z) =>
+                                    z == null
+                                      ? costName("UNAVAILABLE", en)
+                                      : fmt(z),
+                                  )
+                                  .join(" / ")}{" "}
+                                · USD {fmt(v.usd)}
+                              </p>
+                            ))}
+                          </section>
+                        ),
+                      )}
+                    </details>
+                  )}
                   <CostEvidence pricing={report.evaluation.pricing} en={en} />
                   {report.exits && !report.evaluation.portfolioReason && (
                     <p>
@@ -794,10 +850,16 @@ export function MermaidPanel({
                   {report.evaluation.portfolioReason && (
                     <p>
                       {t(
-                        "Portofolio belum tersedia. Periksa capitalUSD di costs.json dan properti broker",
-                        "Portfolio unavailable. Check capitalUSD in costs.json and broker properties",
+                        "Portofolio belum tersedia. Periksa modal di pengaturan biaya dan properti broker",
+                        "Portfolio unavailable. Check capital in cost settings and broker properties",
                       )}{" "}
-                      · {report.evaluation.portfolioReason}
+                      ·{" "}
+                      {costName(
+                        report.evaluation.portfolioReason === "CAPITAL_USD"
+                          ? "capitalUSD"
+                          : report.evaluation.portfolioReason,
+                        en,
+                      )}
                     </p>
                   )}
                 </>

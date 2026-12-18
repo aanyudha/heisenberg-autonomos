@@ -60,10 +60,25 @@ def normalize(broker, owner, symbol):
     return s
 
 
-def settlement(executable_pips, side, hours, s):
+def rollovers(start, hours, schedule):
+    # H1 simulation uses (entry, exit] UTC boundaries and an explicit owner calendar.
+    if not schedule:
+        return hours
+    hour, triple = schedule
+    units = 0
+    for n in range(1, hours+1):
+        boundary = time.gmtime(start/1000+n*3600)
+        day = (boundary.tm_wday+1) % 7
+        if boundary.tm_hour == hour and day in (1,2,3,4,5):
+            units += 3 if day == triple else 1
+    return units
+
+
+def settlement(executable_pips, side, hours, s, start=None):
     """Entry/exit already cross bid/ask exactly once. Swap is signed hourly debit."""
     swap = s['swap']
     rate = swap['long' if side > 0 else 'short'] if isinstance(swap, dict) else swap
+    hours = rollovers(start, hours, s.get("schedule"))
     fees = s['commission'] + s['latency'] + s['slippage'] + rate * hours
     net = executable_pips - fees
     gross = executable_pips + s['spread']

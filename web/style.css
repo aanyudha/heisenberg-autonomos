@@ -1926,15 +1926,128 @@ html {
 
 .incident-tabs {
   display: grid;
-  grid-template-columns: repeat(4,minmax(0,1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 8px;
 }
-.incident-tabs button { font-size: 12px; padding: 6px 2px; white-space: normal; }
-.incident-tabs [aria-pressed=true] { border-color: var(--accent-strong); color: var(--accent-strong); }
-.notif-item {overflow-wrap:anywhere;}
-.notif-item small {display:block; margin: 4px 0;}
-.notif-list {min-height:0;}
+.incident-tabs button {
+  font-size: 12px;
+  padding: 6px 2px;
+  white-space: normal;
+}
+.incident-tabs [aria-pressed="true"] {
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+}
+.notif-item {
+  overflow-wrap: anywhere;
+}
+.notif-item small {
+  display: block;
+  margin: 4px 0;
+}
+.notif-list {
+  min-height: 0;
+}
 @media (max-width: 600px) {
-  .notif-panel {top: 104px; max-height: calc(100dvh - 178px);}
+  .notif-panel {
+    top: 104px;
+    max-height: calc(100dvh - 178px);
+  }
+}
+
+.costs,
+.cost-panel {
+  overflow-wrap: anywhere;
+}
+.costs h2,
+.cost-panel h2 {
+  font-size: 1.08rem;
+  margin: 0;
+}
+.costs p,
+.cost-panel p {
+  line-height: 1.55;
+}
+.costs small,
+.cost-panel small {
+  color: var(--muted);
+  display: block;
+}
+.cost-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.cost-grid > div {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+  min-width: 0;
+  font-size: 13px;
+}
+.cost-grid strong {
+  display: block;
+  color: var(--accent);
+  font-size: 14px;
+  margin: 4px 0;
+}
+.costs label {
+  display: grid;
+  gap: 6px;
+  align-content: end;
+  font-size: 13px;
+  max-width: 380px;
+}
+.costs input:not([type="checkbox"]),
+.costs select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.costs label:has([type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.cost-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.cost-actions button {
+  max-width: 100%;
+  white-space: normal;
+}
+.costs [role="status"],
+.costs [aria-live] {
+  color: var(--warning);
+}
+.cost-panel a {
+  color: var(--accent);
+}
+.costs summary {
+  cursor: pointer;
+  color: var(--info);
+}
+
+@media (max-width: 520px) {
+  .cost-panel .cost-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .cost-panel .cost-grid > div {
+    padding: 8px;
+  }
+  .cost-panel .cost-grid strong {
+    font-size: 12px;
+  }
+  .cost-panel p {
+    font-size: 13px;
+  }
+  .costs .cost-grid:not(:has(label)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

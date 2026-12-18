@@ -52,6 +52,19 @@ export type Evaluation = {
   paths?: PathRow[];
   exits: Report["exits"];
   portfolioReason?: string;
+  scenarios?: Record<
+    string,
+    Record<
+      string,
+      {
+        gross: number;
+        costs: number;
+        net: number;
+        active: number;
+        usd: number | null;
+      }
+    >
+  >;
 };
 export type Report = {
   evaluation?: Evaluation;
@@ -93,6 +106,12 @@ export type Health = {
   integrity: boolean;
 };
 export type Pricing = {
+  configuration?: {
+    revision: number;
+    scenario: string;
+    alternatives: { name: string; factor: number }[];
+    sources: Record<string, string>;
+  };
   broker?: Record<string, string | number | boolean | null> | null;
   spec?: Record<string, unknown>;
   reason?: string;

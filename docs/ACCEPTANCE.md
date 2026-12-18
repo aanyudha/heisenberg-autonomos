@@ -60,3 +60,7 @@ Check stored versus bounded input counts and the H1 partition. Reproduce missing
 ## Section 55.2
 
 Reproduce simultaneous clock, identity and session errors using a mock. Check each ID survives another failed poll, an unrelated successful job, acknowledgement and a database reopen. Confirm resolved entries retain their original timestamps and a new failure starts a new episode. Check that the journal still contains the original failure and alert. In a fresh browser profile disconnect only the local stream, switch languages with the notification center open, and verify acknowledgement cannot reset the emergency latch.
+
+## Section 56 M3.1
+
+In a fresh offline profile, verify unauthorized reads fail. Confirm initial missing costs block B, import the version 1 fixture, compare, change a fee through Settings and compare again. Require different evaluation IDs with identical candidate and dataset hashes. Restore the prior configuration. Verify owner overrides, insufficient history, signed rollover, risk and margin refusals, stale samples and pin isolation. Check English and Indonesian layouts and independent sequential reasons. The diagnostic gross series has no acceptance authority. Real broker execution quality remains unverified.
