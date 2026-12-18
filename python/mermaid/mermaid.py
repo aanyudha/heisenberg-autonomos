@@ -20,8 +20,15 @@ SEED = 54
 SPEC = dict(spread=.5, commission=.7, slippage=.1, latency=.2, swap=0., tick=.00001,
             lot=.01, step=.01, minimum=.01, maximum=100., tickValue=1.)
 PARAM = dict(seed=54, logisticIterations=500, trees=64, depth=5, leaf=10, iterations=50,
-             nodes=7, ema=[20,50], rsi=[14,30,70], atr=14, warmup=200, horizon=1,
-             stopATR=1.5, targetR=2, timeout=6, votes=2, price="bid close")
+             nodes=7, ema=[20,50], rsi=[14,30,70], atr=14, warmup=200, horizon=6,
+             stopATR=1.5, targetR=2, timeout=6, votes=2, price="bid close",
+             label="triple-barrier net")
+# Labels and A metrics are the simulated trade itself (SL stopATR, TP targetR,
+# timeout H1, stop first on ambiguous bars). Before Section 60 they were the
+# next H1 open-to-close move, which the trade never realised.
+LABEL = PARAM['label']
+SESSIONS = (('asia',0,7),('london',7,12),('overlap',12,16),('newYork',16,21),('late',21,24))
+EXITS = ('target','stop','gap','timeout')
 VERSIONS = dict(python=sys.version.split()[0], sklearn=sklearn.__version__, numpy=np.__version__)
 
 
@@ -150,6 +157,101 @@ def targets(b,x,valid,cost):
     move=(b[i+1,4]-b[i+1,1])*10000
     y=np.where(move>cost,1,np.where(move < -cost,-1,0))
     return x[i],y,move,b[i,0]+HOUR,i
+
+
+def full_paths(b,i):
+    """Decisions whose six following H1 bars exist and are consecutive."""
+    i=np.asarray(i,dtype=int)
+    run=np.r_[0,np.cumsum(np.diff(b[:,0])==HOUR)]
+    ok=i+6<len(b)
+    ok[ok]=run[i[ok]+6]-run[i[ok]]==6
+    return ok
+
+
+def trade_outcome(b,j,spec,atr=None):
+    """BUY and SELL results of the trade decided after H1 bar j, or None.
+
+    Entry at the open of bar j+1, risk stopATR x ATR of bar j (known at the
+    decision), executable prices cross the spread once. None while the six
+    bars are not all closed or the path has a session gap."""
+    if not full_paths(b,[j])[0]:
+        return None
+    if atr is None:
+        atr=indicators(b[:j+1])[:,3]
+    return [simulate_exit(b,j,side,atr[j],spec,'hold') for side in (-1,1)]
+
+
+def trade_targets(b,x,valid,spec):
+    """Triple-barrier labels from the simulated trade itself.
+
+    y=1 when the BUY trade ends with positive net pips, y=-1 when the SELL
+    trade does, else 0. With costs and stop-first both cannot be positive.
+    The outcome table keeps both sides so any action can be scored."""
+    i=np.flatnonzero(valid[:-1] & (np.diff(b[:,0])==HOUR))
+    i=i[full_paths(b,i)]
+    atr=indicators(b)[:,3]
+    net=np.zeros((len(i),2)); gross=np.zeros((len(i),2))
+    hours=np.zeros((len(i),2),dtype=int); ambiguous=np.zeros((len(i),2),dtype=bool)
+    reason=np.empty((len(i),2),dtype=object)
+    for n,j in enumerate(i):
+        for s,r in enumerate(trade_outcome(b,j,spec,atr)):
+            net[n,s],gross[n,s],hours[n,s]=r['net'],r['gross'],r['hours']
+            ambiguous[n,s],reason[n,s]=r['ambiguous'],r['reason']
+    y=np.where(net[:,1]>0,1,np.where(net[:,0]>0,-1,0))
+    t=b[i,0]+HOUR
+    out=dict(net=net,gross=gross,hours=hours,ambiguous=ambiguous,reason=reason,y=y,t=t,
+             move=(b[i+1,4]-b[i+1,1])*10000 if len(i) else np.zeros(0))
+    return x[i],y,out,t,i
+
+
+def _pf(p):
+    loss=-p[p<0].sum()
+    return float(p[p>0].sum()/loss) if loss else None
+
+
+def _mean(p):
+    return float(p.mean()) if len(p) else None
+
+
+def trade_metrics(actions,out,rows=None):
+    """Scores of simulated trades plus the baselines needed to read them.
+
+    precision is the share of signals whose own trade ended with positive net
+    pips. baseline is a random side on the same bars: its precision, net per
+    trade and profit factor. gross figures exclude every cost."""
+    a=np.asarray(actions,dtype=int)
+    r=np.arange(len(a)) if rows is None else np.asarray(rows,dtype=int)
+    col=(a>0).astype(int)
+    active=a!=0
+    net=np.where(active,out['net'][r,col],0.)
+    gross=np.where(active,out['gross'][r,col],0.)
+    y=out['y'][r]
+    base=scores(a,net,y)
+    both,bothGross=out['net'][r][active],out['gross'][r][active]
+    n=int(active.sum())
+    hour=(out['t'][r]//HOUR)%24
+    reason=out['reason'][r,col]
+
+    def part(mask):
+        mask=mask&active
+        return dict(trades=int(mask.sum()),
+                    precision=float((a[mask]==y[mask]).mean()) if mask.any() else None,
+                    mean_per_trade=_mean(net[mask]),profitFactor=_pf(net[mask]),
+                    grossProfitFactor=_pf(gross[mask]))
+    base.update(
+        basis=LABEL,
+        grossProfitFactor=_pf(gross[active]),gross_per_trade=_mean(gross[active]),
+        cost_per_trade=_mean((gross-net)[active]),
+        tradeStandardError=float(net[active].std(ddof=1)/np.sqrt(n)) if n>1 else None,
+        baseline=dict(precision=float(((both>0).sum(1)/2).mean()) if n else None,
+                      mean_per_trade=_mean(both.ravel()),profitFactor=_pf(both.ravel()),
+                      grossProfitFactor=_pf(bothGross.ravel())),
+        sides=dict(BUY=part(a>0),SELL=part(a<0)),
+        sessions={k:part((hour>=lo)&(hour<hi)) for k,lo,hi in SESSIONS},
+        exits={k:dict(share=float((reason[active]==k).mean()) if n else None,
+                      mean=_mean(net[active&(reason==k)])) for k in EXITS},
+        ambiguous=int(out['ambiguous'][r,col][active].sum()))
+    return base
 
 
 def dataset(b,cost):
@@ -343,11 +445,14 @@ def windows(t, horizon):
 
 def experiment(b,joined,cost,source,spec=None,progress=lambda _:None):
     raw,valid,names=joined
-    x,y,move,t,i=targets(b,raw,valid,cost)
+    # Without an explicit contract (observed A) labels use the fixed default
+    # contract, so owner cost revisions never change labels or lineage.
+    label_spec=spec if spec else SPEC
+    x,y,out,t,i=trade_targets(b,raw,valid,label_spec)
     if len(b)<600 or len(x)<350:
         raise ValueError('INSUFFICIENT_DATA')
-    # Purge the maximum possible exit horizon for B, one hour for A alone.
-    ends,development,hold=windows(t,6 if spec else 1)
+    # Every label can depend on six H1 bars after the decision. Purge them.
+    ends,development,hold=windows(t,PARAM['horizon'])
     folds,pooled,actual=[],{},[]
     splits=list(TimeSeriesSplit(n_splits=4).split(development))+[(development,hold)]
     with threadpool_limits(limits=1):
@@ -363,10 +468,10 @@ def experiment(b,joined,cost,source,spec=None,progress=lambda _:None):
                 testClasses=[int((y[test]==k).sum()) for k in (-1,0,1)],
                 last_train_outcome_ms=int(ends[train[-1]]),
                 first_test_decision_ms=int(t[test[0]]),last_test_decision_ms=int(t[test[-1]]),
-                scores={k:metrics(a,move[test],cost) for k,a in votes.items()})
+                scores={k:trade_metrics(a,out,test) for k,a in votes.items()})
             progress(20+index*14)
             if index<4:
-                actual.extend(move[test])
+                actual.extend(test)
                 for k,a in votes.items():
                     pooled.setdefault(k,[]).extend(a)
                 folds.append(result)
@@ -377,7 +482,12 @@ def experiment(b,joined,cost,source,spec=None,progress=lambda _:None):
     importance=sorted(zip(names,models['forest'].feature_importances_.tolist()),key=lambda a:-a[1])[:10]
     report=dict(name='Mermaid',version=1,source=source,execution_allowed=False,libraries=VERSIONS,
         features=names,params=PARAM,cost_pips=cost,contract=spec,folds=folds,holdout=result,
-        combined={k:metrics(np.array(a),np.array(actual),cost) for k,a in pooled.items()},
+        basis=dict(label=LABEL,metric='simulated trade net pips',stopATR=PARAM['stopATR'],
+                   targetR=PARAM['targetR'],timeoutH1=PARAM['timeout'],ambiguous='stop first',
+                   costPips=float(sum(label_spec[k] for k in ('spread','commission','slippage','latency'))),
+                   costSource='contract' if spec else 'default contract, not measured',
+                   classes=[int((y==k).sum()) for k in (-1,0,1)]),
+        combined={k:trade_metrics(np.array(a),out,np.array(actual,dtype=int)) for k,a in pooled.items()},
         exits=benchmark_b(b,i[hold],votes,spec),importance=importance)
     return report,artifact
 

@@ -236,7 +236,8 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
   expect((await status()).counts.predictions).toBe(1);
   await click("+1 H1");
   await completed("advance");
-  expect((await status()).counts.outcomes).toBe(1);
+  // Triple-barrier: the outcome waits for the six-bar trade to close.
+  expect((await status()).counts.outcomes).toBe(0);
   await expect(page.getByText(/Suara model/).first()).toBeVisible();
   await page.screenshot({
     path: "data/browser-" + process.env.HA_RUN_ID + "/mermaid-mobile.png",
@@ -245,6 +246,16 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+  // Triple-barrier labels mature six H1 after the decision: +24 H1 resolves
+  // the first outcome but yields fewer than the 24 new matured labels that an
+  // automatic retrain requires, so a second +24 H1 triggers it.
+  await click("+24 H1");
+  await expect
+    .poll(async () => (await status()).counts.outcomes, { timeout: 60000 })
+    .toBeGreaterThanOrEqual(1);
+  await expect
+    .poll(async () => (await status()).job?.end ?? null, { timeout: 60000 })
+    .not.toBeNull();
   await click("+24 H1");
   await completed("train");
   const state = await status();
@@ -272,7 +283,8 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
     .getByRole("button", { name: "Mermaid Logic", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: /3 prediksi · 2 hasil/ }),
+    // predict, +1, +24, +24: four predictions; the last six-bar trade is open.
+    page.getByRole("heading", { name: /4 prediksi · 3 hasil/ }),
   ).toBeVisible();
   await click("Memori");
   await expect(page.getByLabel("Impor catatan")).toBeVisible();
@@ -620,11 +632,19 @@ test("responsive navigation and preferences", async ({ page }) => {
   await expect(page.getByRole("dialog")).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
-  for (const name of ["Trading", "Mermaid Logic", "Laporan", "Pengaturan"]) {
+  for (const [name, slug] of [
+    ["Trading", "trading"],
+    ["Mermaid Logic", "mermaid"],
+    ["Laporan", "reports"],
+    ["Pengaturan", "settings"],
+  ]) {
     await page
       .locator(".mobile-nav")
       .getByRole("button", { name, exact: true })
       .click();
+    // Collect the tabs only after the new section rendered; otherwise the
+    // previous section's tab list (Pengaturan has 12, Trading 11) is read.
+    await expect(page).toHaveURL(new RegExp("#/" + slug + "/"));
     const tabs = page.locator(".section-tabs button");
     await expect(tabs.first()).toHaveAttribute("aria-current", "page");
     for (const tab of await tabs.all()) {

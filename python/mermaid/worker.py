@@ -164,13 +164,19 @@ def merge_history(prior, hist, projection=None):
     return merged
 
 
-def reasons(b, valid):
-    """Partition every rejected decision slot: warmup, gap, then frames."""
+def reasons(b, valid, usable=None):
+    """Partition every rejected decision slot: warmup, gap, frames, then path.
+
+    path counts valid decisions whose six-bar trade has not closed yet or
+    crosses a session gap, so the simulated outcome (the label) is unknown."""
     warm = np.arange(len(b) - 1) < 199
     gap = np.diff(b[:, 0]) != m.HOUR
-    return dict(warmup=int(warm.sum()),
-                gap=int((~warm & gap).sum()),
-                frames=int((~warm & ~gap & ~valid[:-1]).sum()))
+    out = dict(warmup=int(warm.sum()),
+               gap=int((~warm & gap).sum()),
+               frames=int((~warm & ~gap & ~valid[:-1]).sum()))
+    if usable is not None:
+        out['path'] = int((~warm & ~gap & valid[:-1]).sum()) - usable
+    return out
 
 
 def inputs(audit=None):
@@ -324,7 +330,7 @@ def replay(model, pricing, model_hash):
     if names!=model['features'] or set(frames)!=set(m.PERIOD):
         evaluation['reason']='FEATURE_MISMATCH'
         return finish()
-    _,_,_,t,idx=m.targets(b,x,valid,model['cost'])
+    _,_,_,t,idx=m.trade_targets(b,x,valid,m.SPEC)
     hold=idx[int(len(t)*.8):]
     actions=m.predict(model['weights'],x[hold],names)
     paths=[]
@@ -381,7 +387,8 @@ def run():
         if SOURCE=='observed':
             valid &= ~mask
     cost=sum(spec[k] for k in ('spread','commission','latency','slippage','swap')) if spec else m.COST
-    _,y,move,t,idx=m.targets(b,x,valid,cost)
+    label_spec=spec if spec else m.SPEC
+    _,y,out,t,idx=m.trade_targets(b,x,valid,label_spec)
     gaps=np.diff(b[:,0])
     stamp=int(b[-1,0]+m.HOUR)
     fingerprint=m.digest([raw,spec,clock,original,REQ['workspace'],m.PARAM])
@@ -402,13 +409,13 @@ def run():
               rows=len(b),classified=len(b)-1,usable=len(y),matured=int((t>=REQ.get('since',0)).sum()),rejected=len(b)-1-len(y),cost=cost,contract=spec,
               classes=[int((y==k).sum()) for k in (-1,0,1)],missing=sorted(set(m.PERIOD)-set(frames)),
               gaps=int((gaps>m.HOUR).sum()),longGaps=int((gaps>=40*m.HOUR).sum()),
-              reasons=reasons(b,valid),missingByFrame=missing_by_frame,flat=int((b[199:-1,2]==b[199:-1,3]).sum()),
+              reasons=reasons(b,valid,len(y)),label=m.LABEL,missingByFrame=missing_by_frame,flat=int((b[199:-1,2]==b[199:-1,3]).sum()),
               ready=bool(len(b)>=600 and len(y)>=350 and len(set(y.tolist()))>=2),
               latest=bool(valid[-1]),workspace=REQ['workspace'],basis='EURUSD H1 bid')
     audit.update(pending=1,missingSlots=int(np.maximum(0,np.floor(gaps/m.HOUR)-1).sum()),
                  irregular=int((gaps%m.HOUR!=0).sum()))
     if info['ready']:
-        _,dev,hold=m.windows(t,6 if spec else 1)
+        _,dev,hold=m.windows(t,m.PARAM['horizon'])
         audit.update(purged=len(t)-len(dev)-len(hold),holdout=len(hold),
                      unscored=len(dev)//5+len(dev)%5)
     if SOURCE=='observed':
@@ -444,6 +451,9 @@ def run():
             result['evaluation']=evaluation
             report.update(contract=contract_spec,exits=evaluation['exits'],
                           evaluationId=evaluation['id'],exitReason=evaluation['reason'])
+        if not report.get('exits'):
+            # A is scored with the default contract. Measured costs (B) were not applied.
+            report['warnings']=['EXITS_NOT_EVALUATED']
         save(DATA/(model_id+'.report.json'),report)
         result.update(report=report,hash=sha)
     if op in ('compare','evaluate','predict','collect') and model:
@@ -467,7 +477,7 @@ def run():
                 for name,obj in [('candidate',model),('champion',active)]:
                     if obj:
                         v=m.predict(obj['weights'],x[idx[ok]],names)['majority']
-                        result['forward'][name]=m.metrics(v,move[ok],cost)
+                        result['forward'][name]=m.trade_metrics(v,out,np.flatnonzero(ok))
         if op in ('collect','predict') and valid[-1] and stamp>=model['until']:
             votes=m.predict(model['weights'],x[[-1]],names)
             action=int(votes['majority'][0])
@@ -475,13 +485,25 @@ def run():
             z=np.divide(x[-1]-model['center'],model['std'],out=np.zeros(len(names)),where=np.array(model['std'])>1e-9)
             result['prediction']=dict(at=stamp,action=action,trend=direction,rsi=float(x[-1,3]),
                 votes=[int(votes[k][0]) for k in ('logistic','forest','boosting')],
-                cost=cost,drift=bool(np.mean(np.abs(z)>3)>.2),next=stamp+m.HOUR)
+                cost=cost,drift=bool(np.mean(np.abs(z)>3)>.2),label=m.LABEL,
+                next=stamp+m.PARAM['horizon']*m.HOUR)
     if SOURCE=='observed' and op=='compare' and model:
         result['evaluation']=replay(model,info['pricing'],ref['hash'])
     if op in ('collect','predict','evaluate'):
         # Matured labels only. The parent links them to saved forecasts by target opening.
         wanted=set(REQ.get('pending',[]))
-        result['outcomes']=[[int(row[0]),float((row[4]-row[1])*10000)] for row in b if row[0] in wanted]
+        # [opening, H1 move] for legacy decisions, plus the net pips of the
+        # simulated SELL and BUY once the six-bar trade has closed.
+        result['outcomes']=[]
+        atr=m.indicators(b)[:,3]
+        for k,row in enumerate(b):
+            if row[0] not in wanted or k<1:
+                continue
+            item=[int(row[0]),float((row[4]-row[1])*10000)]
+            trade=m.trade_outcome(b,k-1,label_spec,atr)
+            if trade:
+                item.extend(float(r['net']) for r in trade)
+            result['outcomes'].append(item)
     return result
 
 

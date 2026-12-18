@@ -74,3 +74,11 @@ Ringkasan, Data & Indikator, serta Perbandingan Model menampilkan kesiapan data 
 - TRADING_MODE adalah pengaturan operasional dan tidak membatalkan model. Kompatibilitas memeriksa sidik jari workspace.json, parameter strategi, berkas model (lokasi, SHA-256, schema, sumber, versi Python dan pustaka) dan menampilkan nilai diharapkan dan aktual di Mermaid Logic. Warna dan label peran juga termasuk sidik jari; mengubahnya memerlukan kandidat baru.
 - Tanpa model yang disetujui, kandidat yang sudah dibandingkan dan kompatibel menghasilkan prediksi bayangan berlabel "Candidate research only". Jumlah prediksi dan hasil riset terpisah dari model yang disetujui. Promosi tetap manual.
 - Frame D1 dan H4 tidak lagi ditolak karena jeda akhir pekan atau libur. Bar dianggap hilang hanya bila pasar diperdagangkan (ada H1) dalam jendela yang seharusnya sudah tutup. M30, M15 dan M5 tetap memakai aturan sebelumnya. Penolakan karena kedalaman histori frame kecil tetap berlaku.
+
+## Section 60 · Label triple-barrier
+
+- Label dan skor A sekarang adalah hasil trade simulasi itu sendiri: entry di open H1 berikutnya, SL 1,5 ATR, TP 2R, maksimal 6 H1, stop dulu bila bar ambigu. Label 1 bila BUY berakhir dengan pip bersih positif, -1 bila SELL, selain itu 0. Presisi = porsi sinyal yang trade-nya untung bersih.
+- Label observed memakai kontrak default tetap (spread 0,5, komisi 0,7, slippage 0,1, latency 0,2 pip) agar revisi biaya pemilik tidak mengubah label atau lineage. Biaya terukur dipakai di evaluasi B (Bandingkan).
+- Purging memakai horizon 6 H1. Keputusan yang trade 6 H1-nya belum selesai atau melewati jeda sesi dicatat sebagai alasan `path`, bukan sampel.
+- Laporan memuat presisi dan PF arah acak pada bar yang sama, PF kotor (tanpa biaya), SE per sinyal, serta rincian arah, sesi dan cara keluar. Rincian hanya diagnosis; filter sesi atau arah tidak boleh diturunkan dari data uji yang sama.
+- PARAM berubah (horizon 6, label), sehingga kandidat lama berlabel 1 H1 ditolak sebagai `MODEL_INCOMPATIBLE`. Berkas dan laporannya tetap disimpan. Prediksi bayangan triple-barrier baru dinilai setelah trade 6 H1-nya selesai.

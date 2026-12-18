@@ -25,6 +25,29 @@ export type Score = {
   standardError: number | null;
   mean_per_trade: number | null;
   max_closed_drawdown_pips: number;
+  // Triple-barrier reports (Section 60 follow-up). Absent in legacy reports.
+  basis?: string;
+  grossProfitFactor?: number | null;
+  gross_per_trade?: number | null;
+  cost_per_trade?: number | null;
+  tradeStandardError?: number | null;
+  baseline?: {
+    precision: number | null;
+    mean_per_trade: number | null;
+    profitFactor: number | null;
+    grossProfitFactor: number | null;
+  };
+  sides?: Record<string, Slice>;
+  sessions?: Record<string, Slice>;
+  exits?: Record<string, { share: number | null; mean: number | null }>;
+  ambiguous?: number;
+};
+export type Slice = {
+  trades: number;
+  precision: number | null;
+  mean_per_trade: number | null;
+  profitFactor: number | null;
+  grossProfitFactor: number | null;
 };
 export type WindowScore = {
   train_n: number;
@@ -68,6 +91,19 @@ export type Evaluation = {
 };
 export type Report = {
   evaluation?: Evaluation;
+  basis?: {
+    label: string;
+    metric: string;
+    stopATR: number;
+    targetR: number;
+    timeoutH1: number;
+    ambiguous: string;
+    costPips: number;
+    costSource: string;
+    classes: number[];
+  };
+  warnings?: string[];
+  exitReason?: string | null;
   folds: WindowScore[];
   holdout: WindowScore;
   importance: [string, number][];
@@ -149,7 +185,8 @@ export type Info = {
   rejected: number;
   missingByFrame?: Record<string, number>;
   flat?: number;
-  reasons?: { warmup: number; gap: number; frames: number };
+  reasons?: { warmup: number; gap: number; frames: number; path?: number };
+  label?: string;
   total?: number;
   classified?: number;
   gaps: number;
@@ -174,6 +211,8 @@ export type Prediction = {
   votes: number[];
   action: number;
   trend: number;
+  // "triple-barrier net": scored by the simulated six-bar trade.
+  label?: string;
 };
 export type Reply = {
   evaluation?: Evaluation;
@@ -184,7 +223,8 @@ export type Reply = {
   report?: Report;
   hash?: string;
   prediction?: Prediction;
-  outcomes?: [number, number][];
+  // [opening, H1 move] plus SELL and BUY net pips once the trade closed.
+  outcomes?: number[][];
   forward?: { n: number; candidate?: Score; champion?: Score };
 };
 let locked = false;
@@ -322,7 +362,11 @@ export async function worker(
                 if (
                   p &&
                   (p.at !== r.info?.last ||
-                    p.next !== p.at + 3600000 ||
+                    // Legacy predictions mature after one H1, triple-barrier
+                    // predictions after their six-bar trade.
+                    (p.label !== undefined && p.label !== "triple-barrier net") ||
+                    p.next !==
+                      p.at + (p.label === undefined ? 1 : 6) * 3600000 ||
                     p.votes.length !== 3 ||
                     ![p.action, p.trend, ...p.votes].every((x) =>
                       [-1, 0, 1].includes(x),

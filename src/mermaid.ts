@@ -45,6 +45,7 @@ export const workspace = createHash("sha256")
   .update(JSON.stringify(template))
   .digest("hex");
 const hour = 3600000;
+export const TRADE_LABEL = "triple-barrier net";
 type Version = {
   id: string;
   hash: string;
@@ -1064,14 +1065,25 @@ export class Mermaid {
         outcomes: 0,
       });
     const pending = this.decisions(key, true);
-    for (const [at, move] of r.outcomes ?? []) {
+    for (const [at, move, sell, buy] of r.outcomes ?? []) {
       const prev = pending.find((d) => d.at === at);
       if (!prev || !Number.isFinite(move)) continue;
+      // Triple-barrier decisions are scored by their own simulated trade and
+      // stay pending until its six bars have closed. Legacy decisions keep
+      // the next-H1 move minus cost.
+      const trade = prev.label === TRADE_LABEL;
+      if (trade && !(Number.isFinite(sell) && Number.isFinite(buy))) continue;
       const row = {
         ...prev,
         resolved: Date.now(),
         move,
-        pips: prev.action ? prev.action * move - prev.cost : 0,
+        pips: !prev.action
+          ? 0
+          : trade
+            ? prev.action > 0
+              ? buy
+              : sell
+            : prev.action * move - prev.cost,
       };
       if (
         s.db
@@ -1127,7 +1139,10 @@ export class Mermaid {
         votes +
         ". " +
         (p.action ? "Dua atau lebih searah." : "Tidak ada dua suara searah.") +
-        " Tanpa probabilitas terkalibrasi. Evaluasi saat H1 berikutnya tutup.";
+        " Tanpa probabilitas terkalibrasi. " +
+        (p.label === TRADE_LABEL
+          ? "Dinilai dari trade simulasi SL 1,5 ATR, TP 2R, maksimal 6 H1."
+          : "Evaluasi saat H1 berikutnya tutup.");
       const d: Decision = {
         ...p,
         message:

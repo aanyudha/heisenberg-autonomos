@@ -450,4 +450,31 @@ describe("M4/M7 Mermaid compatibility and research separation", () => {
     expect(m.counts).toEqual({ predictions: 1, outcomes: 0 });
     expect(m.researchCounts).toEqual({ predictions: 1, outcomes: 1 });
   });
+  it("scores triple-barrier decisions by their own trade, only once it closed", async () => {
+    const { Mermaid } = await import("../src/mermaid.js");
+    const s = fresh();
+    const { id } = await setup(s);
+    const engine = new Mermaid(s);
+    type St = Parameters<typeof engine.reconcile>[1];
+    type Rp = Parameters<typeof engine.reconcile>[2];
+    const st = s.get<St>("ml:observed", null!);
+    const at = 3600000;
+    const reply = (outcomes: number[][], action = -1) =>
+      ({
+        health: { python: "3.14.3", libraries, heartbeat: true, integrity: true },
+        prediction: { at, next: at + 6 * 3600000, cost: 1.5, rsi: 45, drift: false, votes: [-1, -1, 0], action, trend: -1, label: "triple-barrier net" },
+        outcomes,
+      }) as unknown as Rp;
+    engine.reconcile("synthetic", st, reply([]));
+    const message = s.get<{ message: string }>("ml:latest:synthetic", null!).message;
+    expect(message).toMatch(/trade simulasi SL 1,5 ATR, TP 2R/);
+    // Next H1 closed, the six-bar trade not yet: still pending.
+    engine.reconcile("synthetic", st, { ...reply([[at, -4]]), prediction: undefined } as Rp);
+    expect(s.get("ml:research:synthetic", null)).toEqual({ predictions: 1, outcomes: 0 });
+    // Trade closed: SELL net (index 2) is used, never the H1 move minus cost.
+    engine.reconcile("synthetic", st, { ...reply([[at, -4, 7.25, -9.5]]), prediction: undefined } as Rp);
+    expect(s.get("ml:research:synthetic", null)).toEqual({ predictions: 1, outcomes: 1 });
+    expect(s.get("ml:latest:synthetic", null)).toMatchObject({ pips: 7.25, move: -4 });
+    void id;
+  });
 });

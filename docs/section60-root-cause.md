@@ -107,3 +107,16 @@ Owner installed the recompiled HAObserver. Diagnostics then showed "Chart eviden
 - Secondary: `mql5/HAWorkspace.mq5:107` compared `captured` (TimeGMT) with `started` (TimeCurrent, server time +7200 s), so for the first two hours after a service start the screenshots were retaken on every poll. Harmless for correctness, wasteful.
 - Fix: capture time is compared with `inspection.clock.checkedAt`, the local check time of the same poll (`src/analysis.ts`), with the same 1000 ms lead tolerance and period + 300 s age limit. HAObserver/HAWorkspace keep a separate `startedGmt`.
 - Evidence: test "judges capture time against the poll check time" — VERIFIED-SYNTHETIC. 30 read-only live polls 2026-12-19 (`data/s60-chartcheck-after-30.json`): new rule 0 conflicts, all six frames values/viewport `verified`; the old rule would have flagged 17 of 30 polls (all six frames whenever tick age > ~1 s) — VERIFIED-LIVE. MQL5 compiles 0 errors / 0 warnings in `data/s60-mql`; the `startedGmt` service change is not installed — NOT VERIFIED.
+
+## RC11 — Candidate 17cd1ca1 loses in walk-forward and holdout (2026-12-19)
+
+Measured by replaying the training-time code (9669c5b) on dataset `e55c94d7…`; reproduction matches the stored report exactly (`data/s60-mermaid-17cd1ca1-diagnosis.json`).
+
+- The owner cost configuration was blocked (`COST_COMMISSION`, `src/cost-store.ts:354`), so the worker used `spec=None` and the default 1.5 pip (`python/mermaid/worker.py:273-274,383`); `benchmark_b` returned None (`python/mermaid/mermaid.py:301`). The SL/TP/timeout trade was never simulated for this candidate.
+- Reported PF and pip/signal were the next H1 open→close move minus 1.5 pip (`mermaid.py:150,165`), labels were that move beyond the cost (`mermaid.py:151`). Break-even precision for that metric is 0.52–0.55, not 0.33.
+- Precision equalled a random side on the same bars (WF 0.37–0.39 vs 0.37–0.39; holdout 0.39–0.43 vs 0.39–0.41), direction accuracy 0.47–0.51, gross PF 0.92–1.11: no edge; the loss is the cost.
+- Costs were deducted once; bid/ask crossing is correct. Ambiguous bars 0–1.1 %, impact ≤ 0.19 pip/trade. In a diagnostic SL/TP simulation 47–59 % of trades timed out; only 15–23 % of one-bar label hits reached the target.
+
+Correction (owner-approved proposals 2 and 3): triple-barrier labels from the simulated trade itself (default contract for observed A), purge horizon 6 H1, `path` rejection reason, trade-based A metrics with random-side baseline, gross PF, SE per signal and side/session/exit breakdowns, explicit legacy and "B not evaluated" notices in Mermaid Logic, shadow outcomes scored by the closed six-bar trade. Tests: `TripleBarrierTests` (5), reconcile test in `tests/section60.test.ts` — VERIFIED-SYNTHETIC.
+
+Isolated retrain on a copy of the owner data (root `data/browser-s60tb`, no bridge): candidate `0d027b39`, 3765 usable samples (path 170), classes sell/neutral/buy 1725/585/1455. Majority walk-forward precision 0.412 vs random 0.419, PF 0.80 vs 0.79, gross PF 1.03 vs 1.02; holdout precision 0.443 vs 0.436, PF 0.93 vs 0.92. Still no edge over a random side. Forest holdout PF 1.20 (+1.31 ± 0.62 pip/signal) contradicts its walk-forward (0.75) and is one of six models: not evidence. Not promoted; not registered in the live database.

@@ -80,9 +80,85 @@ class IntegrationTests(unittest.TestCase):
             frames={k:np.asarray(v,float) for k,v in m.simulation(2400).items()}
             bh=frames['H1']
             _,v,_=m.join(frames)
-            y=m.targets(bh,np.zeros((len(bh),1)),v,m.COST)[1]
-            r=w.reasons(bh,v)
+            y=m.trade_targets(bh,np.zeros((len(bh),1)),v,m.SPEC)[1]
+            r=w.reasons(bh,v,len(y))
             self.assertEqual(sum(r.values()),len(bh)-1-len(y))
+            self.assertGreaterEqual(r['path'],5)  # last five decisions still open
+
+
+class TripleBarrierTests(unittest.TestCase):
+    """Labels and A scores are the simulated SL/TP/timeout trade itself."""
+
+    def setUp(self):
+        self.frames={k:np.asarray(v,float) for k,v in m.simulation(2400).items()}
+        self.b=self.frames['H1']
+        self.x,self.v,_=m.join(self.frames)
+
+    def test_label_is_the_sign_of_the_simulated_trade(self):
+        x,y,out,t,i=m.trade_targets(self.b,self.x,self.v,m.SPEC)
+        atr=m.indicators(self.b)[:,3]
+        self.assertGreater(len(i),350)
+        self.assertFalse(((out['net']>0).all(1)).any())
+        for n in range(0,len(i),97):
+            sell,buy=(m.simulate_exit(self.b,i[n],s,atr[i[n]],m.SPEC,'hold') for s in (-1,1))
+            self.assertAlmostEqual(out['net'][n,0],sell['net'])
+            self.assertAlmostEqual(out['net'][n,1],buy['net'])
+            self.assertEqual(y[n],1 if buy['net']>0 else -1 if sell['net']>0 else 0)
+            self.assertEqual(t[n],self.b[i[n],0]+m.HOUR)
+        self.assertEqual(set(np.unique(y)),{-1,0,1})
+
+    def test_needs_six_closed_consecutive_bars(self):
+        _,_,_,_,i=m.trade_targets(self.b,self.x,self.v,m.SPEC)
+        self.assertLessEqual(i[-1],len(self.b)-7)
+        self.assertIsNone(m.trade_outcome(self.b,len(self.b)-6,m.SPEC))
+        self.assertIsNotNone(m.trade_outcome(self.b,len(self.b)-7,m.SPEC))
+        b=self.b.copy()
+        j=int(i[len(i)//2])
+        b[j+3:,0]+=48*m.HOUR
+        self.assertIsNone(m.trade_outcome(b,j,m.SPEC))
+        self.assertNotIn(j,m.trade_targets(b,self.x,self.v,m.SPEC)[4])
+
+    def test_future_bars_change_labels_never_features(self):
+        x,y,_,_,i=m.trade_targets(self.b,self.x,self.v,m.SPEC)
+        b=self.b.copy()
+        j=int(i[100])
+        b[j+1,1:]=[b[j+1,1],b[j+1,1]+.01,b[j+1,1]-.00001,b[j+1,1]+.01]
+        frames=dict(self.frames,H1=b)
+        z,v,_=m.join(frames)
+        np.testing.assert_array_equal(self.x[:j+1],z[:j+1])
+        x2,y2,_,_,i2=m.trade_targets(b,z,v,m.SPEC)
+        self.assertEqual(y2[list(i2).index(j)],1)
+
+    def test_purge_covers_the_six_bar_label(self):
+        r=m.experiment(self.b,(self.x,self.v,m.join(self.frames)[2]),m.COST,'synthetic')[0]
+        self.assertEqual(r['params']['horizon'],6)
+        self.assertEqual(r['basis']['label'],m.LABEL)
+        for f in r['folds']+[r['holdout']]:
+            self.assertLess(f['last_train_outcome_ms'],f['first_test_decision_ms'])
+        s=r['combined']['majority']
+        for key in ('grossProfitFactor','baseline','sides','sessions','exits','tradeStandardError'):
+            self.assertIn(key,s)
+        self.assertAlmostEqual(sum(e['share'] for e in s['exits'].values()),1)
+        self.assertEqual(r['combined']['wait']['trades'],0)
+
+    def test_trade_metrics_baseline_and_gross(self):
+        out=dict(net=np.array([[-3.,5.],[2.,-6.],[-1.,-2.]]),gross=np.array([[-1.5,6.5],[3.5,-4.5],[.5,-.5]]),
+                 y=np.array([1,-1,0]),t=np.array([0,8,13])*m.HOUR,ambiguous=np.zeros((3,2),bool),
+                 reason=np.array([['stop','target'],['timeout','stop'],['timeout','timeout']],dtype=object))
+        s=m.trade_metrics([1,1,-1],out)
+        self.assertEqual(s['trades'],3)
+        self.assertAlmostEqual(s['net_pips'],5-6-1)
+        self.assertAlmostEqual(s['precision'],1/3)
+        self.assertAlmostEqual(s['profitFactor'],5/7)
+        self.assertAlmostEqual(s['grossProfitFactor'],(6.5+.5)/4.5)
+        self.assertAlmostEqual(s['cost_per_trade'],1.5)
+        self.assertAlmostEqual(s['baseline']['precision'],(1+1+0)/2/3)
+        self.assertAlmostEqual(s['baseline']['mean_per_trade'],(-3+5+2-6-1-2)/6)
+        self.assertEqual(s['sides']['BUY']['trades'],2)
+        self.assertEqual(s['sessions']['asia']['trades'],1)
+        self.assertEqual(s['sessions']['london']['trades'],1)
+        self.assertEqual(s['sessions']['overlap']['trades'],1)
+        self.assertAlmostEqual(s['exits']['timeout']['share'],1/3)
 
 
 class Section60FrameTests(unittest.TestCase):

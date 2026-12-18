@@ -363,6 +363,9 @@ function Chart({ values }: { values: [string, number][] }) {
 }
 function Scores({ scores }: { scores: Record<string, Score> }) {
   const en = locale() === "en-US";
+  // Triple-barrier reports carry the pre-cost PF and a random-side baseline
+  // on the same bars, so a precision near chance is visible at a glance.
+  const extended = Object.values(scores).some((v) => v.baseline);
   return (
     <div className="mlTable">
       <table>
@@ -377,8 +380,17 @@ function Scores({ scores }: { scores: Record<string, Score> }) {
               en ? "Coverage" : "Cakupan",
               "WAIT",
               en ? "Precision" : "Presisi",
+              ...(extended ? [en ? "Random precision" : "Presisi acak"] : []),
               "Recall",
               "PF",
+              ...(extended
+                ? [
+                    en ? "Gross PF" : "PF kotor",
+                    en ? "Random PF" : "PF acak",
+                    en ? "Random gross PF" : "PF kotor acak",
+                    en ? "SE / signal" : "SE / sinyal",
+                  ]
+                : []),
               "DD pip",
               "SE",
             ].map((v) => (
@@ -398,8 +410,17 @@ function Scores({ scores }: { scores: Record<string, Score> }) {
                 v.coverage,
                 v.wait,
                 v.precision,
+                ...(extended ? [v.baseline?.precision] : []),
                 v.recall,
                 v.profitFactor,
+                ...(extended
+                  ? [
+                      v.grossProfitFactor,
+                      v.baseline?.profitFactor,
+                      v.baseline?.grossProfitFactor,
+                      v.tradeStandardError,
+                    ]
+                  : []),
                 v.max_closed_drawdown_pips,
                 v.standardError,
               ].map((x, i) => (
@@ -410,6 +431,170 @@ function Scores({ scores }: { scores: Record<string, Score> }) {
         </tbody>
       </table>
     </div>
+  );
+}
+const sessionNames: Record<string, [string, string]> = {
+  asia: ["Asia 00–07 UTC", "Asia 00–07 UTC"],
+  london: ["London 07–12 UTC", "London 07–12 UTC"],
+  overlap: ["Tumpang tindih 12–16 UTC", "Overlap 12–16 UTC"],
+  newYork: ["New York 16–21 UTC", "New York 16–21 UTC"],
+  late: ["Malam 21–24 UTC", "Late 21–24 UTC"],
+};
+const exitNames: Record<string, [string, string]> = {
+  target: ["Target", "Target"],
+  stop: ["Stop", "Stop"],
+  gap: ["Gap melewati stop", "Gap through stop"],
+  timeout: ["Batas waktu 6 H1", "6 H1 timeout"],
+};
+function Breakdown({
+  scores,
+  en,
+}: {
+  scores: Record<string, Score>;
+  en: boolean;
+}) {
+  const t = label(en);
+  const rows = Object.entries(scores).filter(([, v]) => v.sides);
+  if (!rows.length) return null;
+  const slice = (name: string, x?: Score["sides"]) =>
+    x && (
+      <table key={name}>
+        <thead>
+          <tr>
+            {[
+              name,
+              "N",
+              t("Presisi", "Precision"),
+              t("Pip / sinyal", "Pip / signal"),
+              "PF",
+              t("PF kotor", "Gross PF"),
+            ].map((v) => (
+              <th key={v}>{v}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(x).map(([k, v]) => (
+            <tr key={k}>
+              <td>{sessionNames[k] ? t(...sessionNames[k]) : k}</td>
+              <td>{v.trades}</td>
+              {[
+                v.precision,
+                v.mean_per_trade,
+                v.profitFactor,
+                v.grossProfitFactor,
+              ].map((n, i) => (
+                <td key={i}>{fmt(n)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  return (
+    <>
+      <p>
+        {t(
+          "Rincian hanya untuk diagnosis. Filter sesi atau arah tidak diturunkan dari data uji ini.",
+          "Breakdown for diagnosis only. No session or side filter is derived from this test data.",
+        )}
+      </p>
+      {rows.map(([k, v]) => (
+        <details key={k}>
+          <summary>
+            {k} · {t("arah, sesi dan cara keluar", "side, session and exit")}
+          </summary>
+          <div className="mlTable">
+            {slice(t("Arah", "Side"), v.sides)}
+            {slice(t("Sesi", "Session"), v.sessions)}
+            {v.exits && (
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      t("Keluar", "Exit"),
+                      t("Porsi", "Share"),
+                      t("Pip / trade", "Pip / trade"),
+                    ].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(v.exits).map(([e, x]) => (
+                    <tr key={e}>
+                      <td>{exitNames[e] ? t(...exitNames[e]) : e}</td>
+                      <td>{fmt(x.share)}</td>
+                      <td>{fmt(x.mean)}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td>{t("Bar ambigu (stop dulu)", "Ambiguous bars (stop first)")}</td>
+                    <td colSpan={2}>{v.ambiguous ?? "—"}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </div>
+        </details>
+      ))}
+    </>
+  );
+}
+function Basis({ report, en }: { report: Report; en: boolean }) {
+  const t = label(en);
+  const b = report.basis;
+  return (
+    <>
+      {b ? (
+        <p>
+          {t(
+            "Label dan skor A: trade simulasi itu sendiri",
+            "Labels and A scores: the simulated trade itself",
+          )}{" "}
+          · SL {b.stopATR} ATR · TP {b.targetR}R ·{" "}
+          {t("maks", "max")} {b.timeoutH1} H1 ·{" "}
+          {t("stop dulu bila ambigu", "stop first when ambiguous")} ·{" "}
+          {t("biaya", "cost")} {fmt(b.costPips)} pip (
+          {b.costSource === "contract"
+            ? t("kontrak", "contract")
+            : t("kontrak default, belum diukur", "default contract, not measured")}
+          ) · {t("kelas jual/netral/beli", "classes sell/neutral/buy")}{" "}
+          {b.classes.join("/")}.{" "}
+          {t(
+            "Presisi = porsi sinyal yang trade-nya berakhir dengan pip bersih positif.",
+            "Precision = share of signals whose own trade ended with positive net pips.",
+          )}
+        </p>
+      ) : (
+        <p role="alert" className="warn">
+          {t(
+            "Laporan lama: presisi dan PF dihitung dari gerakan open→close satu H1 berikutnya dikurangi biaya, bukan dari trade SL/TP. Titik impas 1:2 tidak berlaku.",
+            "Legacy report: precision and PF come from the next H1 open→close move minus cost, not from the SL/TP trade. The 1:2 break-even does not apply.",
+          )}
+        </p>
+      )}
+      {!report.exits && (
+        <p role="alert" className="warn">
+          {t(
+            "Simulasi dengan biaya terukur (B) belum dijalankan",
+            "Simulation with measured costs (B) was not run",
+          )}
+          {report.evaluation?.reason || report.exitReason
+            ? " · " +
+              translateStatus(
+                (report.evaluation?.reason || report.exitReason)!,
+                en,
+              )
+            : ""}
+          .{" "}
+          {t(
+            "Angka di bawah memakai biaya default. Lengkapi Biaya lalu pilih Bandingkan.",
+            "Figures below use default costs. Complete Costs, then choose Compare.",
+          )}
+        </p>
+      )}
+    </>
   );
 }
 export function MermaidPanel({
@@ -839,7 +1024,9 @@ export function MermaidPanel({
                   x.net_pips,
                 ])}
               />
+              <Basis report={report} en={en} />
               <Scores scores={report.combined} />
+              <Breakdown scores={report.combined} en={en} />
               <p>
                 {t(
                   "Simulasi pip bersih. DD hanya hasil tertutup, SE deskriptif per peluang. Tanpa probabilitas.",
@@ -857,6 +1044,7 @@ export function MermaidPanel({
               ))}
               <h2>Holdout · {date(report.holdout.first_test_decision_ms)}</h2>
               <Scores scores={report.holdout.scores} />
+              <Breakdown scores={report.holdout.scores} en={en} />
               {shown.forward && (
                 <>
                   <h2>Forward · {shown.forward.n}</h2>

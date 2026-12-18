@@ -182,7 +182,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(info['usable'],0)
         self.assertEqual(info['missingByFrame']['M5'],800)
         self.assertEqual(info['rows'], 1000)
-        self.assertEqual(sorted(info['reasons']), ['frames', 'gap', 'warmup'])
+        self.assertEqual(sorted(info['reasons']), ['frames', 'gap', 'path', 'warmup'])
         self.assertEqual(sum(info['reasons'].values()), info['rejected'])
         self.assertGreaterEqual(info['reasons']['warmup'], 199)
         self.assertGreaterEqual(info['reasons']['gap'], 1)

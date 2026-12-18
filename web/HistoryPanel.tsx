@@ -211,6 +211,17 @@ export function HistoryPanel({
         {i?.reasons?.gap ?? "—"} ·{" "}
         {t("Frame belum siap atau H1 datar", "Unready frame or flat H1")}{" "}
         {i?.reasons?.frames ?? "—"}
+        {i?.reasons?.path !== undefined && (
+          <>
+            {" "}
+            ·{" "}
+            {t(
+              "Trade 6 H1 belum selesai atau melewati jeda sesi",
+              "Six-H1 trade still open or across a session gap",
+            )}{" "}
+            {i.reasons.path}
+          </>
+        )}
         <br />
         {t("Kendala utama", "Bottleneck")} · {bottleneck} ·{" "}
         {t("Minimal tambahan", "Minimum additional")} {shortage} H1 / {need}{" "}
