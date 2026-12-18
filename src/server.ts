@@ -50,7 +50,7 @@ const authEpoch = () => s.get<number>("authEpoch", 0);
 const valid = (id = "") => sessionValid(sessions, id, authEpoch());
 const refresh = () => {
   for (const socket of app.websocketServer.clients)
-    if (socket.readyState === 1) socket.send("refresh");
+    if (socket.readyState === 1) socket.send("refresh " + Date.now());
 };
 await app.register(cookie);
 await app.register(helmet, {
@@ -164,8 +164,12 @@ const runtime = new Runtime(s, refresh, mermaid);
 import { Bridge } from "./bridge.js";
 if (ml.enabled) {
   try {
-    mermaid.history = new History(s, new Bridge(), refresh, () =>
-      mermaid.historyReady(),
+    mermaid.history = new History(
+      s,
+      new Bridge(),
+      refresh,
+      () => mermaid.historyReady(),
+      () => runtime.priority,
     );
     s.set("ml:historyUnavailable", false);
   } catch {
@@ -352,6 +356,7 @@ app.get<{ Params: { kind: string; key: string } }>(
 app.get("/api/state", () => {
   const disk = statfsSync(root);
   return {
+    feed: runtime.feed.status(),
     mermaid: summary(s),
     observedMermaid: s.get("ml:latest:observed", null),
     workspace: {
@@ -508,6 +513,7 @@ runtime.start();
 async function shutdown() {
   runtime.stop();
   mermaid.stop();
+  await runtime.maintenance;
   await mermaid.running;
   await mermaid.history?.stop();
   for (const ws of app.websocketServer.clients) ws.terminate();

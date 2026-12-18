@@ -798,7 +798,7 @@ export function GlobalHeader({
 }) {
   const [profile, setProfile] = useState(false);
   const { section, sub } = sectionTitle(route, en);
-  const healthy = online && state.connected;
+  const healthy = online && state.brokerConnected;
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -842,26 +842,28 @@ export function GlobalHeader({
           />
           <span className="hide-mobile">{online ? "● WS" : "○ WS"}</span>
           <span
-            className={
-              "dot " + (state.connected ? "tone-success" : "tone-neutral")
-            }
+            className={"dot " + (healthy ? "tone-success" : "tone-neutral")}
             aria-hidden="true"
           />
-          <span className="hide-mobile">MT5 {state.connected ? "●" : "○"}</span>
+          <span className="hide-mobile">MT5 {healthy ? "●" : "○"}</span>
           <StatusBadge tone={healthy ? "success" : "warning"}>
             {healthy
               ? tr(en, "Terhubung", "Connected")
               : online
-                ? tr(en, "Menunggu MT5", "Waiting for MT5")
+                ? state.brokerConnected === false
+                  ? tr(en, "Broker terputus", "Broker disconnected")
+                  : tr(en, "Menunggu MT5", "Waiting for MT5")
                 : tr(en, "Layanan lokal putus", "Local service offline")}
           </StatusBadge>
         </div>
         <span className="phone-link">
           {!online
             ? tr(en, "Lokal terputus", "Local offline")
-            : state.connected
+            : healthy
               ? "MT5 • " + tr(en, "Aktif", "Online")
-              : "MT5 • " + tr(en, "Terputus", "Offline")}
+              : state.brokerConnected === false
+                ? "MT5 • " + tr(en, "Terputus", "Offline")
+                : "MT5 • —"}
         </span>
         <SafetyControls state={state} en={en} act={act} />
         <button

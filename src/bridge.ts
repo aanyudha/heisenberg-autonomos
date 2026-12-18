@@ -4,10 +4,34 @@ import { template, native } from "./template.js";
 import { verifiedClock, type Snapshot } from "./analysis.js";
 import type { Store } from "./store.js";
 import { cfg } from "./config.js";
+const evidenceErrors = new Set([
+  "NO_CLOCK",
+  "NO_TICK",
+  "CLOCK_DRIFT",
+  "TICK_MISMATCH",
+  "FUTURE",
+  "STALE",
+  "HEARTBEAT_EXPIRED",
+  "NO_NEW_TICK",
+  "BARS_UNAVAILABLE",
+  "CHART_UNAVAILABLE",
+]);
+export class FeedError extends Error {
+  constructor(
+    code: string,
+    readonly connected: boolean,
+    readonly heartbeatAt?: number,
+    readonly session?: boolean,
+    readonly workerMs?: number,
+  ) {
+    super(code);
+  }
+}
 export class Bridge {
   child?: ChildProcessWithoutNullStreams;
   busy = false;
   seq = 0;
+  starts = 0;
   stop() {
     this.child?.kill();
     this.child = undefined;
@@ -70,6 +94,7 @@ export class Bridge {
           MT5_SERVER,
           MT5_TERMINAL_PATH,
         } = process.env;
+        this.starts++;
         this.child = spawn(
           ".venv/Scripts/python.exe",
           ["-u", "python/bridge.py"],
@@ -132,33 +157,43 @@ export class Bridge {
         lines.once("line", (line) => {
           try {
             const data = JSON.parse(line);
+            if (data.id !== id) return fail("OUT_OF_ORDER");
+            if (!Number.isSafeInteger(data.at)) return fail("IPC_FAILURE");
+            if (data.at > Date.now() + 2) return fail("CLOCK_DRIFT");
+            if (Date.now() - data.at > 3000) return fail("POLL_DELAY");
             if (
               data.error &&
-              [
-                "ACCOUNT_CHANGED",
-                "NOT_CONNECTED",
-                "TERMINAL_REQUIRED",
-                "CHART_UNAVAILABLE",
-                "IPC_TIMEOUT",
-                "NO_CLOCK",
-                "NO_TICK",
-                "CLOCK_DRIFT",
-                "TICK_MISMATCH",
-                "INVALID_RATES",
-                "HISTORY_UNAVAILABLE",
-              ].includes(data.code)
-            )
+              (evidenceErrors.has(data.code) ||
+                [
+                  "ACCOUNT_CHANGED",
+                  "NOT_CONNECTED",
+                  "TERMINAL_REQUIRED",
+                  "IPC_TIMEOUT",
+                  "IPC_FAILURE",
+                  "INVALID_RATES",
+                  "HISTORY_UNAVAILABLE",
+                ].includes(data.code))
+            ) {
+              // Preserve a healthy pipe when the market evidence was rejected.
+              if (op === "snapshot" && evidenceErrors.has(data.code)) {
+                clean();
+                const e = data.evidence;
+                reject(
+                  new FeedError(
+                    data.code,
+                    e?.connected === true,
+                    Number.isSafeInteger(e?.heartbeatAt)
+                      ? e.heartbeatAt
+                      : undefined,
+                    typeof e?.session === "boolean" ? e.session : undefined,
+                    Number.isFinite(data.workerMs) ? data.workerMs : undefined,
+                  ),
+                );
+                return;
+              }
               return fail(data.code);
-            if (
-              data.id !== id ||
-              data.error ||
-              // Windows Node and Python wall reads can differ by 1 ms on IPC.
-              // This allowance is only for transport. Quotes reject any future tick.
-              data.at > Date.now() + 2 ||
-              Date.now() - data.at > 3000 ||
-              !Number.isFinite(data.at)
-            )
-              return fail();
+            }
+            if (data.error) return fail("IPC_FAILURE");
             clean();
             resolve(data.result);
           } catch {

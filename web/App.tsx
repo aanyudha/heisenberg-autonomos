@@ -161,13 +161,32 @@ export default function App() {
     setSimpleState(value);
   }, []);
 
+  const streamMs = useRef<number | undefined>(undefined);
+  const issued = useRef(0),
+    applied = useRef(0);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!snapshot?.feed?.last) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [!!snapshot?.feed?.last]);
   const load = useCallback(async () => {
+    const id = ++issued.current,
+      start = performance.now();
     try {
       const next = (await api("api/state")) as AppState;
-      setState(next);
+      if (id <= applied.current) return false;
+      applied.current = id;
+      setState({
+        ...next,
+        streamMs: streamMs.current,
+        stateMs: performance.now() - start,
+      });
       setError("");
       return true;
     } catch (err) {
+      if (id <= applied.current) return false;
+      applied.current = id;
       if (err instanceof Error && err.message === "401") {
         setState(undefined);
         try {
@@ -197,9 +216,25 @@ export default function App() {
   }, []);
 
   const auth = !!snapshot;
+  const sample = snapshot?.feed?.last;
+  const timestamp = Math.max(now, Date.now());
+  const recent =
+    online &&
+    sample &&
+    timestamp >= sample.at &&
+    timestamp - sample.at <= 10000 &&
+    snapshot?.control !== "stopped";
+  const expired =
+    sample &&
+    (!recent ||
+      (sample.tickAt !== undefined && timestamp - sample.tickAt > 10000) ||
+      (sample.heartbeatAt !== undefined &&
+        timestamp - sample.heartbeatAt > 12000));
   const state = snapshot && {
+    brokerConnected: recent ? sample.broker : null,
+    terminalAvailable: recent ? sample.terminal : null,
     ...snapshot,
-    ...(!online ? { connected: false, demo: null } : {}),
+    ...(!online || expired ? { connected: false, demo: null } : {}),
     reliability: {
       attempts: undefined,
       ...snapshot.reliability,
@@ -218,8 +253,13 @@ export default function App() {
     function connect() {
       ws = new WebSocket("ws://" + location.host + "/api/ws");
       const current = ws;
-      ws.onmessage = () => {
+      ws.onmessage = (event) => {
         if (done || ws !== current) return;
+        const sent = Number(String(event.data).split(" ")[1]);
+        streamMs.current =
+          Number.isSafeInteger(sent) && Date.now() >= sent
+            ? Date.now() - sent
+            : undefined;
         if (pending === undefined)
           pending = window.setTimeout(() => {
             pending = undefined;
@@ -239,6 +279,7 @@ export default function App() {
       ws.onerror = () => setOnline(false);
       ws.onclose = (event) => {
         if (done || ws !== current) return;
+        applied.current = issued.current;
         setOnline(false);
         clearTimeout(pending);
         pending = undefined;

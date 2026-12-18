@@ -39,7 +39,24 @@ ready = False
 
 
 class Unavailable(Exception):
-    pass
+    def __init__(self, code, evidence=None):
+        super().__init__(code)
+        self.evidence = evidence
+
+
+def feed_error(code, clock=None, session=None):
+    terminal = mt.terminal_info()
+    if not terminal or not terminal.connected:
+        return Unavailable('NOT_CONNECTED' if terminal else 'IPC_FAILURE')
+    return Unavailable(code, dict(connected=True, session=session,
+                                  heartbeatAt=clock['gmt']*1000 if clock else None))
+
+
+def error_reply(req, exc, started=None):
+    return dict(id=req.get('id') if isinstance(req, dict) else None, error=True, at=int(time.time()*1000),
+                workerMs=(time.perf_counter()-started)*1000 if started is not None else None,
+                code=str(exc) if isinstance(exc, Unavailable) else 'IPC_FAILURE',
+                evidence=getattr(exc, 'evidence', None))
 
 
 def connect(symbol, template):
@@ -51,13 +68,13 @@ def connect(symbol, template):
             raise Unavailable('TERMINAL_REQUIRED')
         ready = mt.initialize(str(path), timeout=8000)
     if not ready:
-        raise Unavailable('IPC_TIMEOUT' if mt.last_error()[0] == -10005 else 'NOT_CONNECTED')
+        raise Unavailable('IPC_TIMEOUT' if mt.last_error()[0] == -10005 else 'IPC_FAILURE')
     account = mt.account_info()
     terminal = mt.terminal_info()
     if not ready or not account or not terminal or not terminal.connected:
         mt.shutdown()
         ready = False
-        raise Unavailable('NOT_CONNECTED')
+        raise Unavailable('NOT_CONNECTED' if terminal and not terminal.connected else 'IPC_FAILURE')
     if (account.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO
             or str(account.login) != os.getenv("MT5_ACCOUNT_LOGIN")
             or account.server != os.getenv("MT5_SERVER")
@@ -131,11 +148,7 @@ def closure(group, expected, symbol, offset):
 def snapshot(symbol, template, native, expected=None):
     started = time.perf_counter()
     account, terminal, spec = connect(symbol, template)
-    tick = mt.symbol_info_tick(symbol)
-    positions = mt.positions_get()
-    orders = mt.orders_get()
-    if positions is None or orders is None:
-        raise ValueError()
+    connected_at = time.perf_counter()
     available = desktop()
     inspection = dict(terminal=True, connected=True, identity=True, classification='demo',
                       symbol=symbol, session=spec.trade_mode == mt.SYMBOL_TRADE_MODE_FULL,
@@ -146,17 +159,24 @@ def snapshot(symbol, template, native, expected=None):
             inspection['charts'], clock = workspace.inspect(terminal.data_path, template if native else None)
         except (OSError, ValueError):
             pass
-    frames = workspace.collect(mt, symbol, template['roles'])
+    charts_at = time.perf_counter()
+    try:
+        frames = workspace.collect(mt, symbol, template['roles'])
+    except (ValueError, TypeError, IndexError):
+        connect(symbol, template)
+        raise feed_error('BARS_UNAVAILABLE', clock, inspection['session'])
     request = time.perf_counter()
     tick = mt.symbol_info_tick(symbol)
     terminal_ms = (time.perf_counter()-request)*1000
     current = mt.account_info()
-    if not current or current.login != account.login or current.server != account.server or current.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO:
-        raise ValueError()
+    if not current:
+        raise Unavailable('IPC_FAILURE')
+    if current.login != account.login or current.server != account.server or current.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO:
+        raise Unavailable('ACCOUNT_CHANGED')
     if current.currency != 'USD':
         raise Unavailable('ACCOUNT_CHANGED')
     if not tick:
-        raise Unavailable('NO_TICK')
+        raise feed_error('NO_TICK', clock, inspection['session'])
     audit = market_clock.normalize(tick, clock, int(time.time()*1000))
     # Chart preparation can consume most of the evidence lifetime. Use
     # a new nonce and a new tick, never re-date the original sample.
@@ -165,7 +185,7 @@ def snapshot(symbol, template, native, expected=None):
             _, fresh = workspace.inspect(terminal.data_path)
             latest = mt.symbol_info_tick(symbol)
             if not latest:
-                raise Unavailable('NO_TICK')
+                raise feed_error('NO_TICK', fresh, inspection['session'])
             previous = audit
             audit = market_clock.normalize(latest, fresh, int(time.time()*1000))
             audit['previousStatus'] = previous['status']
@@ -173,9 +193,12 @@ def snapshot(symbol, template, native, expected=None):
             current, terminal, spec = connect(symbol, template)
         except (OSError, ValueError):
             if audit['status'] != 'CURRENT':
-                raise Unavailable(audit['status'])
+                raise feed_error(audit.get('cause', audit['status']), audit.get('sample'), inspection['session'])
     if audit['at'] is None:
-        raise Unavailable(audit['status'])
+        raise feed_error(audit.get('cause', audit['status']), audit.get('sample'), inspection['session'])
+    terminal = mt.terminal_info()
+    if not terminal or not terminal.connected:
+        raise Unavailable('NOT_CONNECTED' if terminal else 'IPC_FAILURE')
     inspection.update(clock=audit, bid=tick.bid, ask=tick.ask, currency=current.currency)
     inspection['barTimeBasis'] = 'session offset projection, historical DST unverified'
     raw_times = market_clock.project(frames, inspection['charts'], audit['offsetSeconds'])
@@ -207,7 +230,8 @@ def snapshot(symbol, template, native, expected=None):
         connect(symbol, template)
     margin = mt.order_calc_margin(mt.ORDER_TYPE_BUY, symbol, 1., tick.ask)
     contract = research_contract(symbol, spec, tick, current, audit["at"])
-    contract['terminalMs'] = terminal_ms
+    contract.update(terminalMs=terminal_ms, connectMs=(connected_at-started)*1000,
+                    chartsMs=(charts_at-connected_at)*1000, barsMs=(request-charts_at)*1000)
     def estimate(value):
         return value if type(value) in (int, float) and math.isfinite(value) and value >= 0 else None
     contract['marginBuy'] = estimate(margin)
@@ -466,6 +490,7 @@ def capture(focus=False):
 
 for line in (sys.stdin if __name__ == '__main__' else ()):
     req = {}
+    started = time.perf_counter()
     try:
         req = json.loads(line)
         template, native = req['template'], req['native']
@@ -511,7 +536,5 @@ for line in (sys.stdin if __name__ == '__main__' else ()):
             raise ValueError()
         print(json.dumps(dict(id=req['id'], result=result, at=int(time.time()*1000)),
                          allow_nan=False), flush=True)
-    except Unavailable as exc:
-        print(json.dumps(dict(id=req.get('id'), error=True, code=str(exc))), flush=True)
-    except Exception:
-        print(json.dumps(dict(id=req.get('id'), error=True)), flush=True)
+    except Exception as exc:
+        print(json.dumps(error_reply(req, exc, started)), flush=True)

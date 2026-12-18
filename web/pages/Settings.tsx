@@ -1,3 +1,4 @@
+import { FeedHealth } from "../FeedHealth.js";
 import React, { useEffect, useState } from "react";
 import type { AppState, ConfigRow, ConfigView } from "../types.js";
 import { EngineHealth } from "../Mermaid.js";
@@ -144,6 +145,7 @@ export function SettingsPage({
   const unavailable = tr(en, "Belum tersedia", "Unavailable");
   const reliability = (
     <Section title={tr(en, "Keandalan koneksi", "Connection reliability")}>
+      <FeedHealth state={state} en={en} />
       <dl className="kv">
         {[
           [
@@ -629,17 +631,19 @@ export function SettingsPage({
             <div>
               <dt>{tr(en, "Terminal MT5", "MT5 terminal")}</dt>
               <dd>
-                {inspection?.terminal
-                  ? tr(en, "Terdeteksi", "Detected")
-                  : tr(en, "Tidak terdeteksi", "Not detected")}
+                {state.terminalAvailable == null
+                  ? unavailable
+                  : state.terminalAvailable
+                    ? tr(en, "Terdeteksi", "Detected")
+                    : tr(en, "Tidak terdeteksi", "Not detected")}
               </dd>
             </div>
             <div>
               <dt>{tr(en, "Koneksi broker", "Broker connectivity")}</dt>
               <dd>
-                {state.connected
+                {state.brokerConnected
                   ? tr(en, "Terhubung", "Connected")
-                  : state.workspace.failure?.reason === "NOT_CONNECTED"
+                  : state.brokerConnected === false
                     ? tr(en, "Terputus", "Disconnected")
                     : tr(en, "Belum terverifikasi", "Unverified")}
               </dd>

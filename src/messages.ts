@@ -21,6 +21,33 @@ export const messages: Record<string, [string, string]> = {
     "Python worker interrupted.",
   ],
   WORKER_TIMEOUT: ["Waktu respons Python habis.", "Python worker timed out."],
+  IPC_FAILURE: [
+    "Komunikasi SDK atau IPC gagal.",
+    "SDK or IPC communication failed.",
+  ],
+  NO_NEW_TICK: ["Belum ada tick pasar baru.", "No new market tick."],
+  HEARTBEAT_EXPIRED: [
+    "Bukti waktu HAObserver kedaluwarsa.",
+    "HAObserver heartbeat expired.",
+  ],
+  SESSION_INACTIVE: [
+    "Sesi perdagangan tidak tersedia.",
+    "Trading session unavailable.",
+  ],
+  OFFSET_CHANGED: [
+    "Offset waktu broker berubah.",
+    "Broker clock offset changed.",
+  ],
+  POLL_DELAY: ["Pengamatan aplikasi terlambat.", "Application poll delayed."],
+  OUT_OF_ORDER: [
+    "Respons pasar lebih lama diabaikan.",
+    "Older market response discarded.",
+  ],
+  BARS_UNAVAILABLE: ["Candle MT5 tidak tersedia.", "MT5 bars unavailable."],
+  BAR_ALIGNMENT: [
+    "Waktu grafik dan candle tidak sesuai.",
+    "Chart and bar timestamps disagree.",
+  ],
   NO_TICK: ["Tick belum tersedia.", "No tick available."],
   ACCOUNT_CHANGED: [
     "Identitas akun demo gagal diverifikasi. Entri diblokir.",
@@ -35,8 +62,8 @@ export const messages: Record<string, [string, string]> = {
     "Market clock invalid. Entries are blocked.",
   ],
   NO_CLOCK: [
-    "Bukti jam pasar tidak tersedia.",
-    "Market clock evidence missing.",
+    "Respons HAObserver tidak tersedia.",
+    "HAObserver heartbeat missing.",
   ],
   CLOCK_DRIFT: ["Jam pasar tidak sinkron.", "Market clock drift detected."],
   FUTURE: [

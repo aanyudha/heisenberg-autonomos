@@ -1128,8 +1128,8 @@ export function mermaidExplanation(state: AppState, en: boolean): string {
     if (!state.connected) {
       return tr(
         en,
-        "MetaTrader 5 belum terhubung. Mermaid menunggu data pasar yang terverifikasi.",
-        "MetaTrader 5 is not connected. Mermaid is waiting for verified market data.",
+        "Mermaid menunggu data pasar yang terverifikasi.",
+        "Mermaid is waiting for verified market data.",
       );
     }
     return tr(
@@ -1599,7 +1599,7 @@ export function mermaidDecision(state: AppState, en: boolean) {
         ? tr(en, "Operasi dijeda", "Operations paused")
         : null,
       !state.connected
-        ? tr(en, "MT5 belum terhubung", "MT5 not connected")
+        ? tr(en, "Menunggu verifikasi pasar", "Awaiting market verification")
         : null,
       state.mode === "observer"
         ? tr(

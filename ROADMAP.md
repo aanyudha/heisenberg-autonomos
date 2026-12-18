@@ -90,3 +90,9 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] M5–M7 owner confirmation, protected demo adapter, management, closure and technical isolation under mocks.
 - [x] M8–M10 bilingual controls, interrupted workflow tests, offline browser evidence and operating guides.
 - [ ] Verify actual HAObserver timing, live spread, history reconnect, seasonal boundaries and Windows recovery separately. Supervised demo execution and broker-specific management are unverified. Keep Section 56 M4–M10 deferred.
+
+## MT5 feed corrective audit · 18 December 2026
+
+- [x] Separate broker, clock, heartbeat, quote, chart and maintenance evidence. Correct continuity and single-flight scheduling. Verify Paper recovery, history priority and stale response rejection offline.
+- [x] Add bilingual feed diagnostics and a read-only 15-minute server monitor with synthetic tests in npm test.
+- [ ] Collect supervised open-session measurements with npm run feed:monitor and verify real HAObserver, tick, history and reconnect timing. Section 56 M4–M10 remains deferred.

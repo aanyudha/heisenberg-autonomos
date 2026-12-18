@@ -145,6 +145,25 @@ class WorkspaceTests(unittest.TestCase):
                        dict(trade=64000,current=64000), dict(gmt=9900)]:
             self.assertEqual(check(10000000, {**c, **change})['status'], 'CLOCK_DRIFT')
 
+    def test_quiet_and_expired_evidence(self):
+        c = dict(current=9980, trade=10000, gmt=10000, sent=10000, received=10000.1, elapsed=.1)
+        tick = Mock(time=9980, time_msc=9980000)
+        self.assertEqual(market_clock.normalize(tick, c, 10000100)['cause'], 'NO_NEW_TICK')
+        self.assertEqual(market_clock.normalize(tick, c, 10013000)['cause'], 'HEARTBEAT_EXPIRED')
+        self.assertNotIn('cause', market_clock.normalize(tick, dict(c, trade=10008), 10000100))
+
+    def test_timestamped_rejected_observation(self):
+        with patch.object(bridge, 'mt') as sdk:
+            sdk.terminal_info.return_value.connected = True
+            reply = bridge.error_reply({'id': 4}, bridge.feed_error('NO_CLOCK', None, False))
+            self.assertTrue(reply['at'] > 0)
+            self.assertEqual(reply['code'], 'NO_CLOCK')
+            self.assertTrue(reply['evidence']['connected'])
+            self.assertFalse(reply['evidence']['session'])
+            sdk.terminal_info.return_value.connected = False
+            self.assertEqual(str(bridge.feed_error('NO_CLOCK')), 'NOT_CONNECTED')
+            self.assertNotIn('private', str(bridge.error_reply({}, ValueError('private'))))
+
     def test_reads_only_closed_bars(self):
         mt = Mock(TIMEFRAME_M5=5)
         mt.copy_rates_from_pos.return_value = [dict(time=300, open=2, high=3, low=1, close=2)] * 60

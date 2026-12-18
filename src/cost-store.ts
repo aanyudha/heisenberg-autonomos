@@ -138,9 +138,17 @@ export function view(
   const analysis = evaluate(
     broker,
     settings,
-    samples(s, key, now, settings.retention ?? 30),
+    samples(
+      s,
+      key,
+      now,
+      current
+        ? Math.min(settings.retention ?? 30, (settings.window ?? 24) / 24)
+        : (settings.retention ?? 30),
+    ),
     history,
     now,
+    !!current,
   );
   if (!draft && saved.state === "invalid") {
     analysis.selected.blocks.push("invalid");

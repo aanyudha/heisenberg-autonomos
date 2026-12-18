@@ -252,28 +252,33 @@ export function evaluate(
   rows: Quote[],
   history: HistoryEvidence | undefined,
   now: number,
+  operational = false,
 ) {
   const c = { ...defaults, ...settings },
     interval = c.interval!,
     window = c.window!;
-  const statsByWindow = [1, 24, 168, 720].map((hours) => ({
-    hours,
-    ...stats(rows, now, hours, interval),
-  }));
+  const statsByWindow = (operational ? [window] : [1, 24, 168, 720]).map(
+    (hours) => ({
+      hours,
+      ...stats(rows, now, hours, interval),
+    }),
+  );
   const sample = statsByWindow.find((v) => v.hours === window)!;
-  const sessions = Array.from(new Set(rows.map((x) => x.session)))
-    .filter((x) => x !== undefined)
-    .sort((x, y) => x - y)
-    .map((session) => ({
-      session,
-      ...stats(
-        rows.filter((x) => x.session === session),
-        now,
-        window,
-        interval,
-      ),
-    }))
-    .filter((x) => x.n);
+  const sessions = operational
+    ? []
+    : Array.from(new Set(rows.map((x) => x.session)))
+        .filter((x) => x !== undefined)
+        .sort((x, y) => x - y)
+        .map((session) => ({
+          session,
+          ...stats(
+            rows.filter((x) => x.session === session),
+            now,
+            window,
+            interval,
+          ),
+        }))
+        .filter((x) => x.n);
   const contract = issues(b, now),
     tick = Number(b.trade_tick_size) * 10000;
   const value = Number(b.trade_tick_value_loss) / tick,

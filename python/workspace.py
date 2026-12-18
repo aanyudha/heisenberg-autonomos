@@ -6,8 +6,12 @@ import uuid
 import market_clock
 import base64
 import math
+import hashlib
 import struct
 import zlib
+
+
+_validated = {}
 
 
 def chart_png(path):
@@ -15,6 +19,11 @@ def chart_png(path):
     if not 100 < path.stat().st_size < 3000000:
         raise ValueError()
     raw = path.read_bytes()
+    # Validate all changed bytes. A timestamp alone cannot establish that
+    # a cached screenshot still matches the file on disk.
+    digest = hashlib.sha256(raw).digest()
+    if _validated.get(path) == digest:
+        return raw
     if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
         raise ValueError()
     data = bytearray()
@@ -40,6 +49,9 @@ def chart_png(path):
             if (not decoder.eof or decoder.unused_data or len(pixels) != expected
                     or max(pixels[::3841]) > 4 or len(set(pixels)) < 6):
                 raise ValueError()
+            if len(_validated) >= 16:
+                _validated.clear()
+            _validated[path] = digest
             return raw
     raise ValueError()
 

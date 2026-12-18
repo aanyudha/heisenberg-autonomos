@@ -211,7 +211,9 @@ export function DashboardPage({
   if (state.control === "paused")
     restrictions.push(tr(en, "Operasi dijeda", "Operations paused"));
   if (!state.connected)
-    restrictions.push(tr(en, "MT5 belum terhubung", "MT5 not connected"));
+    restrictions.push(
+      tr(en, "Menunggu verifikasi pasar", "Awaiting market verification"),
+    );
   if (analysis?.conflicts?.length)
     restrictions.push(
       tr(en, "Konflik grafik: ", "Chart conflict: ") +
@@ -255,24 +257,26 @@ export function DashboardPage({
     },
     {
       label: tr(en, "Terminal MetaTrader 5", "MetaTrader 5 terminal"),
-      code: inspection?.terminal
+      code: state.terminalAvailable
         ? "CONNECTED"
-        : state.connected
-          ? "INVALID"
-          : "DISCONNECTED",
-      detail: inspection?.terminal
-        ? tr(en, "Terdeteksi", "Detected")
-        : tr(en, "Tidak terdeteksi", "Not detected"),
+        : state.terminalAvailable === false
+          ? "DISCONNECTED"
+          : "UNAVAILABLE",
+      detail:
+        state.terminalAvailable == null
+          ? "—"
+          : state.terminalAvailable
+            ? tr(en, "Terdeteksi", "Detected")
+            : tr(en, "Tidak terdeteksi", "Not detected"),
     },
     {
       label: tr(en, "Koneksi broker", "Broker connectivity"),
-      code:
-        state.connected && inspection?.connected
-          ? "CONNECTED"
-          : failures?.reason === "NOT_CONNECTED"
-            ? "DISCONNECTED"
-            : "UNAVAILABLE",
-      detail: state.connected
+      code: state.brokerConnected
+        ? "CONNECTED"
+        : state.brokerConnected === false
+          ? "DISCONNECTED"
+          : "UNAVAILABLE",
+      detail: state.brokerConnected
         ? tr(en, "Terhubung", "Connected")
         : failures
           ? friendlyError(failures.reason, en).what

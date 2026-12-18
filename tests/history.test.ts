@@ -28,11 +28,11 @@ function page(frame: string, from: number, to: number, now: number) {
   return rows.reverse();
 }
 const opened: { h: History; s: Store }[] = [];
-function fixtures() {
+function fixtures(busy = () => false) {
   const s = new Store(":memory:");
   const bridge = new Bridge();
   const notify = vi.fn();
-  const h = new History(s, bridge, notify);
+  const h = new History(s, bridge, notify, undefined, busy);
   opened.push({ h, s });
   return { s, bridge, notify, h };
 }
@@ -342,4 +342,26 @@ it("resumes the failed window once after reconnect and honors pause", async () =
   h.control("backfill-pause");
   h.recover(Date.now() + 60000);
   expect(h.state().status).toBe("paused");
+});
+
+it("yields historical reads and inserts to an in-flight operational poll", async () => {
+  let busy = true;
+  const { h, bridge } = fixtures(() => busy);
+  const call = vi.spyOn(bridge, "call").mockImplementation(async (_, args) => {
+    busy = true;
+    const { frame, from, to } = args as {
+      frame: string;
+      from: number;
+      to: number;
+    };
+    return page(frame, from, to, Date.now());
+  });
+  h.control("backfill");
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  expect(call).not.toHaveBeenCalled();
+  busy = false;
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+  expect(h.state().pages).toBe(0);
+  busy = false;
+  await vi.waitFor(() => expect(h.state().pages).toBeGreaterThan(0));
 });

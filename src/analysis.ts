@@ -36,12 +36,12 @@ export type Snapshot = Quote & {
     charts: Record<string, Evidence> | null;
   };
 };
-export function verifiedClock(
+export function clockEvidence(
   q: Pick<Snapshot, "inspection" | "at">,
   now: number,
 ) {
   const c = q.inspection?.clock;
-  if (!c || c.status !== "CURRENT" || !c.sample) return false;
+  if (!c?.sample) return false;
   const { gmt, trade, current } = c.sample,
     offset = c.offsetSeconds;
   return (
@@ -57,14 +57,44 @@ export function verifiedClock(
     gmt + offset - current <= 10 &&
     now >= c.checkedAt &&
     now - gmt * 1000 <= 12000 &&
-    gmt * 1000 <= c.checkedAt &&
+    gmt * 1000 <= c.checkedAt
+  );
+}
+export function verifiedClock(
+  q: Pick<Snapshot, "inspection" | "at">,
+  now: number,
+) {
+  const c = q.inspection?.clock;
+  return (
+    !!c &&
+    c.status === "CURRENT" &&
+    clockEvidence(q, now) &&
     Math.floor(c.rawAt / 1000) === c.rawSeconds &&
-    c.rawAt - offset * 1000 === q.at &&
+    c.rawAt - c.offsetSeconds * 1000 === q.at &&
     c.at === q.at &&
     c.checkedAt - q.at === c.tickAgeMs &&
     c.tickAgeMs >= 0 &&
     now - q.at <= 10000
   );
+}
+export function timeFailure(q: Snapshot, now: number) {
+  const c = q.inspection?.clock;
+  if (!c?.sample) return "NO_CLOCK";
+  if (c.status !== "CURRENT")
+    return [
+      "STALE",
+      "FUTURE",
+      "NO_CLOCK",
+      "CLOCK_DRIFT",
+      "TICK_MISMATCH",
+    ].includes(c.status)
+      ? c.status
+      : "CLOCK_DRIFT";
+  if (q.at > now) return "FUTURE";
+  if (now - c.sample.gmt * 1000 > 12000) return "HEARTBEAT_EXPIRED";
+  if (now - q.at > 10000) return "STALE";
+  if (!verifiedClock(q, now)) return "CLOCK_DRIFT";
+  return verifiedTime(q, now) ? null : "BAR_ALIGNMENT";
 }
 export function verifiedTime(q: Snapshot, now: number) {
   const offset = q.inspection?.clock?.offsetSeconds;
@@ -122,11 +152,10 @@ export function inspect(
     errors.push("Izin transaksi demo tidak tersedia");
   if (e?.session !== true || [0, 6].includes(new Date(now).getUTCDay()))
     errors.push("Sesi tidak tersedia");
-  if ((requireClock || e?.clock) && !verifiedTime(q, now))
-    errors.push(
-      "Waktu MT5 tidak valid. Periksa HAObserver, jam Windows dan tick terbaru.",
-    );
-  if (now - q.at > 10000 || q.at > now) errors.push("Harga kedaluwarsa");
+  if (requireClock || e?.clock) {
+    const reason = timeFailure(q, now);
+    if (reason) errors.push("Waktu MT5 · " + reason);
+  } else if (now - q.at > 10000 || q.at > now) errors.push("Harga kedaluwarsa");
   if (e?.template !== t.id || (requireNative && (!e?.desktop || !e.charts)))
     errors.push("Grafik MT5 belum terverifikasi");
   return errors;

@@ -10,14 +10,21 @@ import {
   type Review,
 } from "./workflow.js";
 import { template, prepare, native } from "./template.js";
-import { verifiedTime, type Snapshot } from "./analysis.js";
+import { Feed, cadence, period, evidence } from "./feed.js";
+import {
+  clockEvidence,
+  timeFailure,
+  verifiedClock,
+  verifiedTime,
+  type Snapshot,
+} from "./analysis.js";
 import { identity } from "./demo.js";
 import { simulate } from "./experiments.js";
 import { Demo } from "./demo.js";
 import { Store } from "./store.js";
 import { cfg, risk } from "./config.js";
 import { observeCosts } from "./cost-store.js";
-import { Bridge } from "./bridge.js";
+import { FeedError, Bridge } from "./bridge.js";
 import {
   type Quote,
   initial,
@@ -40,6 +47,27 @@ import {
 import { classify, causes } from "./failure.js";
 export class Runtime {
   bridge = new Bridge();
+  feed: Feed;
+  private polling = false;
+  private previousStart?: number;
+  private due?: number;
+  private skips = 0;
+  private generation = 0;
+  private lastTick?: number;
+  private lastResponse?: number;
+  private gap?: string;
+  private conflicts: string[] = [];
+  private lastCheck?: number;
+  maintenance?: Promise<void>;
+  private nextMaintenance = 0;
+  private retryDelay = 0;
+  get priority() {
+    return (
+      cfg.mt5 &&
+      (this.polling ||
+        (this.due !== undefined && this.due - performance.now() < 250))
+    );
+  }
   mode = cfg.mode === "paper" ? "paper" : "observer";
   get policy() {
     return this.s.get<Policy>("management", "fixed");
@@ -231,6 +259,7 @@ export class Runtime {
     public refresh: () => void,
     private mermaid?: Mermaid,
   ) {
+    this.feed = new Feed(s);
     startup(s);
     move(
       s,
@@ -338,6 +367,7 @@ export class Runtime {
     )
       this.mermaid.history.control("backfill-pause");
     if (next === "stopped") {
+      this.generation++;
       s.set("clockBlocked", true);
       s.set("clockRecovery", { status: "unavailable", count: 0 });
       this.demo.revokeManagement();
@@ -631,12 +661,13 @@ export class Runtime {
   clock(q: Snapshot, now: number) {
     const s = this.s,
       c = q.inspection.clock;
-    if (!c || !verifiedTime(q, now))
-      throw Error(
-        c?.status === "CURRENT" ? "CLOCK_DRIFT" : c?.status || "NO_CLOCK",
-      );
+    const invalid = timeFailure(q, now);
+    if (!c || invalid) throw Error(invalid ?? "NO_CLOCK");
+    const checked = performance.now();
     const prev = s.get("clockRecovery", {
       count: 0,
+      checkedAt: 0,
+      marketOnly: false,
       at: 0,
       offset: 0,
       status: "refreshing",
@@ -644,23 +675,39 @@ export class Runtime {
     const count =
       prev.offset === c.offsetSeconds &&
       prev.at <= q.at &&
-      now - prev.at <= 10000
+      this.lastCheck !== undefined &&
+      checked - this.lastCheck <= 10000 &&
+      now - prev.checkedAt <= 10000
         ? Math.min(2, prev.count + Number(q.at > prev.at))
         : 1;
+    // Recheck two advancing ticks even if only the market evidence failed.
+    // Keep the independent clock indication steady through that recheck.
+    const marketOnly =
+      prev.marketOnly && prev.count < 2 && prev.offset === c.offsetSeconds;
+    this.lastCheck = checked;
+    this.lastTick = q.at;
     s.set("clockBlocked", count < 2);
     s.set("clockRecovery", {
       count,
+      checkedAt: now,
       at: q.at,
       offset: c.offsetSeconds,
-      status:
-        count < 2 ? "recovering" : prev.count === 1 ? "recovered" : "verified",
+      marketOnly: marketOnly && count < 2,
+      status: marketOnly
+        ? "verified"
+        : count < 2
+          ? "recovering"
+          : prev.count === 1
+            ? "recovered"
+            : "verified",
     });
     if (count < 2) {
       this.disarm();
       this.demo.revokeManagement();
       if (prev.count >= 2) {
         const reason =
-          prev.offset !== c.offsetSeconds ? "CLOCK_DRIFT" : "Stale feed";
+          prev.offset !== c.offsetSeconds ? "OFFSET_CHANGED" : "POLL_DELAY";
+        this.gap = reason;
         failed(s, "runtime", classify(reason));
         move(s, "RECOVERING", reason);
       }
@@ -669,6 +716,8 @@ export class Runtime {
   }
   async process(q: Snapshot, cycle: Cycle, now = Date.now()) {
     const s = this.s;
+    if (this.lastTick !== undefined && q.at < this.lastTick)
+      throw Error("OUT_OF_ORDER");
     s.set("inspection", q.inspection ?? null);
     const demo = cfg.mode === "demo" || !!this.expected();
     const a =
@@ -689,7 +738,7 @@ export class Runtime {
               equity: q.demo.equity,
             }
           : a;
-      r = review(s, q, account, now, cycle);
+      r = s.db.transaction(() => review(s, q, account, now, cycle))();
     } catch (err) {
       this.disarm();
       this.demo.revokeManagement();
@@ -708,12 +757,13 @@ export class Runtime {
       }
       throw err;
     }
+    this.conflicts = r.conflicts;
     if (cfg.mt5 && !this.clock(q, Date.now())) {
       if (this.expected()) await this.demo.observe(q, now);
       if (s.get("paper", initial()).position) this.consume(q, false, now);
       this.connected = false;
       s.set("analysis", null);
-      cycle.end("WAIT", 1500);
+      cycle.end("WAIT", cadence(1000, Date.now() - cycle.started));
       this.failures = 0;
       return;
     }
@@ -759,12 +809,6 @@ export class Runtime {
       decision(s, r, "observer", q.frames.H1.at(-1)![0], false);
     this.consume(q, false, now, r);
     this.connected = true;
-    try {
-      this.mermaid?.history?.recover(now);
-      this.mermaid?.observe(q, r.conflicts);
-    } catch {
-      s.alert("Mermaid tidak tersedia. Periksa diagnostik.");
-    }
     if (demo) {
       if (
         this.mode === "demo" &&
@@ -778,7 +822,7 @@ export class Runtime {
       await this.demo.observe(q, now, r);
       if (!this.armed && this.mode === "demo") this.mode = "observer";
     }
-    if (this.ended) return;
+    if (this.ended || s.get<string>("control", "running") === "stopped") return;
     cycle.enter("VERIFY_EXECUTION");
     const pending = s.get("intent", null);
     if (
@@ -790,7 +834,8 @@ export class Runtime {
       const actual = validate(
         await this.bridge.call("snapshot", this.expected()),
       );
-      if (this.ended) return;
+      if (this.ended || s.get<string>("control", "running") === "stopped")
+        return;
       await this.demo.observe(actual);
     }
     cycle.enter("MONITOR_POSITION");
@@ -806,62 +851,47 @@ export class Runtime {
     if (s.get("postTrade", null) && s.get<string>("control", "") === "paused")
       s.consolidate();
     cycle.enter("SCHEDULE_NEXT_OBSERVATION");
-    cycle.end(action, cfg.low ? 5000 : 1500);
+    cycle.end(action, cadence(period(cfg.low), Date.now() - cycle.started));
     this.failures = 0;
     void this.vision(q);
   }
   expected() {
     return this.s.get("managed", null) ?? this.s.get("intent", null);
   }
-  async poll() {
+  private background(q?: Snapshot) {
+    if (
+      this.ended ||
+      this.priority ||
+      this.s.get<string>("control", "running") === "stopped"
+    )
+      return;
     const s = this.s;
-    let cycle: Cycle | undefined;
-    let inspected: Snapshot | undefined;
-    let source = "runtime";
-    try {
-      if (
-        !cfg.mt5 &&
-        s.get<string>("control", "running") !== "stopped" &&
-        s.get("workflow", { next: 0 }).next <= Date.now()
-      ) {
-        cycle = new Cycle(s);
-        cycle.enter("INSPECT_ENVIRONMENT");
-        cycle.end("WAIT", 15000);
+    if (
+      q &&
+      this.connected &&
+      this.lastTick === q.at &&
+      verifiedTime(q, Date.now())
+    ) {
+      try {
+        this.mermaid?.history?.recover();
+        this.mermaid?.observe(
+          q,
+          s.get<Review | null>("analysis", null)?.conflicts ?? [],
+        );
+      } catch {
+        s.alert("Mermaid tidak tersedia. Periksa diagnostik.");
       }
-      if (
-        cfg.mt5 &&
-        s.get<string>("control", "running") !== "stopped" &&
-        !this.bridge.busy
-      ) {
-        cycle = new Cycle(s);
-        cycle.enter("INSPECT_ENVIRONMENT");
-        retry(s, "runtime");
-        const raw = (await (this.expected()
-          ? this.bridge.call("snapshot", this.expected())
-          : this.bridge.call("snapshot"))) as Snapshot;
-        if (
-          !this.ended &&
-          cfg.mode === "observer" &&
-          s.get<string>("control", "running") !== "stopped"
-        ) {
-          try {
-            observeCosts(s, raw);
-          } catch {
-            s.alert("Mermaid tidak tersedia. Periksa diagnostik.");
-          }
-        }
-        const q = validate(raw) as Snapshot;
-        if (this.ended) return;
-        if (s.get<string>("control", "running") === "stopped") return;
-        inspected = q;
-        await this.process(q, cycle);
-        if (this.ended) return;
-        if (cfg.openai && Date.now() - this.lastAI > 600000) void this.reason();
-      }
-      if (!this.ended && inspected && this.connected) verified(s, "runtime");
-      source = "maintenance";
-      const today = new Date().toISOString().slice(0, 10);
-      if (s.get("maintenance", "") !== today) {
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      this.maintenance ||
+      performance.now() < this.nextMaintenance ||
+      s.get("maintenance", "") === today
+    )
+      return;
+    this.nextMaintenance = performance.now() + 60000;
+    this.maintenance = Promise.resolve().then(async () => {
+      try {
         s.consolidate();
         reports(s);
         await backup(s);
@@ -869,57 +899,216 @@ export class Runtime {
           s.set("maintenance", today);
           verified(s, "maintenance");
         }
+      } catch (err) {
+        if (!this.ended) recordFailures(s, "maintenance", causes(err));
+      } finally {
+        this.maintenance = undefined;
+      }
+    });
+  }
+  async poll() {
+    const s = this.s;
+    let cycle: Cycle | undefined;
+    let inspected: Snapshot | undefined;
+    if (this.ended || this.polling) return;
+    clearTimeout(this.timer);
+    const started = performance.now(),
+      generation = this.generation;
+    const late = Math.max(0, started - (this.due ?? started));
+    const intervalMs =
+      this.previousStart === undefined
+        ? undefined
+        : started - this.previousStart;
+    const cold = this.bridge.starts;
+    const previous = this.lastTick;
+    const active = () =>
+      !this.ended &&
+      generation === this.generation &&
+      s.get<string>("control", "running") !== "stopped";
+    if (cfg.mt5 && active() && this.bridge.busy) {
+      this.skips++;
+      this.timer = setTimeout(() => void this.poll(), 200);
+      return;
+    }
+    this.polling = true;
+    let attempted = false,
+      bridgeMs = 0;
+    let signal: FeedError | undefined;
+    let history = false;
+    const research = !!this.mermaid?.controller;
+    let reasons: string[] = [];
+    try {
+      if (!active()) return;
+      if (!cfg.mt5) {
+        if (s.get("workflow", { next: 0 }).next <= Date.now()) {
+          cycle = new Cycle(s);
+          cycle.enter("INSPECT_ENVIRONMENT");
+          cycle.end("WAIT", 15000);
+        }
+        return;
+      }
+      history = this.mermaid?.history?.state().status === "running";
+      attempted = true;
+      this.gap = undefined;
+      this.conflicts = [];
+      this.previousStart = started;
+      cycle = new Cycle(s);
+      cycle.enter("INSPECT_ENVIRONMENT");
+      retry(s, "runtime");
+      const before = performance.now();
+      let raw: Snapshot;
+      try {
+        raw = (await (this.expected()
+          ? this.bridge.call("snapshot", this.expected())
+          : this.bridge.call("snapshot"))) as Snapshot;
+      } finally {
+        bridgeMs = performance.now() - before;
+      }
+      if (!active()) return;
+      const stamp = raw?.inspection?.clock?.checkedAt;
+      if (
+        (previous !== undefined && raw?.at < previous) ||
+        (stamp !== undefined &&
+          this.lastResponse !== undefined &&
+          stamp < this.lastResponse)
+      )
+        throw Error("OUT_OF_ORDER");
+      if (cfg.mode === "observer") {
+        try {
+          observeCosts(s, raw);
+        } catch {
+          s.alert("Mermaid tidak tersedia. Periksa diagnostik.");
+        }
+      }
+      inspected = validate(raw) as Snapshot;
+      if (stamp !== undefined && verifiedClock(inspected, Date.now()))
+        this.lastResponse = stamp;
+      await this.process(inspected, cycle);
+      if (!active()) return;
+      if (this.connected) {
+        const expired = timeFailure(inspected, Date.now());
+        if (expired) throw Error(expired);
+        verified(s, "runtime");
+        if (cfg.openai && Date.now() - this.lastAI > 600000) void this.reason();
+      } else {
+        if (this.gap) reasons = [this.gap];
       }
     } catch (err) {
-      if (this.ended) return;
-      this.failures = Math.min(5, this.failures + 1);
+      if (!active()) return;
+      this.failures++;
       this.connected = false;
       this.disarm();
       this.demo.revokeManagement();
-      // Intentional shutdown can interrupt an in-flight bridge read.
+      if (err instanceof FeedError) signal = err;
+      const failures = causes(err, inspected?.inspection?.clock?.status);
+      reasons = [...new Set(failures.map((f) => f.reason))];
       if (
-        source === "runtime" &&
-        s.get<string>("control", "running") === "stopped"
+        reasons.includes("STALE") &&
+        inspected?.at === previous &&
+        previous !== undefined
       )
-        return;
-      const failures = causes(err, inspected?.inspection.clock?.status);
-      const { reason } = failures[0];
-      if (source === "runtime" && this.expected())
-        this.demo.critical("UNVERIFIED_PROTECTION");
-      if (source === "runtime") {
-        move(s, "RECOVERING", reason);
-        s.set("clockBlocked", true);
-        s.set("clockRecovery", {
-          count: 0,
-          status: reason === "NO_CLOCK" ? "observer" : "unavailable",
-          reason,
-          retryAt: Date.now() + Math.min(60000, 2000 * 2 ** this.failures),
-        });
-      }
-      if (s.get<string>("control", "running") !== "stopped") {
-        cycle?.end("WAIT", Math.min(60000, 2000 * 2 ** this.failures));
-        s.set("inspection", {
-          ...(inspected?.inspection ?? { terminal: false }),
-          reason,
-        });
-        s.set("analysis", null);
-      }
-      if (!this.ended) recordFailures(s, source, failures);
+        reasons.push("NO_NEW_TICK");
+      if (signal?.session === false && !reasons.includes("SESSION"))
+        reasons.push("SESSION");
+      if (
+        inspected &&
+        inspected.inspection?.clock?.status === "CURRENT" &&
+        reasons.includes("STALE")
+      )
+        reasons.push("POLL_DELAY");
+      const reason = reasons[0];
+      const waitingForTick = reasons.every((code) =>
+        ["NO_NEW_TICK", "STALE", "NO_TICK", "POLL_DELAY"].includes(code),
+      );
+      this.retryDelay = Math.min(
+        waitingForTick ? 5000 : 60000,
+        1000 * 2 ** Math.min(6, this.failures - 1),
+      );
+      if (this.expected()) this.demo.critical("UNVERIFIED_PROTECTION");
+      move(s, "RECOVERING", reason);
+      s.set("clockBlocked", true);
+      const clockOK = inspected && clockEvidence(inspected, Date.now());
+      s.set("clockRecovery", {
+        count: 0,
+        offset: inspected?.inspection?.clock?.offsetSeconds,
+        marketOnly: !!clockOK,
+        status: clockOK
+          ? "verified"
+          : ["NO_NEW_TICK", "NO_TICK", "STALE"].includes(reason)
+            ? "stale"
+            : reason === "NO_CLOCK" || reason === "HEARTBEAT_EXPIRED"
+              ? "observer"
+              : "unavailable",
+        reason,
+        retryAt: Date.now() + this.retryDelay,
+      });
+      cycle?.end("WAIT", this.retryDelay);
+      if (reason !== "OUT_OF_ORDER")
+        s.set("inspection", { ...(inspected?.inspection ?? {}), reason });
+      s.set("analysis", null);
+      recordFailures(
+        s,
+        "runtime",
+        reasons.map(
+          (code) => failures.find((f) => f.reason === code) ?? classify(code),
+        ),
+      );
     } finally {
+      this.polling = false;
       if (!this.ended) {
+        const elapsed = performance.now() - started;
+        const delay =
+          active() && cfg.mt5
+            ? this.failures
+              ? this.retryDelay
+              : cadence(this.connected ? period(cfg.low) : 1000, elapsed)
+            : 15000;
+        this.due = performance.now() + delay;
+        this.timer = setTimeout(() => void this.poll(), delay);
+        if (attempted && active()) {
+          try {
+            this.feed.record({
+              at: Date.now(),
+              durationMs: elapsed,
+              bridgeMs,
+              intervalMs,
+              lateMs: late,
+              startedWorker: this.bridge.starts > cold,
+              busySkips: this.skips,
+              reasons: [
+                ...reasons,
+                ...this.conflicts.map((k) => "CHART_CONFLICT_" + k),
+              ],
+              verified: this.connected && !this.conflicts.length,
+              charts:
+                reasons.some((x) =>
+                  ["CHART", "CHART_UNAVAILABLE", "BAR_ALIGNMENT"].includes(x),
+                ) || this.conflicts.length
+                  ? false
+                  : inspected?.inspection?.charts
+                    ? true
+                    : null,
+              clock: inspected
+                ? clockEvidence(inspected, Date.now())
+                : reasons.some((x) =>
+                      ["NO_CLOCK", "CLOCK_DRIFT", "HEARTBEAT_EXPIRED"].includes(
+                        x,
+                      ),
+                    )
+                  ? false
+                  : null,
+              unchanged: !!inspected && inspected.at === previous,
+              history,
+              research,
+              ...evidence(inspected, reasons, signal),
+            });
+          } catch {
+            this.feed.storageError = true;
+          }
+          this.skips = 0;
+        }
         this.refresh();
-        this.timer = setTimeout(
-          () => void this.poll(),
-          this.connected
-            ? cfg.low
-              ? 5000
-              : 1500
-            : s.get("clockRecovery", { status: "" }).status === "recovering"
-              ? 1500
-              : this.failures
-                ? Math.min(60000, 2000 * 2 ** this.failures)
-                : 15000,
-        );
+        if (active()) setImmediate(() => this.background(inspected));
       }
     }
   }

@@ -26,7 +26,16 @@ def normalize(tick, clock, now):
             0 <= now-c['gmt']*1000 <= 12000 and
             -43200 <= offset <= 50400 and -1 <= delta-offset <= 1 and
             -1 <= c['gmt']+offset-c['current'] <= 10):
+        # Keep the existing rejection criteria. TimeCurrent can lag on
+        # quiet markets even when the server/GMT pair is coherent.
         result['status'] = 'CLOCK_DRIFT'
+        if not 0 <= c['elapsed'] <= 10 or now-c['gmt']*1000 > 12000:
+            result['cause'] = 'HEARTBEAT_EXPIRED'
+        elif (-43200 <= offset <= 50400 and abs(delta-offset) <= 1
+              and -.25 <= c['received']-c['sent']-c['elapsed'] <= .25
+              and c['sent']-1 <= c['gmt'] <= c['received']
+              and c['gmt']+offset-c['current'] > 10):
+            result['cause'] = 'NO_NEW_TICK'
         return result
     if tick.time <= 0 or tick.time_msc//1000 != tick.time:
         result['status'] = 'TICK_MISMATCH'

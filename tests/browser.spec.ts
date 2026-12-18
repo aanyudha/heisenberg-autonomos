@@ -765,6 +765,25 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
     const res = await route.fetch(),
       body = await res.json();
     body.market = { at, bid: 1.101, ask: 1.10112, closes: [] };
+    body.feed = {
+      last: {
+        at: Date.now(),
+        tickAt: at,
+        heartbeatAt: at,
+        broker: true,
+        terminal: true,
+        clock: true,
+        charts: true,
+        verified: true,
+        reasons: [],
+        durationMs: 410,
+        offset: 7200,
+        busySkips: 0,
+      },
+      lastVerified: at,
+      consecutive: 0,
+      recoveries: 1,
+    };
     body.connected = true;
     body.workspace.inspection = { clock: { status: "CURRENT" } };
     body.clockRecovery = { status: "verified" };
@@ -776,4 +795,15 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
     timeout: 8000,
   });
   await expect(panel.locator(".live-line")).not.toContainText("1.20 pip");
+  const feed = panel.locator(".feed-health");
+  await feed.locator("summary").click();
+  await expect(feed).toContainText("7200 s");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 360, height: 1600 });
+  await feed.screenshot({ path: dir + "/feed.png" });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await page.locator(".lang-button").click();
+  await expect(feed).toContainText("Diagnostik data pasar");
 });

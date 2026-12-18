@@ -77,6 +77,11 @@ export type AppState = {
   control: string;
   mode: string;
   symbol: string;
+  feed?: ReturnType<import("../src/feed.js").Feed["status"]>;
+  brokerConnected?: boolean | null;
+  terminalAvailable?: boolean | null;
+  stateMs?: number;
+  streamMs?: number;
   connected: boolean;
   ai: boolean;
   chat: boolean;

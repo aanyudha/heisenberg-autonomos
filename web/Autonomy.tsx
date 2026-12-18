@@ -1,3 +1,4 @@
+import { FeedHealth } from "./FeedHealth.js";
 import React, { useEffect, useState } from "react";
 import type { AppState } from "./types.js";
 import { number, price, money, localTime, clockTime } from "./utils.js";
@@ -91,7 +92,7 @@ export function LiveQuote({ state: s, en }: Props) {
           ? en
             ? "Live"
             : "Terkini"
-          : q
+          : q && age !== null && age > 10
             ? en
               ? "Stale"
               : "Kedaluwarsa"
@@ -105,7 +106,10 @@ export function LiveQuote({ state: s, en }: Props) {
       </span>
       <span>
         {label(
-          s.connected && !live ? "unavailable" : s.clockRecovery?.status,
+          s.feed?.last?.heartbeatAt !== undefined &&
+            now - s.feed.last.heartbeatAt > 12000
+            ? "observer"
+            : s.clockRecovery?.status,
           en,
         )}
       </span>
@@ -184,6 +188,7 @@ export function Autonomy({
         </strong>
       </div>
       <LiveQuote state={s} en={en} />
+      <FeedHealth state={s} en={en} />
       <div className="auto-grid">
         <div>
           MT5 ·{" "}
@@ -271,7 +276,7 @@ export function Autonomy({
             : t("Read-only monitoring", "Pemantauan saja")}
         </p>
       )}
-      {!s.connected && (
+      {!s.connected && !s.feed?.last?.reasons.length && (
         <p>
           {t(
             "Check the pinned MT5 demo, HAObserver and Windows clock. Wait for two fresh ticks.",

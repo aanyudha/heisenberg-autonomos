@@ -95,6 +95,7 @@ export class History {
     private bridge: Bridge,
     private notify = () => {},
     private completed = () => {},
+    private marketBusy = () => false,
   ) {
     mkdirSync(ml.data, { recursive: true });
     const path = resolve(ml.data, "history.db");
@@ -127,6 +128,9 @@ export class History {
         [
           "NOT_CONNECTED",
           "IPC_TIMEOUT",
+          "IPC_FAILURE",
+          "POLL_DELAY",
+          "HEARTBEAT_EXPIRED",
           "NO_CLOCK",
           "CLOCK_DRIFT",
           "WORKER_INTERRUPTED",
@@ -449,6 +453,10 @@ export class History {
           if (!check) this.completed();
           break;
         }
+        if (this.marketBusy()) {
+          await sleep(100);
+          continue;
+        }
         const offset = this.bridge.historyOffset(this.s);
         if (
           !Number.isInteger(offset) ||
@@ -493,6 +501,7 @@ export class History {
         }
         const from = Math.max(floor, to - slots * p, FLOOR);
         const rows = await this.fetch(frame, from, to, mine, offset);
+        while (this.token === mine && this.marketBusy()) await sleep(100);
         if (this.token !== mine) break;
         if (this.bridge.historyOffset(this.s) !== offset)
           throw Error("CLOCK_DRIFT");
