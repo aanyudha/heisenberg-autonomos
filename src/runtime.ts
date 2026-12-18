@@ -45,6 +45,7 @@ import {
   retry,
 } from "./incidents.js";
 import { classify, causes } from "./failure.js";
+import { isFuture, isStale } from "./time.js";
 export class Runtime {
   bridge = new Bridge();
   feed: Feed;
@@ -436,7 +437,8 @@ export class Runtime {
   }
   consume(q: Quote, force = false, now = Date.now(), analysis?: Review) {
     const s = this.s;
-    if (now - q.at > 15000 || now < q.at) throw Error("Stale feed");
+    if (isStale(q.at, now, 15000)) throw Error("Stale feed");
+    if (isFuture(q.at, now)) throw Error("FUTURE");
     s.db.transaction(() => {
       const a = s.get("paper", initial());
       const prior = s.get<Quote | null>("quote", null);
@@ -718,7 +720,13 @@ export class Runtime {
     const s = this.s;
     if (this.lastTick !== undefined && q.at < this.lastTick)
       throw Error("OUT_OF_ORDER");
-    s.set("inspection", q.inspection ?? null);
+    if (q.inspection)
+      s.set("inspection", {
+        ...q.inspection,
+        observedAt: Date.now(),
+        reason: undefined,
+      });
+    else s.set("inspection", null);
     const demo = cfg.mode === "demo" || !!this.expected();
     const a =
       demo && this.mode !== "paper"
@@ -1043,8 +1051,30 @@ export class Runtime {
         retryAt: Date.now() + this.retryDelay,
       });
       cycle?.end("WAIT", this.retryDelay);
-      if (reason !== "OUT_OF_ORDER")
-        s.set("inspection", { ...(inspected?.inspection ?? {}), reason });
+      if (reason !== "OUT_OF_ORDER") {
+        const previous = s.get<Record<string, unknown> | null>(
+          "inspection",
+          null,
+        );
+        const nextInspection: Record<string, unknown> = inspected?.inspection
+          ? { ...inspected.inspection, observedAt: Date.now() }
+          : { ...(previous ?? {}) };
+        // Connection failures change only their own component. Market
+        // evidence failures must not erase a healthy account or terminal.
+        if (reasons.includes("NOT_CONNECTED")) nextInspection.connected = false;
+        if (reasons.includes("TERMINAL_REQUIRED")) {
+          nextInspection.terminal = false;
+          nextInspection.connected = false;
+        }
+        if (
+          reasons.includes("ACCOUNT_CHANGED") ||
+          reasons.includes("ACCOUNT_STATUS")
+        )
+          nextInspection.identity = false;
+        nextInspection.reason = reason;
+        nextInspection.failedAt = Date.now();
+        s.set("inspection", nextInspection);
+      }
       s.set("analysis", null);
       recordFailures(
         s,

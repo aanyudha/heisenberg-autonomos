@@ -93,6 +93,27 @@ def features(b):
         (highs-lows)/scale,(c-lows)/scale,(highs-c)/scale))
 
 
+def stale_frame(available,j,t,ms,opens):
+    """Section 60 M6: is the latest closed bar of a frame too old at decision t?
+
+    available: closing times of the frame, j: index of the latest bar closed at
+    or before t, opens: H1 opening times. Frames up to one hour keep the
+    wall-clock rule: the decision's own H1 bar proves the market traded. For
+    longer frames a bar counts as missing only if the market traded (an H1 bar
+    opened) inside a frame window that had to close by t. Weekend and holiday
+    gaps are therefore not missing data, a genuinely absent bar still is, and
+    only bars that opened before t are consulted (no look-ahead)."""
+    t=np.asarray(t,dtype=float)
+    last=available[np.maximum(0,np.asarray(j))]
+    if ms<=HOUR:
+        return t-last>=ms
+    k=np.searchsorted(opens,last,side='left')
+    h0=np.where(k<len(opens),opens[np.minimum(k,len(opens)-1)],np.inf)
+    h0=np.where(h0<t,h0,np.inf)
+    end=last+(np.floor((np.minimum(h0,t)-last)/ms)+1)*ms
+    return np.isfinite(h0)&(end<=t)
+
+
 def join(frames,spread=None):
     b=frames['H1']
     t=b[:,0]+HOUR
@@ -106,8 +127,9 @@ def join(frames,spread=None):
         available=bars[:,0]+ms
         j=np.searchsorted(available,t,side='right')-1
         idx=np.maximum(0,j)
-        # Never carry an earlier frame beyond its next expected availability.
-        valid &= (j>=59) & (t-available[idx]<ms)
+        # Never carry an earlier frame beyond its next expected availability
+        # while the market traded (Section 60: session gaps are not missing).
+        valid &= (j>=59) & ~stale_frame(available,j,t,ms,b[:,0])
         if k=='H1':
             valid &= (bars[:,2]>bars[:,3])
         parts.append(features(bars)[idx])

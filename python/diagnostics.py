@@ -46,6 +46,12 @@ def diagnose(probe):
                       currency=a.currency, pinned=pinned, metricsAvailable=all(
                       isinstance(v, (float, int)) for v in (a.equity, a.balance, a.margin, a.margin_free)),
                       positionsAvailable=mt.positions_get() is not None, ordersAvailable=mt.orders_get() is not None)
+        # Read-only eligibility flags, the same inputs the runtime uses for
+        # inspection.trading. Observation does not depend on them.
+        result['tradingPermission'] = dict(
+            terminal=bool(t.trade_allowed), tradeApi=not t.tradeapi_disabled,
+            account=bool(a.trade_allowed), expert=bool(a.trade_expert))
+        result['trading'] = all(result['tradingPermission'].values())
         symbol = os.getenv('DEFAULT_SYMBOL') or 'EURUSD'
         info = mt.symbol_info(symbol)
         clock = None

@@ -291,7 +291,7 @@ export function TradingPage({
     state.connected &&
     !!market &&
     inspection?.clock?.status === "CURRENT" &&
-    Date.now() >= market.at &&
+    Date.now() - market.at >= -1000 &&
     Date.now() - market.at <= 10000;
 
   if (["autonomous", "execution", "risk", "test"].includes(sub))

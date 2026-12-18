@@ -80,6 +80,15 @@ bool setup(string symbol,string key,int fast,int slow,int rsi,int atr,int low,in
  }
  if(ChartSymbol(chart)!=symbol||ChartPeriod(chart)!=tf)return false;
  if(changed&&!ChartSaveTemplate(chart,mark+".tpl"))return false;
+ if(!ChartNavigate(chart,CHART_END,0))return false;
+ ChartRedraw(chart);
+ int first=(int)ChartGetInteger(chart,CHART_FIRST_VISIBLE_BAR);
+ int bars=(int)ChartGetInteger(chart,CHART_VISIBLE_BARS);
+ int rightIndex=first-bars+1;
+ if(rightIndex<0)rightIndex=0;
+ datetime visible=iTime(symbol,tf,rightIndex);
+ datetime current=iTime(symbol,tf,0);
+ if(visible<=0||current<=0||visible!=current)return false;
  string file=prefix+key+".png";
  datetime closed=iTime(symbol,tf,1);
  if(closed<=0)return false;
@@ -93,13 +102,17 @@ bool setup(string symbol,string key,int fast,int slow,int rsi,int atr,int low,in
   if(n!=1||!MathIsValidNumber(value[0])||value[0]==EMPTY_VALUE)return false;
   evidence+="|"+DoubleToString(value[0],8);
  }
- if(changed||!FileIsExist(file)||GlobalVariableGet(mark)!=double(closed)||GlobalVariableTime(mark)<started){
+ string capName=mark+"_CAP";
+ datetime captured=(datetime)(long)GlobalVariableGet(capName);
+ if(changed||!FileIsExist(file)||GlobalVariableGet(mark)!=double(closed)||GlobalVariableTime(mark)<started||captured<=started){
   if(FileIsExist(file)&&!FileDelete(file))return false;
   ChartRedraw(chart);
   if(!ChartScreenShot(chart,file,960,600,ALIGN_RIGHT))return false;
+  captured=TimeGMT();
   GlobalVariableSet(mark,double(closed));
+  GlobalVariableSet(capName,double(captured));
  }
- line=evidence+"|"+(changed?"prepared":"verified");
+ line=evidence+"|"+(changed?"prepared":"verified")+"|"+IntegerToString((long)visible)+"|"+IntegerToString((long)captured);
  return true;
 }
 #ifndef HA_SERVICE

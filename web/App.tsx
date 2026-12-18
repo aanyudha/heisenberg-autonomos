@@ -230,9 +230,22 @@ export default function App() {
       (sample.tickAt !== undefined && timestamp - sample.tickAt > 10000) ||
       (sample.heartbeatAt !== undefined &&
         timestamp - sample.heartbeatAt > 12000));
+  const health = snapshot?.mt5Health;
+  const brokerState = health?.components.brokerAuthentication.state;
+  const terminalState = health?.components.terminalConnectivity.state;
   const state = snapshot && {
-    brokerConnected: recent ? sample.broker : null,
-    terminalAvailable: recent ? sample.terminal : null,
+    brokerConnected:
+      brokerState && brokerState !== "unknown"
+        ? brokerState === "ok"
+        : recent
+          ? sample.broker
+          : null,
+    terminalAvailable:
+      terminalState && terminalState !== "unknown"
+        ? terminalState === "ok"
+        : recent
+          ? sample.terminal
+          : null,
     ...snapshot,
     ...(!online || expired ? { connected: false, demo: null } : {}),
     reliability: {

@@ -238,6 +238,30 @@ export const messages: Record<string, [string, string]> = {
     "Workspace configuration incompatible",
   ],
   STALE_MODEL: ["Versi model kedaluwarsa", "Stale model version"],
+  TRADING_PERMISSION: [
+    "Izin Algo Trading MT5 nonaktif. Entri demo diblokir, observasi tetap berjalan.",
+    "MT5 Algo Trading permission is off. Demo entries are blocked; observation continues.",
+  ],
+  CHART_VIEWPORT_UNVERIFIED: [
+    "Nilai grafik cocok, tetapi HAObserver terpasang belum membuktikan bar terbaru terlihat. Kompilasi ulang HAObserver.",
+    "Chart values match, but the deployed HAObserver cannot prove the latest bar is visible. Recompile HAObserver.",
+  ],
+  EVIDENCE_EXPIRED: [
+    "Bukti terakhir sudah lama. Menunggu observasi baru.",
+    "Last evidence is old. Waiting for a new observation.",
+  ],
+  MANUAL_APPROVAL_REQUIRED: [
+    "Belum ada model yang disetujui. Promosikan kandidat secara manual.",
+    "No approved model. Promote a reviewed candidate manually.",
+  ],
+  CANDIDATE_RESEARCH_ONLY: [
+    "Prediksi bayangan dari kandidat, hanya riset.",
+    "Shadow predictions from the candidate, research only.",
+  ],
+  MARKET_EVIDENCE_NOT_CURRENT: [
+    "Bukti pasar terkini belum tersedia.",
+    "Current market evidence is unavailable.",
+  ],
   "OUT OF ORDER": ["Urutan harga tidak valid", "Out-of-order quote"],
   "PYTHON TIMEOUT": ["Waktu respons Python habis.", "Python worker timed out."],
   "INVALID QUOTE": ["Harga tidak valid", "Invalid quote"],

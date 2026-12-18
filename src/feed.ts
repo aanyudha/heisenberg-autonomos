@@ -67,6 +67,7 @@ export class Feed {
         this.s.db
           .prepare("DELETE FROM feed_samples WHERE id<=?")
           .run(id - 4096);
+      if (row.verified) this.s.set("lastVerifiedFeed", this.lastVerified);
     })();
     this.storageError = false;
   }

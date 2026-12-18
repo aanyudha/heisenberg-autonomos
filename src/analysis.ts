@@ -2,8 +2,18 @@ import { cfg, risk } from "./config.js";
 import { initial, size, validate, type Quote, type Bar } from "./engine.js";
 import { template as t, frames, minutes, native } from "./template.js";
 import type { Store } from "./store.js";
+import {
+  FUTURE_SKEW_MS,
+  TICK_MAX_AGE_MS,
+  isFuture,
+  isStale,
+} from "./time.js";
 type Evidence = {
   rawAt?: number;
+  visibleRawAt?: number;
+  viewport?: "verified" | "unverified";
+  visibleAt?: number;
+  capturedAt?: number;
   at: number;
   values: number[];
   status: string;
@@ -73,8 +83,9 @@ export function verifiedClock(
     c.rawAt - c.offsetSeconds * 1000 === q.at &&
     c.at === q.at &&
     c.checkedAt - q.at === c.tickAgeMs &&
-    c.tickAgeMs >= 0 &&
-    now - q.at <= 10000
+    c.tickAgeMs >= -FUTURE_SKEW_MS &&
+    c.tickAgeMs <= TICK_MAX_AGE_MS &&
+    now - q.at <= TICK_MAX_AGE_MS
   );
 }
 export function timeFailure(q: Snapshot, now: number) {
@@ -90,9 +101,9 @@ export function timeFailure(q: Snapshot, now: number) {
     ].includes(c.status)
       ? c.status
       : "CLOCK_DRIFT";
-  if (q.at > now) return "FUTURE";
+  if (isFuture(q.at, now)) return "FUTURE";
   if (now - c.sample.gmt * 1000 > 12000) return "HEARTBEAT_EXPIRED";
-  if (now - q.at > 10000) return "STALE";
+  if (isStale(q.at, now, TICK_MAX_AGE_MS)) return "STALE";
   if (!verifiedClock(q, now)) return "CLOCK_DRIFT";
   return verifiedTime(q, now) ? null : "BAR_ALIGNMENT";
 }
@@ -148,14 +159,16 @@ export function inspect(
     ![d.positions, d.pending].every((v) => Number.isInteger(v) && v >= 0)
   )
     errors.push("Status akun tidak valid");
-  if (cfg.mode === "demo" && requireNative && e?.trading !== true)
-    errors.push("Izin transaksi demo tidak tersedia");
   if (e?.session !== true || [0, 6].includes(new Date(now).getUTCDay()))
     errors.push("Sesi tidak tersedia");
   if (requireClock || e?.clock) {
     const reason = timeFailure(q, now);
     if (reason) errors.push("Waktu MT5 · " + reason);
-  } else if (now - q.at > 10000 || q.at > now) errors.push("Harga kedaluwarsa");
+  } else if (
+    isStale(q.at, now, TICK_MAX_AGE_MS) ||
+    isFuture(q.at, now)
+  )
+    errors.push("Harga kedaluwarsa");
   if (e?.template !== t.id || (requireNative && (!e?.desktop || !e.charts)))
     errors.push("Grafik MT5 belum terverifikasi");
   return errors;
@@ -299,11 +312,26 @@ export function visual(
     const e = q.inspection.charts?.[v.key];
     if (!required && !e) continue;
     const expected = [v.close, v.fast, v.slow, v.rsi, v.atr];
+    const frameMs = (minutes[v.key] ?? 0) * 60000;
+    // The visible right edge is the forming bar: one period after the closed
+    // bar, or later after a session gap, and never after the current tick.
+    const visibleOk =
+      e?.visibleAt === undefined ||
+      (Number.isFinite(e.visibleAt) &&
+        e.visibleAt >= v.at + frameMs &&
+        !isFuture(e.visibleAt, q.at));
+    const captureOk =
+      e?.capturedAt === undefined ||
+      (Number.isFinite(e.capturedAt) &&
+        !isFuture(e.capturedAt, q.at) &&
+        !isStale(e.capturedAt, q.at, frameMs + 300000));
     if (
       !e ||
       e.at !== v.at ||
       !["prepared", "verified"].includes(e.status) ||
       e.values?.length !== 5 ||
+      !visibleOk ||
+      !captureOk ||
       expected.some(
         (n, i) =>
           !Number.isFinite(e.values[i]) ||

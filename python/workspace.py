@@ -56,10 +56,44 @@ def chart_png(path):
     raise ValueError()
 
 FRAMES = ('M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1')
+FRAME_MINUTES = dict(D1=1440, H4=240, H1=60, M30=30, M15=15, M5=5)
 
 
 def colour(value):
     return int.from_bytes(bytes.fromhex(value[1:]), 'little')
+
+
+def chart_line(root, key, line, now):
+    """Parse one HAObserver chart reply line.
+
+    The deployed service (compiled before Section 60) sends 8 fields. The
+    Section 60 service adds the visible right-edge bar and the capture time
+    (TimeGMT). Legacy lines stay accepted with an unverified viewport so an
+    old service never stops observation; the owner recompiles to verify it.
+    """
+    parts = line.split('|')
+    if len(parts) not in (8, 10) or key not in FRAME_MINUTES:
+        raise ValueError()
+    frame, stamp, close, fast, slow, rsi, atr, status = parts[:8]
+    values = list(map(float, (close, fast, slow, rsi, atr)))
+    if frame != key or status not in ('prepared', 'verified') or not all(map(math.isfinite, values)):
+        raise ValueError()
+    closed = int(stamp)
+    period = FRAME_MINUTES[key] * 60
+    result = dict(at=closed*1000, values=values, status=status, viewport='unverified')
+    if len(parts) == 10:
+        visible, capture = int(parts[8]), int(parts[9])
+        # The visible right edge is the forming bar, which opens one period
+        # after the closed bar or later after a weekend or holiday gap.
+        if visible < closed + period:
+            raise ValueError()
+        # Capture time is TimeGMT (UTC). It must not lead local time and is
+        # refreshed at every closed bar of its frame.
+        if capture - now > 120 or now - capture > period + 300:
+            raise ValueError()
+        result.update(visibleAt=visible*1000, capturedAt=capture*1000, viewport='verified')
+    chart_png(root / ('HA53_'+key+'.png'))
+    return result
 
 
 def inspect(directory, template=None):
@@ -97,13 +131,7 @@ def exchange(root, template):
                 return None, clock
             evidence = {}
             for key, line in zip(keys, lines[2:]):
-                frame, stamp, close, fast, slow, rsi, atr, status = line.split('|')
-                values = list(map(float, (close, fast, slow, rsi, atr)))
-                if frame != key or status not in ('prepared', 'verified') or not all(map(math.isfinite, values)):
-                    raise ValueError()
-                image = root / ('HA53_'+key+'.png')
-                chart_png(image)
-                evidence[key] = dict(at=int(stamp)*1000, values=values, status=status)
+                evidence[key] = chart_line(root, key, line, time.time())
             return evidence, clock
         except OSError:
             continue

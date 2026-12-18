@@ -1,6 +1,10 @@
 """MT5 broker wall seconds are encoded like Unix seconds. Never fit a quote to now."""
 import time
 
+# Keep the same bounded lead tolerance as src/time.ts. Local Windows time can
+# trail the broker by a few hundred milliseconds; a larger lead stays blocked.
+MAX_FUTURE_SKEW_MS = 1000
+
 
 def sample(line, sent, started):
     label, current, trade, gmt, local = line.split('|')
@@ -43,7 +47,8 @@ def normalize(tick, clock, now):
     at = tick.time_msc-offset*1000
     age = now-at
     result.update(offsetSeconds=offset, at=at, tickAgeMs=age,
-                  status='FUTURE' if age < 0 else 'STALE' if age > 10000 else 'CURRENT')
+                  status='FUTURE' if age < -MAX_FUTURE_SKEW_MS
+                  else 'STALE' if age > 10000 else 'CURRENT')
     return result
 
 
@@ -58,4 +63,7 @@ def project(frames, charts, offset):
             chart = charts[key]
             chart['rawAt'] = chart['at']
             chart['at'] -= offset*1000
+            if 'visibleAt' in chart:
+                chart['visibleRawAt'] = chart['visibleAt']
+                chart['visibleAt'] -= offset*1000
     return raw

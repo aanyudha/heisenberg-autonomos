@@ -159,6 +159,7 @@ import { Mermaid, summary, actions, sources } from "./mermaid.js";
 import { History } from "./history.js";
 import { reportSummary, paperRealized } from "./reports.js";
 import { configView } from "./config-view.js";
+import { mt5Health, type HealthMemory } from "./health.js";
 const mermaid = new Mermaid(s, refresh);
 const runtime = new Runtime(s, refresh, mermaid);
 import { Bridge } from "./bridge.js";
@@ -353,10 +354,55 @@ app.get<{ Params: { kind: string; key: string } }>(
     return res.type("image/png").send(Buffer.from(image, "base64"));
   },
 );
+// Section 60 RC7: the offline historical bundle (data/mt5-check) is not
+// current market evidence. Expose its real bar range so the UI can say so.
+let historicalBars: { from: number; to: number } | null | undefined;
+function historicalRange() {
+  if (historicalBars !== undefined) return historicalBars;
+  try {
+    const rows = readFileSync(root + "/mt5-check/MQL5/Files/H1.csv", "utf8")
+      .trim()
+      .split(/\r?\n/);
+    const from = Number(rows[0].split(",")[0]),
+      to = Number(rows.at(-1)!.split(",")[0]);
+    historicalBars =
+      Number.isSafeInteger(from) && Number.isSafeInteger(to) && from <= to
+        ? { from, to }
+        : null;
+  } catch {
+    historicalBars = null;
+  }
+  return historicalBars;
+}
+// Section 60 M2: last successful time per MT5 component, persisted so a
+// restart or a later failure never hides when a component was last healthy.
+const healthMemory = s.get<HealthMemory>("mt5HealthLastOk", {});
+let savedHealthMemory = JSON.stringify(healthMemory);
+function health() {
+  const h = mt5Health(
+    {
+      inspection: s.get("inspection", null),
+      feed: runtime.feed.status(),
+      clockRecovery: s.get("clockRecovery", null),
+      control: s.get<string>("control", "running"),
+      analysis: s.get("analysis", null),
+      frames,
+      now: Date.now(),
+    },
+    healthMemory,
+  );
+  const next = JSON.stringify(healthMemory);
+  if (next !== savedHealthMemory) {
+    savedHealthMemory = next;
+    s.set("mt5HealthLastOk", healthMemory);
+  }
+  return h;
+}
 app.get("/api/state", () => {
   const disk = statfsSync(root);
   return {
     feed: runtime.feed.status(),
+    mt5Health: health(),
     mermaid: summary(s),
     observedMermaid: s.get("ml:latest:observed", null),
     workspace: {
@@ -366,6 +412,7 @@ app.get("/api/state", () => {
         "historicalVerification",
         null,
       )?.message,
+      historicalRange: historicalRange(),
       inspection: s.get("inspection", null),
       analysis: s.get("analysis", null),
       failure: s.get("failure", null),

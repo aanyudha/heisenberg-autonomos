@@ -25,14 +25,21 @@ function CostEvidence({
 }) {
   const t = label(en),
     { broker, reason, spec } = pricing;
+  // Section 60 M8: missing values are named, never shown as "null".
+  const na = (v: unknown) =>
+    v === null ||
+    v === undefined ||
+    (typeof v === "number" && !Number.isFinite(v))
+      ? t("tidak tersedia", "unavailable")
+      : String(v);
   return (
     <section>
       <h3>{t("Kontrak broker dan biaya B", "Broker contract and B costs")}</h3>
       {broker && (
         <p>
-          {String(broker.symbol)} · {date(Number(broker.at))} ·{" "}
+          {na(broker.symbol)} · {date(Number(broker.at))} ·{" "}
           {t("Spread saat pengamatan", "Spot spread")}{" "}
-          {String(broker.spreadPips)} pip ·{" "}
+          {na(broker.spreadPips)} pip ·{" "}
           {t("bukan riwayat spread", "historical spread unknown")}
         </p>
       )}
@@ -59,11 +66,11 @@ function CostEvidence({
       {spec && (
         <p>
           {t("Estimasi · pip pulang pergi", "Estimate · round-trip pips")} ·
-          spread {String(spec.spread)} · {t("komisi", "commission")}{" "}
-          {String(spec.commission)} · slippage {String(spec.slippage)} ·{" "}
-          {t("latensi", "latency")} {String(spec.latency)} · swap BUY / SELL{" "}
-          {String(spec.swapLong)} / {String(spec.swapShort)}{" "}
-          {spec.schedule ? "pip/rollover" : "pip/h"} · {String(spec.lot)} lot
+          spread {na(spec.spread)} · {t("komisi", "commission")}{" "}
+          {na(spec.commission)} · slippage {na(spec.slippage)} ·{" "}
+          {t("latensi", "latency")} {na(spec.latency)} · swap BUY / SELL{" "}
+          {na(spec.swapLong)} / {na(spec.swapShort)}{" "}
+          {spec.schedule ? "pip/rollover" : "pip/h"} · {na(spec.lot)} lot
         </p>
       )}
       {broker && (
@@ -226,7 +233,111 @@ export function EngineHealth({ s, en, clock }: Props & { clock?: string }) {
           )
           .join(" / ")}
       </p>
+      <Compatibility s={s} en={en} />
     </article>
+  );
+}
+// Section 60 M4/M7/M8: exact expected vs actual values, blockers and the
+// separation between approved and candidate research predictions.
+function Compatibility({ s, en }: { s: MermaidStatus; en: boolean }) {
+  const t = label(en);
+  const c = s.compatibility;
+  if (!c) return null;
+  const show = (v: unknown) =>
+    v === null || v === undefined
+      ? t("belum ada", "not available")
+      : typeof v === "object"
+        ? JSON.stringify(v)
+        : String(v);
+  const keys = Object.keys(c.expected).filter(
+    (k) => k !== "python" && k !== "schema",
+  ) as (keyof typeof c.actual)[];
+  const models = Object.entries(c.models) as [
+    string,
+    {
+      id: string;
+      checked: boolean;
+      promoted: boolean;
+      manifest: {
+        exists: boolean;
+        hashMatches: boolean;
+        schema: number | null;
+        versions: Record<string, string> | null;
+        featureCount: number | null;
+      };
+    },
+  ][];
+  const counts = s.counts as { predictions: number; outcomes: number };
+  const research = s.researchCounts as { predictions: number; outcomes: number };
+  return (
+    <details open={!c.compatible}>
+      <summary>
+        {t("Kompatibilitas ruang kerja", "Workspace compatibility")} ·{" "}
+        {c.compatible ? t("cocok", "compatible") : t("tidak cocok", "incompatible")}
+      </summary>
+      <table>
+        <thead>
+          <tr>
+            <th>{t("Bidang", "Field")}</th>
+            <th>{t("Diharapkan", "Expected")}</th>
+            <th>{t("Aktual", "Actual")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {keys.map((k) => (
+            <tr key={k}>
+              <td>{k}</td>
+              <td>{show(c.expected[k as keyof typeof c.expected])}</td>
+              <td>{show(c.actual[k])}</td>
+            </tr>
+          ))}
+          <tr>
+            <td>Python</td>
+            <td>{show(c.expected.python)}</td>
+            <td>{show(s.health?.libraries)}</td>
+          </tr>
+        </tbody>
+      </table>
+      {models.map(([name, m]) => (
+        <p key={name}>
+          {name === "active" ? t("Model aktif", "Active model") : t("Kandidat terbaru", "Latest candidate")}{" "}
+          {m.id.slice(0, 8)} · {m.promoted ? t("disetujui", "approved") : t("belum disetujui", "not approved")} ·{" "}
+          {m.checked ? t("sudah dibandingkan", "compared") : t("belum dibandingkan", "not compared")} ·{" "}
+          {t("berkas", "file")} {m.manifest.exists ? (m.manifest.hashMatches ? "OK" : "⚠ hash") : t("hilang", "missing")} ·
+          schema {show(m.manifest.schema)} · {show(m.manifest.featureCount)} {t("fitur", "features")}
+        </p>
+      ))}
+      {c.mismatches.length > 0 && (
+        <ul>
+          {c.mismatches.map((m) => (
+            <li key={m.field}>
+              {m.blocking ? "⛔" : "⚠"} {m.field}: {t("diharapkan", "expected")} {show(m.expected)} ·{" "}
+              {t("aktual", "actual")} {show(m.actual)} · {m.hint}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>
+        {t("Operasional, tidak membatalkan model", "Operational, never invalidates a model")}: TRADING_MODE{" "}
+        {c.operational.mode} · {t("Sidik jari", "Fingerprint")} {c.fingerprint.value.slice(0, 12)} ·{" "}
+        {t("bidang kosmetik dalam sidik jari", "cosmetic fields inside the fingerprint")}:{" "}
+        {c.fingerprint.cosmeticFields.join(", ")}
+      </p>
+      <p>
+        {t("Prediksi model disetujui", "Approved model predictions")} {counts.predictions} /{" "}
+        {t("hasil", "outcomes")} {counts.outcomes} · {t("Riset kandidat", "Candidate research")}{" "}
+        {research.predictions} / {t("hasil", "outcomes")} {research.outcomes}
+      </p>
+      {s.blockers.length > 0 && (
+        <ul>
+          {s.blockers.map((b) => (
+            <li key={b.code + b.message}>
+              <strong>{translateStatus(b.code, en)}</strong> · {b.message} · {b.hint}
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 function Chart({ values }: { values: [string, number][] }) {

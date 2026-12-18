@@ -164,18 +164,45 @@ export function DashboardPage({
   onCloseGuide: () => void;
   onOpenGuide: () => void;
 }) {
-  const inspection = state.connected ? state.workspace.inspection : null;
+  const health = state.mt5Health;
+  const inspection = state.workspace.inspection;
   const clock = inspection?.clock;
   const market = state.market;
   const closes = market?.closes ?? [];
   const min = Math.min(...closes),
     max = Math.max(...closes);
-  const fresh =
-    !!state.connected &&
-    !!market &&
-    clock?.status === "CURRENT" &&
-    Date.now() >= market.at &&
-    Date.now() - market.at <= 10000;
+  const fresh = health
+    ? health.components.tickFreshness.state === "ok"
+    : !!state.connected &&
+      !!market &&
+      clock?.status === "CURRENT" &&
+      Date.now() - market.at >= -1000 &&
+      Date.now() - market.at <= 10000;
+  const healthCode = (key: keyof NonNullable<typeof health>["components"]) => {
+    const c = health?.components[key];
+    if (!c) return "UNAVAILABLE";
+    if (c.state === "ok") return "CONNECTED";
+    if (c.state === "stale") return "STALE_DATA";
+    if (c.state === "blocked") return c.reason ?? "BLOCKED";
+    if (c.state === "failed") return c.reason ?? "DISCONNECTED";
+    return "UNAVAILABLE";
+  };
+  const healthDetail = (key: keyof NonNullable<typeof health>["components"]) => {
+    const c = health?.components[key];
+    if (!c) return tr(en, "Belum diperiksa", "Not checked");
+    if (c.state === "ok")
+      return c.ageMs != null
+        ? tr(en, "Terkini · ", "Current · ") + duration(c.ageMs)
+        : tr(en, "Terverifikasi", "Verified");
+    // Section 60 M8: keep the last successful observation visible.
+    const since = c.lastOk
+      ? " · " + tr(en, "terakhir baik ", "last ok ") + localTime(c.lastOk)
+      : " · " + tr(en, "belum pernah baik", "never ok");
+    if (c.reason) return translateStatus(c.reason, en) + since;
+    if (c.state === "stale") return tr(en, "Data lama", "Stale") + since;
+    if (c.state === "unknown") return tr(en, "Belum diperiksa", "Not checked");
+    return tr(en, "Perlu perhatian", "Needs attention") + since;
+  };
   const analysis = state.workspace.analysis;
   const decision = mermaidDecision(state, en);
   const activity = mermaidActivity(state, en);
@@ -257,13 +284,16 @@ export function DashboardPage({
     },
     {
       label: tr(en, "Terminal MetaTrader 5", "MetaTrader 5 terminal"),
-      code: state.terminalAvailable
-        ? "CONNECTED"
-        : state.terminalAvailable === false
-          ? "DISCONNECTED"
-          : "UNAVAILABLE",
-      detail:
-        state.terminalAvailable == null
+      code: health
+        ? healthCode("terminalConnectivity")
+        : state.terminalAvailable
+          ? "CONNECTED"
+          : state.terminalAvailable === false
+            ? "DISCONNECTED"
+            : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("terminalConnectivity")
+        : state.terminalAvailable == null
           ? "—"
           : state.terminalAvailable
             ? tr(en, "Terdeteksi", "Detected")
@@ -271,29 +301,72 @@ export function DashboardPage({
     },
     {
       label: tr(en, "Koneksi broker", "Broker connectivity"),
-      code: state.brokerConnected
-        ? "CONNECTED"
-        : state.brokerConnected === false
-          ? "DISCONNECTED"
-          : "UNAVAILABLE",
-      detail: state.brokerConnected
-        ? tr(en, "Terhubung", "Connected")
-        : failures
-          ? friendlyError(failures.reason, en).what
-          : tr(en, "Belum terverifikasi", "Unverified"),
+      code: health
+        ? healthCode("brokerAuthentication")
+        : state.brokerConnected
+          ? "CONNECTED"
+          : state.brokerConnected === false
+            ? "DISCONNECTED"
+            : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("brokerAuthentication")
+        : state.brokerConnected
+          ? tr(en, "Terhubung", "Connected")
+          : failures
+            ? friendlyError(failures.reason, en).what
+            : tr(en, "Belum terverifikasi", "Unverified"),
     },
     {
       label: tr(en, "Identitas akun", "Account identity"),
-      code: inspection?.identity
-        ? "VERIFIED"
-        : inspection?.classification
-          ? "ACCOUNT_MISMATCH"
-          : "UNAVAILABLE",
-      detail: inspection?.identity
-        ? tr(en, "Sesuai", "Verified")
-        : inspection?.classification
-          ? tr(en, "Belum sesuai", "Not verified")
-          : tr(en, "Belum diperiksa", "Not checked"),
+      code: health
+        ? healthCode("accountVerification")
+        : inspection?.identity
+          ? "VERIFIED"
+          : inspection?.classification
+            ? "ACCOUNT_MISMATCH"
+            : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("accountVerification")
+        : inspection?.identity
+          ? tr(en, "Sesuai", "Verified")
+          : inspection?.classification
+            ? tr(en, "Belum sesuai", "Not verified")
+            : tr(en, "Belum diperiksa", "Not checked"),
+    },
+    {
+      label: tr(en, "Heartbeat IPC", "IPC heartbeat"),
+      code: health ? healthCode("ipcHeartbeat") : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("ipcHeartbeat")
+        : tr(en, "Belum diperiksa", "Not checked"),
+    },
+    {
+      label: tr(en, "Heartbeat HAObserver", "HAObserver heartbeat"),
+      code: health ? healthCode("observerHeartbeat") : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("observerHeartbeat")
+        : tr(en, "Belum diperiksa", "Not checked"),
+    },
+    {
+      label: tr(en, "Sinkronisasi jam", "Clock synchronization"),
+      code: health ? healthCode("clockSynchronization") : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("clockSynchronization")
+        : tr(en, "Belum diperiksa", "Not checked"),
+    },
+    {
+      label: tr(en, "Bukti grafik", "Chart evidence"),
+      code: health ? healthCode("chartEvidence") : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("chartEvidence")
+        : tr(en, "Belum diperiksa", "Not checked"),
+    },
+    {
+      label: tr(en, "Kelayakan trading", "Trading eligibility"),
+      code: health ? healthCode("tradingEligibility") : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("tradingEligibility")
+        : tr(en, "Belum diperiksa", "Not checked"),
     },
     {
       label: tr(en, "Klasifikasi akun", "Account classification"),
@@ -341,12 +414,20 @@ export function DashboardPage({
     },
     {
       label: tr(en, "Kesegaran data pasar", "Market data freshness"),
-      code: fresh ? "CURRENT" : state.connected ? "STALE_DATA" : "UNAVAILABLE",
-      detail: market
-        ? fresh
-          ? tr(en, "Terkini · ", "Fresh · ") + clockTime(market.at)
-          : tr(en, "Terakhir ", "Last ") + localTime(market.at)
-        : tr(en, "Belum ada data", "No data"),
+      code: health
+        ? healthCode("tickFreshness")
+        : fresh
+          ? "CURRENT"
+          : state.connected
+            ? "STALE_DATA"
+            : "UNAVAILABLE",
+      detail: health
+        ? healthDetail("tickFreshness")
+        : market
+          ? fresh
+            ? tr(en, "Terkini · ", "Fresh · ") + clockTime(market.at)
+            : tr(en, "Terakhir ", "Last ") + localTime(market.at)
+          : tr(en, "Belum ada data", "No data"),
     },
     {
       label: tr(en, "Perlindungan risiko", "Risk protection"),
@@ -446,6 +527,35 @@ export function DashboardPage({
             );
           })}
         </div>
+        {health && (
+          <div className="muted small">
+            {tr(en, "Bukti terakhir", "Last evidence")}{" "}
+            {health.lastVerified ? localTime(health.lastVerified) : "—"} ·{" "}
+            {tr(en, "Usia bukti", "Evidence age")}{" "}
+            {health.evidenceAgeMs != null ? duration(health.evidenceAgeMs) : "—"} ·{" "}
+            {tr(en, "Pemulihan", "Recovery")}{" "}
+            {health.recovery && typeof health.recovery === "object"
+              ? translateStatus(
+                  String((health.recovery as { status?: string }).status ?? ""),
+                  en,
+                )
+              : "—"}
+          </div>
+        )}
+        {health && health.blockers.length > 0 && (
+          <div className="banner banner-warning" role="status">
+            <div>
+              <strong>{tr(en, "Blocker aktif", "Active blockers")}</strong>
+              <ul>
+                {health.blockers.map((b, i) => (
+                  <li key={i}>
+                    {translateStatus(b.code, en)} · {b.hint}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
         {!simple && (
           <TechnicalDetails
             label={tr(en, "Lihat detail teknis", "View technical details")}
@@ -455,6 +565,7 @@ export function DashboardPage({
               mode: state.mode,
               online: state.connected,
               inspection,
+              mt5Health: health ?? null,
               clock: clock
                 ? {
                     status: clock.status,

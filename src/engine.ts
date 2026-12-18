@@ -1,4 +1,5 @@
 import { risk } from "./config.js";
+import { isFuture, isStale } from "./time.js";
 export type Bar = [number, number, number, number, number];
 export interface Quote {
   costFloor?: number;
@@ -231,7 +232,7 @@ export function size(
     ![1, -1].includes(side) ||
     ![budget, loss, reward, required, volume].every(Number.isFinite)
       ? "invalid"
-      : now - q.at > 15000 || now < q.at
+      : isStale(q.at, now, 15000) || isFuture(q.at, now)
         ? "stale"
         : weekday === 0 || weekday === 6
           ? "session"
@@ -277,7 +278,7 @@ export function step(
     side = approved?.side ?? signal(i, strategy),
     bar = q.bars.at(-1)![0];
   const p = a.position;
-  if (now - q.at > 15000 || now < q.at)
+  if (isStale(q.at, now, 15000) || isFuture(q.at, now))
     return { action: "WAIT", reason: "stale" };
   if (p) {
     const price = p.side === 1 ? q.bid : q.ask,

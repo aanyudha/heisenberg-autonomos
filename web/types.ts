@@ -1,4 +1,5 @@
 import type { MermaidStatus, Decision } from "../src/mermaid.js";
+import type { Mt5Health } from "../src/health.js";
 import type { WorkspaceState } from "./Workspace.js";
 
 export type EventRow = {
@@ -78,6 +79,7 @@ export type AppState = {
   mode: string;
   symbol: string;
   feed?: ReturnType<import("../src/feed.js").Feed["status"]>;
+  mt5Health?: Mt5Health;
   brokerConnected?: boolean | null;
   terminalAvailable?: boolean | null;
   stateMs?: number;

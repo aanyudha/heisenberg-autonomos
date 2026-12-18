@@ -153,6 +153,16 @@ export function review(
   const blocks = costs
     ? [...costs.sequential.filter((x) => x !== "capitalUSD")]
     : [];
+  // Section 60 RC1: trading permission is execution eligibility. It blocks
+  // demo entries here (and in Runtime.ready and the Python order path) but
+  // never aborts market observation.
+  if (
+    source === "MT5" &&
+    cfg.mode === "demo" &&
+    (requireNative ?? (native || cfg.mode === "demo")) &&
+    q.inspection?.trading !== true
+  )
+    blocks.push("tradingPermission");
   if (
     costs &&
     (!q.contract ||
@@ -212,7 +222,11 @@ export function review(
       p.margin <= 0)
   ) {
     validation.approved = false;
-    validation.reason = p.reason = blocks.length ? "costs" : "invalid";
+    validation.reason = p.reason = blocks.includes("tradingPermission")
+      ? "permission"
+      : blocks.length
+        ? "costs"
+        : "invalid";
   }
   const execution = {
     costFloor,

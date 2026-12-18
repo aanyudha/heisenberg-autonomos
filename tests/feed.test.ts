@@ -201,7 +201,9 @@ it("reads only new server observations without writing or opening another worker
     r.s.db.close();
     rmSync(dir, { recursive: true, force: true });
   }
-});
+  // File-backed WAL database and two monitor windows: about 2.5 s alone,
+  // over 5 s when all suites run in parallel on this machine.
+}, 20000);
 
 it("rechecks after a real observation gap and treats a chart conflict separately", async () => {
   const { q, poll } = fixture();

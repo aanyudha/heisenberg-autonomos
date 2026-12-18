@@ -68,3 +68,9 @@ Untuk observasi gunakan [kontrak dan biaya](BROKER_COSTS.md) dan [aturan simulas
 ## M3.1 · Kesiapan Biaya Broker
 
 Ringkasan, Data & Indikator, serta Perbandingan Model menampilkan kesiapan data biaya dan tautan pengaturan. Periksa penghalang Benchmark B dan simulasi berurutan secara terpisah. Bandingkan memakai model dan data observasi tersimpan. Lihat Skenario biaya untuk bruto, biaya, neto, titik impas dan penurunan. Diagnostik bruto tidak dipakai untuk menerima model. Benchmark A dan proses pelatihan tetap sama.
+
+## Section 60 · Kompatibilitas dan prediksi riset
+
+- TRADING_MODE adalah pengaturan operasional dan tidak membatalkan model. Kompatibilitas memeriksa sidik jari workspace.json, parameter strategi, berkas model (lokasi, SHA-256, schema, sumber, versi Python dan pustaka) dan menampilkan nilai diharapkan dan aktual di Mermaid Logic. Warna dan label peran juga termasuk sidik jari; mengubahnya memerlukan kandidat baru.
+- Tanpa model yang disetujui, kandidat yang sudah dibandingkan dan kompatibel menghasilkan prediksi bayangan berlabel "Candidate research only". Jumlah prediksi dan hasil riset terpisah dari model yang disetujui. Promosi tetap manual.
+- Frame D1 dan H4 tidak lagi ditolak karena jeda akhir pekan atau libur. Bar dianggap hilang hanya bila pasar diperdagangkan (ada H1) dalam jendela yang seharusnya sudah tutup. M30, M15 dan M5 tetap memakai aturan sebelumnya. Penolakan karena kedalaman histori frame kecil tetap berlaku.

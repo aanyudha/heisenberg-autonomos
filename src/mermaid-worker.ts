@@ -150,6 +150,8 @@ export type Info = {
   missingByFrame?: Record<string, number>;
   flat?: number;
   reasons?: { warmup: number; gap: number; frames: number };
+  total?: number;
+  classified?: number;
   gaps: number;
   longGaps: number;
   missing: string[];

@@ -7,6 +7,7 @@ export type FailureKind =
   | "broker"
   | "timestamp"
   | "chart"
+  | "eligibility"
   | "storage"
   | "unknown";
 export type Failure = {
@@ -22,6 +23,7 @@ const RULES: [FailureKind, RegExp][] = [
   ["timestamp", /HEARTBEAT_EXPIRED|OFFSET_CHANGED/],
   ["broker", /IPC_FAILURE/],
   ["session", /Sesi tidak tersedia|^SESSION$/i],
+  ["eligibility", /TRADING_PERMISSION|Izin transaksi demo/i],
   ["identity", /ACCOUNT_CHANGED|ACCOUNT_STATUS|Identitas demo|Status akun/i],
   ["history", /HISTORY_UNAVAILABLE|INVALID_RATES|INVALID_RANGE/i],
   ["mermaid", /INSUFFICIENT_DATA|MISSING_H1/i],
@@ -74,7 +76,11 @@ const TEXT: Record<FailureKind, [string, string]> = {
   ],
   chart: [
     "Grafik tidak tersedia. Entri diblokir.",
-    "Periksa template grafik dan HAObserver lalu jalankan npm run doctor.",
+    "Periksa template grafik, posisi chart di bar terbaru dan HAObserver lalu jalankan npm run doctor.",
+  ],
+  eligibility: [
+    "Izin transaksi demo tidak tersedia. Observasi tetap berjalan.",
+    "Aktifkan izin algoritmik atau tetap di mode observer. Entri demo diblokir.",
   ],
   storage: [
     "Penyimpanan lokal gagal. Entri diblokir.",
@@ -104,7 +110,7 @@ export function classify(reason: string): {
       reason: frame[1].toUpperCase().replace(" ", "_") + "_" + frame[2],
     };
   const code = reason.match(
-    /\b(OFFSET_CHANGED|IPC_FAILURE|NO_NEW_TICK|HEARTBEAT_EXPIRED|POLL_DELAY|OUT_OF_ORDER|BARS_UNAVAILABLE|BAR_ALIGNMENT|ACCOUNT_STATUS|ACCOUNT_CHANGED|TERMINAL_REQUIRED|NOT_CONNECTED|IPC_TIMEOUT|NO_TICK|FUTURE|NO_CLOCK|CLOCK_DRIFT|TICK_MISMATCH|CHART_UNAVAILABLE|ENOSPC|SQLITE_BUSY|HISTORY_UNAVAILABLE|INVALID_RATES|INVALID_RANGE|INSUFFICIENT_DATA|MISSING_H1|Stale frame (?:D1|H4|H1|M30|M15|M5)|Out of order|Invalid quote|Python timeout|Stale feed)\b/i,
+    /\b(OFFSET_CHANGED|IPC_FAILURE|NO_NEW_TICK|HEARTBEAT_EXPIRED|POLL_DELAY|OUT_OF_ORDER|BARS_UNAVAILABLE|BAR_ALIGNMENT|TRADING_PERMISSION|ACCOUNT_STATUS|ACCOUNT_CHANGED|TERMINAL_REQUIRED|NOT_CONNECTED|IPC_TIMEOUT|NO_TICK|FUTURE|NO_CLOCK|CLOCK_DRIFT|TICK_MISMATCH|CHART_UNAVAILABLE|ENOSPC|SQLITE_BUSY|HISTORY_UNAVAILABLE|INVALID_RATES|INVALID_RANGE|INSUFFICIENT_DATA|MISSING_H1|Stale frame (?:D1|H4|H1|M30|M15|M5)|Out of order|Invalid quote|Python timeout|Stale feed)\b/i,
   )?.[0];
   return {
     kind,
@@ -114,7 +120,9 @@ export function classify(reason: string): {
       ? "ACCOUNT_STATUS"
       : /Identitas demo/i.test(reason)
         ? "ACCOUNT_CHANGED"
-        : /Worker failure/i.test(reason)
+        : /Izin transaksi demo/i.test(reason)
+          ? "TRADING_PERMISSION"
+          : /Worker failure/i.test(reason)
           ? "WORKER_INTERRUPTED"
           : /Python timeout/i.test(reason)
             ? "WORKER_TIMEOUT"

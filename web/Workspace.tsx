@@ -11,6 +11,7 @@ import type { Review } from "../src/workflow.js";
 import type { Frame } from "../src/analysis.js";
 export type WorkspaceState = {
   historical?: string;
+  historicalRange?: { from: number; to: number } | null;
   analysis: Review | null;
   inspection: (Partial<Review["inspection"]> & { reason?: string }) | null;
   recovered?: { reason: string; recoveredAt: number } | null;
@@ -37,7 +38,11 @@ function json(label: string, value: unknown) {
   return (
     <details>
       <summary>{label}</summary>
-      <pre>{JSON.stringify(value, null, 2)}</pre>
+      {value === null || value === undefined ? (
+        <p className="muted">Belum ada data · No data yet</p>
+      ) : (
+        <pre>{JSON.stringify(value, null, 2)}</pre>
+      )}
     </details>
   );
 }
@@ -290,7 +295,19 @@ export function Workspace({
                 "Bukti historis MT5 · tanpa koneksi broker",
                 "Historical MT5 evidence · offline",
               )}
+              {w.historicalRange
+                ? " · " +
+                  new Date(w.historicalRange.from).toISOString().slice(0, 10) +
+                  " → " +
+                  new Date(w.historicalRange.to).toISOString().slice(0, 10)
+                : ""}
             </summary>
+            <p className="warn">
+              {t(
+                "Verifikasi offline terisolasi. Bukan bukti pasar terkini dan tidak dipakai untuk keputusan.",
+                "Isolated offline verification. Not current market evidence and never used for decisions.",
+              )}
+            </p>
             <pre>{w.historical}</pre>
             {Object.keys(w.template.roles).map((frame) => (
               <button key={frame} onClick={() => choose(frame)}>

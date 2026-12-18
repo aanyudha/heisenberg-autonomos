@@ -194,7 +194,7 @@ def inputs(audit=None):
         clock=ins['clock']
         if (ins['symbol']!='EURUSD' or not ins['identity'] or ins['classification']!='demo'
             or clock['status']!='CURRENT' or clock['rawAt']-clock['offsetSeconds']*1000!=q['at']
-            or clock['checkedAt']-q['at']!=clock['tickAgeMs'] or not 0<=clock['tickAgeMs']<=10000):
+            or clock['checkedAt']-q['at']!=clock['tickAgeMs'] or not -1000<=clock['tickAgeMs']<=10000):
             raise ValueError('ARCHIVE_CLOCK_REQUIRED')
         for k,rows in q['frames'].items():
             if ([r[0]+clock['offsetSeconds']*1000 for r in rows]!=q['rawTimes'][k]
@@ -376,7 +376,7 @@ def run():
         else:
             closed=frames[key][:,0]+period
             ix=np.searchsorted(closed,decision,side='right')-1
-            mask=(ix<59)|(decision-closed[np.maximum(ix,0)]>=period)
+            mask=(ix<59)|m.stale_frame(closed,ix,decision,period,b[:,0])
         missing_by_frame[key]=int(mask[199:-1].sum())
         if SOURCE=='observed':
             valid &= ~mask
@@ -395,10 +395,11 @@ def run():
         values=m.indicators(rows[:j+1])[-1].tolist()
         evidence.append(dict(frame=key, count=j+1, opened=opened, available=opened+ms,
                              raw=original[key][j] if original else opened,
-                             usable=j>=59 and stamp-opened<2*ms, values=values))
+                             usable=bool(j>=59 and not m.stale_frame(rows[:,0]+ms,j,stamp,ms,b[:,0])),
+                             values=values))
     info=dict(source=SOURCE,hash=fingerprint,clock=clock,first=int(b[0,0]),last=stamp,
               indicators=evidence,
-              rows=len(b),usable=len(y),matured=int((t>=REQ.get('since',0)).sum()),rejected=len(b)-1-len(y),cost=cost,contract=spec,
+              rows=len(b),classified=len(b)-1,usable=len(y),matured=int((t>=REQ.get('since',0)).sum()),rejected=len(b)-1-len(y),cost=cost,contract=spec,
               classes=[int((y==k).sum()) for k in (-1,0,1)],missing=sorted(set(m.PERIOD)-set(frames)),
               gaps=int((gaps>m.HOUR).sum()),longGaps=int((gaps>=40*m.HOUR).sum()),
               reasons=reasons(b,valid),missingByFrame=missing_by_frame,flat=int((b[199:-1,2]==b[199:-1,3]).sum()),

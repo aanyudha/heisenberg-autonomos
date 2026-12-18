@@ -1,3 +1,4 @@
+import { isFuture } from "./time.js";
 import { createHash, randomUUID } from "node:crypto";
 import { move, decision, closed } from "./lifecycle.js";
 import { type Policy, tighter } from "./engine.js";
@@ -101,7 +102,7 @@ export class Demo {
         Number.isFinite,
       ) ||
       Math.min(d.equity, d.balance, d.free) <= 0 ||
-      q.at > now ||
+      isFuture(q.at, now) ||
       now - q.at > 10000
     )
       return this.block("Invalid demo snapshot");

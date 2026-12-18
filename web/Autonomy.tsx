@@ -6,6 +6,7 @@ const labels: Record<string, string> = {
   verified: "Clock verified|Jam terverifikasi",
   refreshing: "Refreshing market clock|Memperbarui jam pasar",
   observer: "Waiting for HAObserver|Menunggu HAObserver",
+  poll: "Waiting for next MT5 poll|Menunggu polling MT5 berikutnya",
   recovering: "Clock recovery in progress|Pemulihan jam berlangsung",
   unavailable: "Market clock unavailable|Jam pasar tidak tersedia",
   recovered: "Clock recovered|Jam pulih",
@@ -106,10 +107,15 @@ export function LiveQuote({ state: s, en }: Props) {
       </span>
       <span>
         {label(
+          // Section 60 RC2: judge HAObserver by its heartbeat age at the
+          // poll, not by browser time. A delayed or backed-off poll is a
+          // separate state and must not look like an expired service.
           s.feed?.last?.heartbeatAt !== undefined &&
-            now - s.feed.last.heartbeatAt > 12000
+            s.feed.last.at - s.feed.last.heartbeatAt > 12000
             ? "observer"
-            : s.clockRecovery?.status,
+            : s.feed?.last?.at !== undefined && now - s.feed.last.at > 12000
+              ? "poll"
+              : s.clockRecovery?.status,
           en,
         )}
       </span>
@@ -229,7 +235,15 @@ export function Autonomy({
           </b>
         </div>
       </div>
-      {plan?.execution.blocks.length ? (
+      {plan?.execution.blocks.includes("tradingPermission") ? (
+        <p className="warn">
+          {t(
+            "Demo entry blocked: MT5 Algo Trading permission is off. Observation and analysis continue.",
+            "Entri demo diblokir: izin Algo Trading MT5 nonaktif. Observasi dan analisis tetap berjalan.",
+          )}
+        </p>
+      ) : null}
+      {plan?.execution.blocks.some((b) => b !== "tradingPermission") ? (
         <p className="warn">
           {t(
             "Entry blocked. Check contract and cost assumptions.",

@@ -1,5 +1,7 @@
 import { pricing } from "./cost-store.js";
 import { randomUUID, createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { freemem, cpus } from "node:os";
 import { failed, verified } from "./incidents.js";
 import { classify } from "./failure.js";
@@ -70,6 +72,8 @@ type Decision = Prediction & {
   model: string;
   saved: number;
   message: string;
+  stage?: "approved" | "candidate";
+  research?: boolean;
   pips?: number;
   resolved?: number;
   move?: number;
@@ -140,9 +144,10 @@ function active(st: State) {
 function ref(v?: Version) {
   return v && { id: v.id, data: v.data, hash: v.hash };
 }
+// Only model-relevant strategy fields invalidate a model. Operational settings
+// such as TRADING_MODE, UI colors or role labels are reported separately.
 function validConfig() {
   return (
-    cfg.mode === "observer" &&
     cfg.symbol === "EURUSD" &&
     template.fast === 20 &&
     template.slow === 50 &&
@@ -153,6 +158,176 @@ function validConfig() {
     template.timing === "M15" &&
     template.setup === "H1"
   );
+}
+// Section 60 M4. Model manifests are read once per id and hash: path
+// resolution, integrity, schema, Python environment and lineage are reported
+// from the file the Python loader would actually open.
+type Manifest = {
+  path: string;
+  exists: boolean;
+  hashMatches: boolean;
+  source?: string;
+  workspace?: string;
+  schema?: number;
+  versions?: Record<string, string>;
+  lineage?: string;
+  featureCount?: number;
+  error?: string;
+};
+const manifests = new Map<string, Manifest>();
+function manifest(v: Version): Manifest {
+  const key = v.id + ":" + v.hash;
+  const cached = manifests.get(key);
+  if (cached) return cached;
+  const path = resolve(ml.models, v.id + ".json");
+  let result: Manifest;
+  try {
+    if (!/^[a-f0-9-]{36}$/.test(v.id) || !existsSync(path))
+      result = { path, exists: false, hashMatches: false, error: "MODEL_MISSING" };
+    else {
+      const blob = readFileSync(path);
+      const hashMatches = createHash("sha256").update(blob).digest("hex") === v.hash;
+      const obj = JSON.parse(blob.toString("utf8")) as {
+        source?: string;
+        workspace?: string;
+        schema?: number;
+        versions?: Record<string, string>;
+        lineage?: string;
+        features?: unknown[];
+      };
+      result = {
+        path,
+        exists: true,
+        hashMatches,
+        source: obj.source,
+        workspace: obj.workspace,
+        schema: obj.schema,
+        versions: obj.versions,
+        lineage: obj.lineage,
+        featureCount: Array.isArray(obj.features) ? obj.features.length : undefined,
+        error: hashMatches ? undefined : "MODEL_INTEGRITY",
+      };
+    }
+  } catch {
+    result = { path, exists: true, hashMatches: false, error: "MODEL_UNREADABLE" };
+  }
+  manifests.set(key, result);
+  return result;
+}
+// Fields inside the workspace fingerprint (SHA-256 of workspace.json). Only
+// the first group changes features or labels; the second is cosmetic but is
+// still part of the fingerprint, so editing it also requires a new candidate.
+const MODEL_FIELDS = ["fast", "slow", "rsi", "low", "high", "atr", "setup", "timing"] as const;
+const COSMETIC_FIELDS = ["version", "fastColor", "slowColor", "roles"] as const;
+function compatibility(st: State, health?: Health | null, key: Source = "observed") {
+  const latest = st.versions[0];
+  const activeVersion = active(st);
+  const expected = {
+    workspace,
+    symbol: "EURUSD",
+    fast: 20,
+    slow: 50,
+    rsi: 14,
+    atr: 14,
+    low: 30,
+    high: 70,
+    setup: "H1",
+    timing: "M15",
+  };
+  const actual = {
+    workspace: st.info?.workspace ?? null,
+    symbol: cfg.symbol,
+    fast: template.fast,
+    slow: template.slow,
+    rsi: template.rsi,
+    atr: template.atr,
+    low: template.low,
+    high: template.high,
+    setup: template.setup,
+    timing: template.timing,
+  };
+  type Mismatch = {
+    field: string;
+    expected: unknown;
+    actual: unknown;
+    blocking: boolean;
+    hint: string;
+  };
+  const mismatches: Mismatch[] = [];
+  for (const k of Object.keys(expected) as (keyof typeof expected)[]) {
+    // A dataset not yet validated has no workspace; that is VALIDATE_DATA.
+    if (k === "workspace" && actual.workspace === null) continue;
+    if (expected[k] !== actual[k])
+      mismatches.push({
+        field: "dataset." + k,
+        expected: expected[k],
+        actual: actual[k],
+        blocking: true,
+        hint:
+          k === "workspace"
+            ? "Validate data again for the current workspace. Previous datasets stay intact."
+            : "Restore the approved strategy parameters or train a new candidate.",
+      });
+  }
+  const models: Record<string, unknown> = {};
+  for (const [label, model] of [
+    ["latest", latest],
+    ["active", activeVersion],
+  ] as const) {
+    if (!model) continue;
+    const m = manifest(model);
+    models[label] = {
+      id: model.id,
+      workspace: model.info.workspace,
+      clock: model.info.clock ?? null,
+      checked: !!model.checked,
+      promoted: !!model.promoted,
+      manifest: {
+        path: m.path,
+        exists: m.exists,
+        hashMatches: m.hashMatches,
+        schema: m.schema ?? null,
+        source: m.source ?? null,
+        versions: m.versions ?? null,
+        featureCount: m.featureCount ?? null,
+      },
+    };
+    const check = (field: string, exp: unknown, act: unknown, hint: string, blocking = true) => {
+      if (JSON.stringify(exp) !== JSON.stringify(act))
+        mismatches.push({ field: label + "." + field, expected: exp, actual: act, blocking, hint });
+    };
+    check("workspace", workspace, model.info.workspace, "Train a new compatible candidate. Do not promote the old model.");
+    if (!m.exists) check("file", "present", "missing", "Restore the model file from backups or train a new candidate.");
+    else {
+      check("integrity", model.hash, m.hashMatches ? model.hash : "different", "Restore the model file from backups. Do not edit model files.");
+      if (m.hashMatches) {
+        check("manifest.workspace", workspace, m.workspace ?? null, "Train a new compatible candidate.");
+        check("manifest.schema", 1, m.schema ?? null, "Train a new candidate with the current schema.");
+        check("manifest.source", key, m.source ?? null, "Use the model with its own data source.");
+        if (health?.libraries)
+          check("manifest.python", health.libraries, m.versions ?? null, "The Python environment changed. Restore it with npm run mermaid:setup or train a new candidate.");
+      }
+    }
+    if (model.info.clock && model.info.clock !== "terminal session projection")
+      check("clock", "terminal session projection", model.info.clock, "Compare the stored time basis before using the model.", false);
+  }
+  return {
+    compatible: validConfig() && !mismatches.some((m) => m.blocking),
+    expected: { ...expected, schema: 1, python: health?.libraries ?? null },
+    actual,
+    models,
+    mismatches,
+    fingerprint: {
+      algorithm: "sha256(workspace.json)",
+      value: workspace,
+      templateId: template.id,
+      modelFields: MODEL_FIELDS,
+      cosmeticFields: COSMETIC_FIELDS,
+    },
+    paths: { data: ml.data, models: ml.models },
+    // Operational settings never invalidate a model.
+    operational: { mode: cfg.mode, mt5: cfg.mt5, native, shadow: true },
+  };
 }
 export function degraded(rows: Decision[]) {
   const last = rows
@@ -173,26 +348,131 @@ export function retrain(st: State, now: number) {
         st.info.last - last.info.last >= 24 * hour))
   );
 }
+function mermaidBlockers(
+  st: State,
+  key: Source,
+  issue: string | undefined,
+  compat: ReturnType<typeof compatibility>,
+  ready: boolean,
+  research: boolean,
+  current: boolean,
+  paused: boolean,
+) {
+  const out: { code: string; message: string; hint: string; severity: string }[] = [];
+  const add = (code: string, message: string, hint: string, severity = "danger") =>
+    out.push({ code, message, hint, severity });
+  if (!ml.enabled)
+    add("DISABLED", "Mermaid is disabled in configuration.", "Enable AI_PROVIDER=mermaid and MERMAID_ENABLED=true.");
+  if (!validConfig())
+    add("WORKSPACE_INCOMPATIBLE", "Strategy configuration does not match the approved model schema.", "Restore the approved parameters or retrain a new candidate.");
+  for (const m of compat.mismatches.filter((x) => x.blocking && x.field.startsWith("dataset.")))
+    add(
+      "WORKSPACE_" + m.field.slice("dataset.".length).toUpperCase(),
+      `Expected ${m.field} = ${String(m.expected)}, actual ${String(m.actual)}.`,
+      m.hint,
+    );
+  if (validConfig() && issue && !["WORKSPACE_INCOMPATIBLE", "DISABLED"].includes(issue))
+    add(issue, "Mermaid engine is not ready: " + issue + ".", issue === "RUN_MERMAID_SETUP" ? "Run npm run mermaid:setup." : "Check diagnostics and retry the doctor action.");
+  if (!st.info)
+    add("VALIDATE_DATA", "No validated dataset is stored for this source.", "Open Data & Indicators and validate data.");
+  else if (!st.info.ready)
+    add(
+      "INSUFFICIENT_DATA",
+      `Dataset is not ready: ${st.info.usable} eligible samples, missing ${st.info.missing.join(", ") || "none"}.`,
+      "Complete history for all six frames and validate again.",
+      "warning",
+    );
+  if (st.versions.length && !st.versions[0].checked)
+    add("MODEL_NOT_CHECKED", "Latest candidate has not been compared yet.", "Open Comparison and run Compare before predictions or promotion.");
+  for (const m of compat.mismatches.filter(
+    (x) => x.blocking && !x.field.startsWith("dataset."),
+  ))
+    add(
+      m.field.endsWith(".workspace")
+        ? "MODEL_WORKSPACE_MISMATCH"
+        : "MODEL_INCOMPATIBLE",
+      `Expected ${m.field} = ${JSON.stringify(m.expected)}, actual ${JSON.stringify(m.actual)}.`,
+      m.hint,
+    );
+  if (!st.active && st.versions[0]?.checked) {
+    if (research)
+      add(
+        "CANDIDATE_RESEARCH_ONLY",
+        "Shadow predictions come from the validated candidate as research only.",
+        "Compare and promote manually for approved production predictions.",
+        "info",
+      );
+    else
+      add(
+        "MANUAL_APPROVAL_REQUIRED",
+        "No approved active model is active for production predictions.",
+        "Open Model history and promote a reviewed candidate manually.",
+        "warning",
+      );
+  }
+  if (key === "observed" && !current)
+    add(
+      "MARKET_EVIDENCE_NOT_CURRENT",
+      "Current observed market evidence is unavailable.",
+      "Check MT5 health, tick freshness and HAObserver heartbeat.",
+      "warning",
+    );
+  if (paused) add("PAUSED", "Mermaid learning is paused.", "Resume learning to run automatic jobs.", "warning");
+  if (!ml.auto) add("AUTO_LEARNING_OFF", "Automatic learning is off.", "Set MERMAID_AUTO_LEARNING=true for scheduled collection.", "warning");
+  if (ready && !out.some((x) => x.severity === "danger")) return out;
+  return out;
+}
+// Section 60 M7: approved and candidate research tallies come from the
+// stored prediction rows, so a counter can never mix the two populations.
+function tally(s: Store, key: Source) {
+  const counts = { predictions: 0, outcomes: 0 },
+    researchCounts = { predictions: 0, outcomes: 0 };
+  try {
+    for (const row of s.db
+      .prepare("SELECT body, resolved FROM mermaid_predictions WHERE source=?")
+      .all(key) as { body: string; resolved: number | null }[]) {
+      const d = JSON.parse(row.body) as { stage?: string; research?: boolean };
+      const target = d.research || d.stage === "candidate" ? researchCounts : counts;
+      target.predictions++;
+      if (row.resolved !== null) target.outcomes++;
+    }
+  } catch {
+    // Table not created yet in this profile: nothing recorded.
+  }
+  return { counts, researchCounts };
+}
 export function summary(s: Store, key = source(s)) {
   const st = state(s, key),
     v = active(st),
     job = s.get<Job | null>("ml:job", null),
     health = s.get<Health | null>("ml:health", null);
   const paused = s.get("ml:paused", false);
+  const compat = compatibility(st, health, key);
+  const activeVersion = active(st);
+  const latestVersion = st.versions[0];
   const available = installed(),
     issue = !ml.enabled
       ? "DISABLED"
       : !validConfig()
         ? "WORKSPACE_INCOMPATIBLE"
-        : !available
-          ? "RUN_MERMAID_SETUP"
-          : st.error;
+        : activeVersion && activeVersion.info.workspace !== workspace
+          ? "WORKSPACE_INCOMPATIBLE"
+          : !available
+            ? "RUN_MERMAID_SETUP"
+            : st.error;
   const ready = !!(
-    v &&
+    activeVersion &&
     st.integrity &&
-    v.info.workspace === workspace &&
+    activeVersion.info.workspace === workspace &&
     !issue
   );
+  const research =
+    !activeVersion &&
+    latestVersion &&
+    !!latestVersion.checked &&
+    latestVersion.info.workspace === workspace &&
+    st.integrity !== false &&
+    !issue
   const evidence = s.get<{
     clock?: { at: number; status: string };
     identity?: boolean;
@@ -255,6 +535,16 @@ export function summary(s: Store, key = source(s)) {
       st.info.workspace === workspace
     ),
     predictionReady:
+      (ready || !!research) &&
+      key === "observed" &&
+      current &&
+      !!st.info?.latest &&
+      !!st.info &&
+      Date.now() >= st.info.last &&
+      Date.now() - st.info.last < 90000 &&
+      !paused &&
+      ml.auto,
+    productionPredictionReady:
       ready &&
       key === "observed" &&
       current &&
@@ -264,6 +554,18 @@ export function summary(s: Store, key = source(s)) {
       Date.now() - st.info.last < 90000 &&
       !paused &&
       ml.auto,
+    researchPredictionReady:
+      !!research &&
+      key === "observed" &&
+      current &&
+      !!st.info?.latest &&
+      !!st.info &&
+      Date.now() >= st.info.last &&
+      Date.now() - st.info.last < 90000 &&
+      !paused &&
+      ml.auto,
+    compatibility: compat,
+    blockers: mermaidBlockers(st, key, issue, compat, ready, !!research, current, paused),
     active: st.active,
     previous: st.previous,
     candidate: last && !last.promoted ? last.id : null,
@@ -273,7 +575,7 @@ export function summary(s: Store, key = source(s)) {
     cursor: st.cursor,
     integrity: st.integrity,
     latest: s.get<Decision | null>("ml:latest:" + key, null),
-    counts: s.get("ml:counts:" + key, { predictions: 0, outcomes: 0 }),
+    ...tally(s, key),
     lastCheck: s.get<number | null>("ml:check", null),
   };
 }
@@ -540,6 +842,14 @@ export class Mermaid {
       };
     const candidate = st.versions[0],
       champion = active(st);
+    const researchCandidate =
+      action === "collect" &&
+      !champion &&
+      candidate?.checked &&
+      candidate.info.workspace === workspace &&
+      st.integrity !== false
+        ? candidate
+        : undefined;
     const approval = action === "promote" || action === "rollback";
     const target = approval
       ? st.versions.find((v) => v.id === version)
@@ -547,7 +857,7 @@ export class Mermaid {
         ? candidate
         : action === "doctor"
           ? (champion ?? candidate)
-          : champion;
+          : (champion ?? researchCandidate);
     const cursor = st.cursor + (action === "advance" ? hours : 0);
     const controller = new AbortController();
     s.db.transaction(() => {
@@ -638,7 +948,7 @@ export class Mermaid {
             action === "collect" &&
             q &&
             (r.blocker ||
-              !st.active ||
+              !r.prediction ||
               (r.prediction && verifiedTime(q, Date.now())) ||
               !r.info?.latest ||
               Date.now() - (r.info?.last ?? 0) >= 90000)
@@ -748,7 +1058,11 @@ export class Mermaid {
   }
   reconcile(key: Source, st: State, r: Reply, q?: Snapshot) {
     const s = this.s,
-      counts = s.get("ml:counts:" + key, { predictions: 0, outcomes: 0 });
+      counts = s.get("ml:counts:" + key, { predictions: 0, outcomes: 0 }),
+      researchCounts = s.get("ml:research:" + key, {
+        predictions: 0,
+        outcomes: 0,
+      });
     const pending = this.decisions(key, true);
     for (const [at, move] of r.outcomes ?? []) {
       const prev = pending.find((d) => d.at === at);
@@ -766,7 +1080,9 @@ export class Mermaid {
           )
           .run(JSON.stringify(row), row.resolved, key, at).changes
       ) {
-        counts.outcomes++;
+        // Section 60 M7: approved and candidate research results never mix.
+        if (prev.stage === "candidate" || prev.research) researchCounts.outcomes++;
+        else counts.outcomes++;
         s.log("mermaid-outcome", {
           source: key,
           at,
@@ -778,9 +1094,19 @@ export class Mermaid {
       }
     }
     const p = r.prediction;
+    const researchVersion =
+      !st.active &&
+      st.versions[0]?.checked &&
+      st.versions[0].info.workspace === workspace &&
+      st.integrity !== false
+        ? st.versions[0]
+        : undefined;
+    const modelVersion = st.active
+      ? st.versions.find((v) => v.id === st.active)
+      : researchVersion;
     if (
       p &&
-      st.active &&
+      modelVersion &&
       st.info &&
       (key === "synthetic" ||
         (key === "observed" &&
@@ -804,11 +1130,16 @@ export class Mermaid {
         " Tanpa probabilitas terkalibrasi. Evaluasi saat H1 berikutnya tutup.";
       const d: Decision = {
         ...p,
-        message,
+        message:
+          (modelVersion && modelVersion.id === st.active
+            ? "Approved shadow model. "
+            : "Candidate research only. ") + message,
         source: key,
         saved: Date.now(),
-        model: st.active,
+        model: modelVersion?.id ?? st.active,
         data: st.info.hash,
+        stage: modelVersion && modelVersion.id === st.active ? "approved" : "candidate",
+        research: !(modelVersion && modelVersion.id === st.active),
       };
       if (
         s.db
@@ -817,12 +1148,13 @@ export class Mermaid {
           )
           .run(key, p.at, JSON.stringify(d)).changes
       ) {
-        counts.predictions++;
+        if (d.research) researchCounts.predictions++;
+        else counts.predictions++;
         s.set("ml:latest:" + key, d);
         s.log("mermaid-shadow", d);
         const warning =
           p.drift ||
-          degraded(this.decisions(key).filter((d) => d.model === st.active));
+          degraded(this.decisions(key).filter((d) => d.model === modelVersion.id));
         if (warning && !st.degraded) {
           st.degraded = true;
           s.alert(
@@ -834,6 +1166,7 @@ export class Mermaid {
       }
     }
     s.set("ml:counts:" + key, counts);
+    s.set("ml:research:" + key, researchCounts);
   }
 }
 export type MermaidStatus = ReturnType<typeof summary>;

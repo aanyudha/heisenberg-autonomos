@@ -225,7 +225,7 @@ export class History {
       st.cancelled ||
       !["paused", "error"].includes(st.status) ||
       this.s.get<string>("control", "running") !== "running" ||
-      cfg.mode !== "observer"
+      !cfg.mt5
     )
       return;
     try {
@@ -238,7 +238,6 @@ export class History {
   tick() {
     const st = this.state();
     if (
-      cfg.mode !== "observer" ||
       !ml.auto ||
       !cfg.mt5 ||
       st.cancelled ||
@@ -276,10 +275,9 @@ export class History {
       return;
     }
     if (st.status === "running") return;
-    if (
-      this.s.get<string>("control", "running") !== "running" ||
-      cfg.mode !== "observer"
-    )
+    // Section 60 RC5: history reads are read-only and independent of
+    // TRADING_MODE. The rates bridge itself enforces the pinned demo identity.
+    if (this.s.get<string>("control", "running") !== "running")
       throw Error("STOPPED");
     const resume =
       action === "history-resume" ||

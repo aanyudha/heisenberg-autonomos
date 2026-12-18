@@ -83,3 +83,65 @@ class IntegrationTests(unittest.TestCase):
             y=m.targets(bh,np.zeros((len(bh),1)),v,m.COST)[1]
             r=w.reasons(bh,v)
             self.assertEqual(sum(r.values()),len(bh)-1-len(y))
+
+
+class Section60FrameTests(unittest.TestCase):
+    """Section 60 M6: session gaps are not missing bars; real gaps still are."""
+
+    @staticmethod
+    def weekdays_only():
+        import datetime as dt
+        frames={k:np.asarray(v,float) for k,v in m.simulation(3500).items()}
+        keep={}
+        for k,rows in frames.items():
+            days=np.array([dt.datetime.fromtimestamp(t/1000,dt.timezone.utc).weekday() for t in rows[:,0]])
+            keep[k]=rows[days<5]
+        return keep
+
+    def test_continuous_data_matches_the_previous_rule(self):
+        frames={k:np.asarray(v,float) for k,v in m.simulation(2400).items()}
+        t=frames['H1'][:,0]+m.HOUR
+        for k,ms in m.PERIOD.items():
+            available=frames[k][:,0]+ms
+            j=np.searchsorted(available,t,side='right')-1
+            old=t-available[np.maximum(0,j)]>=ms
+            np.testing.assert_array_equal(m.stale_frame(available,j,t,ms,frames['H1'][:,0]),old)
+
+    def test_weekend_is_not_missing_but_a_trading_day_gap_is(self):
+        import datetime as dt
+        frames=self.weekdays_only()
+        b=frames['H1']
+        t=b[:,0]+m.HOUR
+        monday=np.array([dt.datetime.fromtimestamp(x/1000,dt.timezone.utc).weekday()==0 for x in b[:,0]])
+        for k in ('D1','H4'):
+            ms=m.PERIOD[k]
+            available=frames[k][:,0]+ms
+            j=np.searchsorted(available,t,side='right')-1
+            stale=m.stale_frame(available,j,t,ms,b[:,0])
+            ready=j>=59
+            self.assertFalse(stale[ready].any(), k)
+            # The previous wall-clock rule rejected these Monday decisions.
+            self.assertTrue((t-available[np.maximum(0,j)]>=ms)[ready & monday].any(), k)
+        _,valid,_=m.join(frames)
+        self.assertTrue(valid[monday].any())
+        # Remove one Wednesday D1 bar: the market traded, so the bar is missing.
+        d1=frames['D1']
+        wed=[i for i,x in enumerate(d1[:,0]) if i>70 and
+             dt.datetime.fromtimestamp(x/1000,dt.timezone.utc).weekday()==2][0]
+        gone=d1[wed,0]
+        frames['D1']=np.delete(d1,wed,axis=0)
+        _,missing,_=m.join(frames)
+        hit=(t>gone+m.PERIOD['D1'])&(t<gone+2*m.PERIOD['D1'])
+        self.assertTrue(hit.any())
+        self.assertFalse(missing[hit].any())
+
+    def test_no_look_ahead_after_the_weekend(self):
+        frames=self.weekdays_only()
+        x,v,_=m.join(frames)
+        cut=frames['H1'][-30,0]
+        trimmed={k:rows[rows[:,0]<cut] for k,rows in frames.items()}
+        tx,tv,_=m.join(trimmed)
+        n=len(trimmed['H1'])
+        # Eligibility and features of past decisions never depend on later bars.
+        np.testing.assert_array_equal(v[:n-1],tv[:n-1])
+        np.testing.assert_array_equal(x[:n-1],tx[:n-1])

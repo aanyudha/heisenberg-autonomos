@@ -96,3 +96,9 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] Separate broker, clock, heartbeat, quote, chart and maintenance evidence. Correct continuity and single-flight scheduling. Verify Paper recovery, history priority and stale response rejection offline.
 - [x] Add bilingual feed diagnostics and a read-only 15-minute server monitor with synthetic tests in npm test.
 - [ ] Collect supervised open-session measurements with npm run feed:monitor and verify real HAObserver, tick, history and reconnect timing. Section 56 M4–M10 remains deferred.
+
+## Section 60 · runtime reconciliation · 19 December 2026
+
+- [x] M1 root causes with file references (docs/section60-root-cause.md), M2 unified MT5 health, M3 single timestamp tolerance with +7200 s regression tests, M4 manifest-based workspace compatibility, M5 chart viewport evidence and historical labelling, M6 session-aware frame validation, M7 candidate research vs approved predictions, M8 dashboard diagnostics.
+- [x] M9 synthetic suites and a 31-minute read-only live soak in observer mode. See docs/section60-progress.md.
+- [ ] Owner: demo-mode soak, install recompiled HAObserver, live dashboard review, outcome evaluation, reconnect and DST evidence, manual promotion decision.

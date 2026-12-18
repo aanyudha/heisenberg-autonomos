@@ -1,3 +1,4 @@
+import { isFuture } from "./time.js";
 import { risk, cfg } from "./config.js";
 import type { Snapshot } from "./analysis.js";
 export type Broker = NonNullable<Snapshot["contract"]>;
@@ -175,7 +176,7 @@ export function issues(b: Broker, now: number) {
     b.version !== 1 ||
     b.currency !== "USD" ||
     typeof b.at !== "number" ||
-    b.at > now
+    isFuture(b.at, now)
   )
     errors.push("identity");
   if (now - Number(b.at) > 24 * hour) errors.push("expired");

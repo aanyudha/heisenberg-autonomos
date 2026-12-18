@@ -1,3 +1,4 @@
+import { isFuture } from "./time.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
@@ -289,7 +290,7 @@ export function observeCosts(
     i.classification !== "demo" ||
     i.symbol !== cfg.symbol ||
     !verifiedClock(q, now) ||
-    q.at > now ||
+    isFuture(q.at, now) ||
     !c ||
     c.version !== 1 ||
     c.symbol !== cfg.symbol ||

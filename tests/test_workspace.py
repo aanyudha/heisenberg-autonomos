@@ -136,14 +136,100 @@ class WorkspaceTests(unittest.TestCase):
         def check(ms, clock=c, sec=None):
             return market_clock.normalize(Mock(time=ms//1000 if sec is None else sec, time_msc=ms),
                                           clock, 10000100)
+        # Section 60 RC4: a bounded sub-second lead is Windows clock skew.
         self.assertEqual(check(10000101)['tickAgeMs'], -1)
-        self.assertEqual(check(10000101)['status'], 'FUTURE')
+        self.assertEqual(check(10000101)['status'], 'CURRENT')
+        self.assertEqual(check(10001100)['status'], 'CURRENT')
+        self.assertEqual(check(10001101)['status'], 'FUTURE')
         self.assertEqual(check(9990099)['status'], 'STALE')
         self.assertEqual(check(10000000, None)['status'], 'NO_CLOCK')
         self.assertEqual(check(10000000, sec=9999)['status'], 'TICK_MISMATCH')
         for change in [dict(trade=10003), dict(current=9900), dict(elapsed=1),
                        dict(trade=64000,current=64000), dict(gmt=9900)]:
             self.assertEqual(check(10000000, {**c, **change})['status'], 'CLOCK_DRIFT')
+
+    def test_section60_observed_plus_7200_offset(self):
+        # Observed runtime: broker wall clock +7200 s, raw age about -7199 s,
+        # normalized age a few hundred ms. Normalize exactly once.
+        now = 1797614795
+        raw = now+7200
+        sample = dict(current=raw, trade=raw, gmt=now, sent=now-.2, received=now+.2, elapsed=.18)
+        for lag, status in ((179, 'CURRENT'), (824, 'CURRENT'), (-400, 'CURRENT'),
+                            (-1200, 'FUTURE'), (10001, 'STALE')):
+            tick_ms = now*1000-lag+7200*1000
+            tick = Mock(time=tick_ms//1000, time_msc=tick_ms)
+            audit = market_clock.normalize(tick, sample, now*1000)
+            self.assertEqual(audit['offsetSeconds'], 7200)
+            self.assertEqual(audit['tickAgeMs'], lag)
+            self.assertEqual(audit['rawAgeMs'], lag-7200*1000)
+            self.assertEqual(audit['at'], tick_ms-7200*1000)
+            self.assertEqual(audit['status'], status, lag)
+        # Projection subtracts the measured offset once, including the new
+        # visible-bar field; capture time is already UTC and is untouched.
+        charts = {'H1': dict(at=(raw-7200)*1000, visibleAt=(raw-3600)*1000, capturedAt=now*1000)}
+        frames = {'H1': [[(raw-7200)*1000]]}
+        market_clock.project(frames, charts, 7200)
+        self.assertEqual(charts['H1']['at'], (now-7200)*1000)
+        self.assertEqual(charts['H1']['visibleAt'], (now-3600)*1000)
+        self.assertEqual(charts['H1']['visibleRawAt'], (raw-3600)*1000)
+        self.assertEqual(charts['H1']['capturedAt'], now*1000)
+        self.assertEqual(frames['H1'][0][0], charts['H1']['at'])
+
+    def test_section60_chart_line_legacy_new_and_session_gap(self):
+        import struct, zlib
+        def chunk(kind, data):
+            return struct.pack('>I', len(data))+kind+data+struct.pack('>I', zlib.crc32(kind+data))
+        raw = b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR', struct.pack('>IIBBBBB', 960, 600, 8, 6, 0, 0, 0))
+        raw += chunk(b'IDAT', zlib.compress((bytes([0])+bytes(range(256))*15)*600))+chunk(b'IEND', b'')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for key in ('H1', 'D1'):
+                (root / ('HA53_'+key+'.png')).write_bytes(raw)
+            now = 1797614795
+            base = 'H1|1797606000|1.07|1.07|1.07|50|0.001|verified'
+            legacy = workspace.chart_line(root, 'H1', base, now)
+            self.assertEqual(legacy['viewport'], 'unverified')
+            self.assertNotIn('visibleAt', legacy)
+            current = workspace.chart_line(root, 'H1', base+'|1797609600|'+str(now-60), now)
+            self.assertEqual((current['viewport'], current['visibleAt']), ('verified', 1797609600000))
+            # Monday: the forming D1 bar opens three days after Friday's close.
+            friday = 1797458400
+            monday = workspace.chart_line(
+                root, 'D1', 'D1|'+str(friday)+'|1|1|1|50|0.001|verified|'+str(friday+3*86400)+'|'+str(now-60), now)
+            self.assertEqual(monday['viewport'], 'verified')
+            for bad in (base+'|1797606000|'+str(now),            # visible bar is the closed bar: scrolled
+                        base+'|1797602400|'+str(now),            # older bar visible
+                        base+'|1797609600|'+str(now+200),        # capture from the future
+                        base+'|1797609600|'+str(now-3600-301),   # capture older than one bar
+                        base+'|1797609600',                      # 9 fields
+                        base.replace('verified', 'unknown')):
+                with self.assertRaises(ValueError, msg=bad):
+                    workspace.chart_line(root, 'H1', bad, now)
+
+    def test_section60_probe_reports_trading_permission_read_only(self):
+        # Observed live: Algo Trading off. The probe must report it without
+        # touching any order function, matching runtime inspection.trading.
+        import diagnostics
+        sdk = Mock(__version__='fixture')
+        sdk.terminal_info.return_value = Mock(connected=True, trade_allowed=False, tradeapi_disabled=False)
+        sdk.account_info.return_value = Mock(login=100, server='fixture', currency='USD', trade_mode=0,
+            trade_allowed=True, trade_expert=True, balance=1., equity=1., margin=0., margin_free=1.)
+        sdk.symbol_info_tick.return_value = Mock(time=17200, time_msc=17200000)
+        clock = dict(current=17200, trade=17200, gmt=10000, sent=10000, received=10000.1, elapsed=.1)
+        with patch.dict(sys.modules, {'MetaTrader5':sdk,'win32api':Mock(),'bridge':bridge}), \
+             patch.object(diagnostics,'running_count',return_value=1), \
+             patch.object(diagnostics,'configured_path', return_value=Path('fixture.exe')), \
+             patch.object(diagnostics.sys,'platform','win32'), patch.object(bridge,'desktop',return_value=True), \
+             patch.dict(diagnostics.os.environ,MT5_ACCOUNT_LOGIN='100',MT5_SERVER='fixture'), \
+             patch.object(diagnostics.workspace,'inspect',return_value=(None,clock)), \
+             patch.object(diagnostics.time,'time',return_value=10000.25):
+            result=diagnostics.diagnose(True)
+        self.assertEqual(result['tradingPermission'],
+                         dict(terminal=False, tradeApi=True, account=True, expert=True))
+        self.assertFalse(result['trading'])
+        self.assertEqual((result['status'], result['offsetSeconds']), ('CURRENT', 7200))
+        sdk.order_send.assert_not_called()
+        sdk.order_check.assert_not_called()
 
     def test_quiet_and_expired_evidence(self):
         c = dict(current=9980, trade=10000, gmt=10000, sent=10000, received=10000.1, elapsed=.1)

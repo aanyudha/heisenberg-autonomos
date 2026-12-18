@@ -302,7 +302,13 @@ export function TechnicalDetails({
       <summary>
         {label ?? tr(en, "Lihat detail teknis", "View technical details")}
       </summary>
-      <pre>{JSON.stringify(data ?? null, null, 2)}</pre>
+      {data === null || data === undefined ? (
+        <p className="muted">
+          {tr(en, "Belum ada detail teknis", "No technical details yet")}
+        </p>
+      ) : (
+        <pre>{JSON.stringify(data, null, 2)}</pre>
+      )}
     </details>
   );
 }

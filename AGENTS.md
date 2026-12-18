@@ -66,3 +66,7 @@ Keep dashboard cost revisions, quote samples, aggregate history, audit evidence 
 ## Sections 56 M3.2 and 57–59
 
 Keep the private combined specification outside Git. Defer 56 M4–M10. Preserve Observer startup, Mermaid Shadow, owner-only Git operations, demo pinning and all risk limits. Verify execution only with isolated simulated brokers. Never arm a terminal during development. Record each milestone and pending supervised checks in docs/SESSION_HANDOFF.md.
+
+## Section 60
+
+Keep the private specification at ignored data/SECTION_60.md and back up the database, Mermaid models and audit data under ignored backups/section60 before changes. Track status in docs/section60-progress.md and root causes in docs/section60-root-cause.md. Trading permission is execution eligibility, never an observation failure. Use src/time.ts for every market-time boundary and normalize the broker offset once in Python. Do not treat TRADING_MODE as model compatibility, never bypass manifest checks and keep candidate research predictions separate from approved ones. Live soaks are read-only; record them separately from synthetic results. Preserve the owner-only Git policy.

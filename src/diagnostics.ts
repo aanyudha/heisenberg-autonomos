@@ -7,7 +7,22 @@ import { cfg, root } from "./config.js";
 import { Bridge } from "./bridge.js";
 import { native, frames } from "./template.js";
 import type { Store } from "./store.js";
+import { mt5Health } from "./health.js";
 export async function diagnostics(s: Store, probe = false) {
+  const lastFeed = s.db
+    .prepare("SELECT body FROM feed_samples ORDER BY id DESC LIMIT 1")
+    .get() as { body: string } | undefined;
+  const persistedHealth = mt5Health({
+    inspection: s.get("inspection", null),
+    feed: {
+      last: lastFeed ? JSON.parse(lastFeed.body) : null,
+      lastVerified: s.get<number | null>("lastVerifiedFeed", null),
+    },
+    clockRecovery: s.get("clockRecovery", null),
+    control: s.get<string>("control", "running"),
+    analysis: s.get("analysis", null),
+    frames,
+  }, { ...s.get<Record<string, number>>("mt5HealthLastOk", {}) });
   const disk = statfsSync(root);
   const win = process.platform === "win32";
   const python = win ? ".venv/Scripts/python.exe" : ".venv/bin/python";
@@ -73,6 +88,8 @@ export async function diagnostics(s: Store, probe = false) {
       enabled: ms.enabled,
       installed: ms.installed,
       status: ms.status,
+      compatibility: ms.compatibility,
+      blockers: ms.blockers,
       health: ms.health,
       python: ms.health?.python,
       dependencies: ms.health?.libraries,
@@ -96,6 +113,9 @@ export async function diagnostics(s: Store, probe = false) {
       integrity: ms.integrity ?? null,
       candidate: !!ms.candidate,
       predictionReady: ms.predictionReady,
+      productionPredictionReady: ms.productionPredictionReady,
+      researchPredictionReady: ms.researchPredictionReady,
+      researchCounts: ms.researchCounts,
       auto: ms.auto,
       retrain: ms.retrain,
       paused: ms.paused,
@@ -123,6 +143,7 @@ export async function diagnostics(s: Store, probe = false) {
       !!process.env.OPENAI_API_KEY || existsSync(root + "/openai.enc"),
     modelConfigured: !!cfg.model,
     worker,
+    mt5Health: persistedHealth,
   };
   if (probe) s.set("lastProbe", result);
   return result;
