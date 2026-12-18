@@ -1,4 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
+import { move, decision, closed } from "./lifecycle.js";
+import { type Policy, tighter } from "./engine.js";
+import { failed, verified } from "./incidents.js";
+import { classify } from "./failure.js";
 import { initial, mark, validate, type Quote } from "./engine.js";
 import { Store } from "./store.js";
 import {
@@ -19,7 +23,15 @@ type Order = {
   entry: number;
   side: number;
 };
-type Intent = Order & { id: number; at: number };
+type Intent = Order & {
+  id: number;
+  at: number;
+  policy?: Policy;
+  source?: string;
+  ticket?: number;
+  identifier?: number;
+  initial?: number;
+};
 export const identity = () =>
   createHash("sha256")
     .update(
@@ -45,6 +57,19 @@ export function matches(intent: Intent, q: Quote) {
 }
 export class Demo {
   private expires = 0;
+  private managementUntil = 0;
+  get managementExpiry() {
+    return this.managementUntil > Date.now() ? this.managementUntil : null;
+  }
+  revokeManagement() {
+    this.managementUntil = 0;
+  }
+  authorize(expires: number) {
+    this.expires = expires;
+  }
+  get expiry() {
+    return this.armed ? this.expires : null;
+  }
   get armed() {
     return this.expires > Date.now();
   }
@@ -58,6 +83,15 @@ export class Demo {
   block(reason: string) {
     this.armed = false;
     this.s.alert(reason);
+  }
+  critical(reason: string) {
+    this.armed = false;
+    this.revokeManagement();
+    failed(this.s, "execution", {
+      ...classify("ACCOUNT_CHANGED"),
+      reason,
+      message: "Periksa posisi dan perlindungan di MT5.",
+    });
   }
   async observe(q: Quote, now = Date.now(), approved?: Review) {
     const s = this.s,
@@ -73,26 +107,37 @@ export class Demo {
       return this.block("Invalid demo snapshot");
     const key = "demo:" + identity();
     const account = s.get(key, initial(d.equity));
-    mark(account, now);
     account.balance = d.balance;
     account.equity = d.equity;
+    mark(account, now);
     account.peak = Math.max(account.peak, d.equity);
     s.set(key, account);
     const pending = s.get<Intent | null>("intent", null);
-    if (pending) {
+    const completed =
+      pending &&
+      !d.positions &&
+      !d.pending &&
+      d.exitTag === pending.id &&
+      s.get("binding", "") === identity();
+    if (pending && !completed) {
       this.armed = false;
-      if (d.positions === 1 && d.tag === pending.id && (!d.stop || !d.target)) {
+      if (d.positions === 1 && d.tag === pending.id && (!d.stop || !d.target))
         s.set("control", "paused");
-        s.alert(
-          "Darurat. SL atau TP tidak terpasang. Periksa posisi sekarang di MT5.",
-        );
-      }
       if (
         s.get("binding", "") !== identity() ||
+        (cfg.mt5 &&
+          (!Number.isSafeInteger(d.ticket) ||
+            !Number.isSafeInteger(d.identifier))) ||
         !matches(pending, q) ||
         d.tag !== pending.id
-      )
-        return this.block("Demo intent unresolved. Inspect broker history.");
+      ) {
+        if (s.get("lifecycle", { state: "" }).state !== "ENTRY_UNCERTAIN")
+          move(s, "ENTRY_UNCERTAIN", "unknown");
+        this.critical(
+          d.owned && (!d.stop || !d.target) ? "PROTECTION" : "UNCERTAIN",
+        );
+        return;
+      }
       s.db.transaction(() => {
         s.log("demo-verified", {
           id: pending.id,
@@ -104,47 +149,130 @@ export class Demo {
           volume: d.volume,
           slippage: d.entry - pending.entry,
         });
-        s.set("managed", pending);
+        verified(s, "execution");
+        move(s, "POSITION_OPEN", "protected");
+        s.set("managed", {
+          ...pending,
+          ticket: d.ticket,
+          identifier: d.identifier,
+          entry: d.entry,
+          initial: Math.abs(d.entry - d.stop),
+          at: d.opened ?? pending.at,
+        });
         s.set("intent", null);
       })();
       return;
     }
-    const managed = s.get<Intent | null>("managed", null);
+    const managed = completed ? pending : s.get<Intent | null>("managed", null);
     if (managed) {
       if (s.get("binding", "") !== identity())
-        return this.block("Account changed");
+        return this.critical("ACCOUNT_CHANGED");
       if (!d.positions) {
+        if (s.get("lifecycle", { state: "" }).state === "ENTRY_SUBMITTED")
+          move(s, "ENTRY_UNCERTAIN", "unknown");
+        move(s, "RECONCILING", "history");
         if (
           ![d.exitPnl, d.exitPrice, d.exitAt, d.exitReason, d.exitDeal].every(
             Number.isFinite,
           ) ||
+          d.pending ||
           d.exitTag !== managed.id
         )
-          return this.block("Verify closing deal manually");
+          return this.critical("DELAYED_HISTORY");
         account.streak = d.exitPnl < 0 ? account.streak + 1 : 0;
         if (d.exitPnl < 0) account.lastLoss = now;
         s.db.transaction(() => {
           s.set(key, account);
-          s.log("demo-close", { id: managed.id, pnl: d.exitPnl });
+          const adjustment = s.get<{ reason?: string } | null>(
+            "adjustment",
+            null,
+          );
+          const reason =
+            d.exitReason === 3 &&
+            d.exitMagic === managed.id &&
+            adjustment?.reason
+              ? adjustment.reason
+              : ((
+                  {
+                    0: "manual",
+                    1: "mobile",
+                    2: "web",
+                    3: "application",
+                    4: "SL",
+                    5: "TP",
+                    6: "stopOut",
+                  } as Record<number, string>
+                )[d.exitReason] ?? "external");
+          const technical = managed.source === "technical";
+          const outcome = {
+            id: managed.id,
+            pnl: d.exitPnl,
+            at: d.exitAt,
+            symbol: cfg.symbol,
+            reason,
+            strategy: technical ? "technical/1" : "trend/2." + template.version,
+            costs: [d.commission, d.swap, d.fee].every(Number.isFinite)
+              ? -(d.commission + d.swap + d.fee)
+              : null,
+            details: d,
+            final: managed,
+          };
+          s.log(technical ? "technical-close" : "demo-close", outcome);
+          s.set("adjustment", null);
+          s.set("intent", null);
+          this.revokeManagement();
+          verified(s, "execution");
+          closed(s, reason);
           s.set("managed", null);
           evaluate(
             s,
             "demo",
             d.exitPnl,
             d.exitPrice,
-            ({ 4: "SL", 5: "TP" } as Record<number, string>)[d.exitReason] ??
-              "MT5 " + d.exitReason,
+            reason,
             d.exitAt,
+            outcome,
           );
         })();
         return;
       }
-      if (!matches(managed, q) || d.tag !== managed.id) {
-        s.set("control", "paused");
-        return this.block(
-          "Demo protection mismatch. Periksa posisi segera di MT5.",
-        );
+      const adjustment = s.get<{ stop?: number; reason?: string } | null>(
+        "adjustment",
+        null,
+      );
+      if (
+        adjustment?.stop &&
+        matches({ ...managed, stop: adjustment.stop }, q) &&
+        d.tag === managed.id &&
+        managed.ticket === d.ticket &&
+        managed.identifier === d.identifier
+      ) {
+        managed.stop = adjustment.stop;
+        s.db.transaction(() => {
+          s.set("managed", managed);
+          s.set("adjustment", null);
+          s.log("protection-verified", {
+            id: managed.id,
+            stop: d.stop,
+            target: d.target,
+          });
+          verified(s, "execution");
+        })();
       }
+      if (
+        !matches(managed, q) ||
+        d.tag !== managed.id ||
+        managed.ticket !== d.ticket ||
+        managed.identifier !== d.identifier ||
+        s.get("adjustment", null)
+      ) {
+        this.critical(!d.stop || !d.target ? "PROTECTION" : "MISMATCH");
+        s.set("control", "paused");
+        return;
+      }
+      if (s.get("lifecycle", { state: "" }).state !== "MONITORING_POSITION")
+        move(s, "MONITORING_POSITION", "protected");
+      verified(s, "execution");
       const m = s.get("demoMonitor", { peak: 0, mae: 0 }) ?? {
         peak: 0,
         mae: 0,
@@ -160,9 +288,61 @@ export class Demo {
           approved ?? null,
         ),
       );
+      if (
+        !approved ||
+        approved.conflicts.length ||
+        now >= this.managementUntil ||
+        !managed.policy ||
+        managed.policy === "fixed" ||
+        !managed.initial ||
+        !managed.ticket ||
+        !managed.identifier ||
+        now - s.get("lastAdjustment", 0) < 30000
+      )
+        return;
+      const stop = tighter(
+        { ...managed, initial: managed.initial },
+        q,
+        managed.policy,
+      );
+      const reason =
+        managed.policy === "time" && now - managed.at >= 180000
+          ? "time"
+          : managed.policy === "invalidation" &&
+              approved.views.find((v) => v.key === template.setup)
+                ?.direction === -managed.side
+            ? "invalidation"
+            : undefined;
+      if (!stop && !reason) return;
+      const change = {
+        position: managed,
+        stop,
+        reason,
+        expires: Math.min(this.managementUntil, q.at + 8000),
+      };
+      if (change.expires <= Date.now()) return;
+      s.db.transaction(() => {
+        s.set("adjustment", change);
+        s.set("lastAdjustment", now);
+        s.log("management-intent", change);
+        if (reason) move(s, "EXIT_PENDING", reason);
+      })();
+      try {
+        const receipt = await this.bridge.call(
+          reason ? "exit" : "protect",
+          change,
+        );
+        s.log("management-receipt", receipt);
+      } catch (err) {
+        this.critical("PROTECTION");
+        throw err;
+      }
       return;
     }
-    if (d.pending || d.positions) return this.block("Existing broker exposure");
+    if (d.pending || d.positions) {
+      if (this.armed) this.block("Existing broker exposure");
+      return;
+    }
     if (!this.armed || s.get<string>("control", "running") !== "running")
       return;
     if (
@@ -171,8 +351,15 @@ export class Demo {
       approved.conflicts.length
     )
       return;
+    if (
+      s.get("decided:demo:" + approved.source, 0) >=
+      (q as Snapshot).frames.H1.at(-1)![0]
+    )
+      return;
+    const expiry = this.expires;
     const fresh = validate(await this.bridge.call("snapshot")) as Snapshot;
     if (
+      this.expires !== expiry ||
       !this.armed ||
       s.get<string>("control", "running") !== "running" ||
       s.get("intent", null) ||
@@ -189,10 +376,18 @@ export class Demo {
       second,
       "MT5",
       true,
+      approved.source === "technical",
     );
     const order = checked.validation.proposal;
     if (
       fresh.at < q.at ||
+      Date.now() > approved.execution.expires ||
+      Date.now() > checked.execution.expires ||
+      checked.execution.version !== approved.execution.version ||
+      checked.execution.costFloor !== approved.execution.costFloor ||
+      (cfg.mt5 &&
+        fresh.inspection.clock?.offsetSeconds !==
+          (q as Snapshot).inspection.clock?.offsetSeconds) ||
       !order ||
       !checked.validation.approved ||
       checked.action !== approved.action ||
@@ -213,6 +408,17 @@ export class Demo {
     const intent = {
       ...order,
       side: checked.plan.side,
+      source: checked.source,
+      expires: Math.min(
+        expiry,
+        checked.execution.expires,
+        approved.execution.expires,
+      ),
+      policy:
+        checked.source === "technical"
+          ? "fixed"
+          : s.get<Policy>("management", "fixed"),
+      costFloor: checked.execution.costFloor,
       template: template.id,
       bar: checked.plan.bar,
       rr: risk.rr,
@@ -227,26 +433,70 @@ export class Demo {
       at: fresh.at,
     };
     // A durable intent precedes IPC. A timeout or partial fill stays locked.
-    s.db.transaction(() => {
-      s.set(key, account);
-      s.set("demoEntry", checked);
-      s.set("binding", identity());
-      s.set("intent", intent);
-      s.log("demo-intent", intent);
-    })();
+    if (!this.armed || Date.now() >= intent.expires) return;
+    const saved = s.db
+      .transaction(() => {
+        if (
+          s.get("intent", null) ||
+          s.get("managed", null) ||
+          !decision(s, checked, "demo", fresh.frames.H1.at(-1)![0], true)
+        )
+          return false;
+        s.set(key, account);
+        s.set("demoEntry", checked);
+        s.set("demoFill", null);
+        s.set("demoMonitor", null);
+        s.set("binding", identity());
+        s.set("intent", intent);
+        s.log("demo-intent", intent);
+        move(s, "ENTRY_SUBMITTED", "demo");
+        return true;
+      })
+      .immediate();
+    if (!saved) return;
     this.armed = false;
-    const receipt = await this.bridge.call("demo", intent);
+    this.managementUntil = checked.source === "technical" ? 0 : expiry;
+    let receipt;
+    try {
+      receipt = await this.bridge.call("demo", intent);
+    } catch (err) {
+      if (s.get<string>("control", "running") !== "stopped")
+        move(s, "ENTRY_UNCERTAIN", "unknown");
+      this.critical("UNCERTAIN");
+      throw err;
+    }
     s.db.transaction(() => {
       s.log("demo-receipt", receipt);
+      const code = (receipt as { retcode?: number } | null)?.retcode;
+      const rejected =
+        code !== undefined &&
+        [
+          10004, 10006, 10013, 10014, 10015, 10016, 10017, 10018, 10019, 10020,
+          10021, 10030,
+        ].includes(code) &&
+        (receipt as { deal?: number }).deal === 0 &&
+        (receipt as { order?: number }).order === 0;
       if (
-        receipt &&
-        typeof receipt === "object" &&
-        "unsent" in receipt &&
-        receipt.unsent === true
+        rejected ||
+        (receipt &&
+          typeof receipt === "object" &&
+          "unsent" in receipt &&
+          receipt.unsent === true)
       ) {
+        if (s.get<string>("control", "running") === "running")
+          move(s, "ENTRY_BLOCKED", rejected ? "rejected" : "preflight");
+        this.revokeManagement();
         s.set("intent", null);
         s.set("demoEntry", null);
-        this.block("Pemeriksaan akhir gagal. Order tidak dikirim.");
+        this.block(
+          rejected
+            ? "Order ditolak MT5."
+            : "Pemeriksaan akhir gagal. Order tidak dikirim.",
+        );
+      } else if (code !== 10009) {
+        if (s.get<string>("control", "running") !== "stopped")
+          move(s, "ENTRY_UNCERTAIN", "unknown");
+        this.critical("UNCERTAIN");
       }
     })();
   }

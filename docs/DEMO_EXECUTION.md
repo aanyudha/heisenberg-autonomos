@@ -1,0 +1,13 @@
+# Guarded demo · supervised verification pending
+
+Keep execution off during ordinary use. A separate owner-authorized test needs independent access to inspect and protect the demo position.
+
+1. Verify the [workspace](WORKSPACE.md), exact symbol and dedicated pinned USD demo in Observer. Check session, costs, directional tick values, volume grid, margin, stops and freeze level. Confirm no exposure, orders or unresolved requests. Review day and week limits, drawdown, streak and cooldown.
+2. Only for supervised deployment, stop the server. The private deployment requires MT5_ENABLED=true, MT5_CHARTS=true, TRADING_MODE=demo and DEMO_EXECUTION=true. Preserve MT5_ACCOUNT_LOGIN, MT5_SERVER and DEFAULT_SYMBOL. Keep LIVE_TRADING_ENABLED=false, GUI_TRADING_ENABLED=false, OPENAI_ENABLED=false, MERMAID_SHADOW_MODE=true and automatic promotion off. The demo terminal must permit Python trading. Chart components never need trading permission. Restart the server. Startup grants no execution permission.
+3. In Trading → Autonomous Trading review broker, masked pin, symbol, strategy, protection, one-position cap and checks. Choose Prepare autonomous demo, review expiry, Arm demo, confirm and then Start autonomous demo. At most one quantitative entry is authorized within five minutes of preparation. The adapter rechecks chart values, price, costs, volume, margin and protection. A changed price can cancel a plan.
+4. Alternatively choose Trading → Demo Execution Test → Preview technical BUY. This mechanical test is independent of trend direction and ML. Review entry, volume, SL, TP, costs, margin and risk. Confirm one technical BUY can send a demo order immediately. The preview expires eight seconds after the quote. This single-use test always uses fixed protection.
+5. Verify actual fill, volume, ticket, position identifier, SL, TP and closing deals independently in MT5. Keep evidence private. Stop autonomous demo revokes new changes. Emergency Stop interrupts local work. Neither can recall a submitted request. Return deployment settings to Observer with execution disabled after verification.
+
+Only known execution modes with FOK support are accepted. A receipt alone cannot prove protection. Never repeat an uncertain request or delete a database lock. Permanently unresolved evidence requires independent investigation.
+
+See SDK [order requests](https://www.mql5.com/en/docs/python_metatrader5/mt5ordersend_py), [symbol flags](https://www.mql5.com/en/docs/constants/environment_state/marketinfoconstants) and [deals](https://www.mql5.com/en/docs/constants/tradingconstants/dealproperties).

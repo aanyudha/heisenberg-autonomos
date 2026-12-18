@@ -1,3 +1,4 @@
+import { Autonomy } from "../Autonomy.js";
 import React from "react";
 import type { AppState } from "../types.js";
 import { OnboardingChecklist } from "../layout.js";
@@ -145,6 +146,7 @@ export function Term({
 }
 
 export function DashboardPage({
+  act,
   state,
   en,
   simple,
@@ -157,6 +159,7 @@ export function DashboardPage({
   en: boolean;
   simple: boolean;
   onNavigate: (section: string, sub: string) => void;
+  act: (a: string, v?: string) => Promise<void>;
   guideOpen: boolean;
   onCloseGuide: () => void;
   onOpenGuide: () => void;
@@ -390,6 +393,7 @@ export function DashboardPage({
         </div>
       </div>
 
+      <Autonomy state={state} en={en} act={act} />
       {(failures || state.control === "stopped" || next.tone === "danger") && (
         <div className={"banner banner-" + next.tone} role="alert">
           <div>

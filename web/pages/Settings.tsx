@@ -334,7 +334,7 @@ export function SettingsPage({
     </>
   );
 
-  if (sub === "costs") return <Costs en={en} />;
+  if (sub === "costs") return <Costs en={en} state={state} />;
   if (sub === "diagnostics")
     return (
       <div className="page">

@@ -18,6 +18,7 @@ export class Bridge {
       (Snapshot["inspection"] & { reason?: string }) | null
     >("inspection", null);
     const c = inspection?.clock;
+    if (s.get("clockBlocked", false)) throw Error("NO_CLOCK");
     if (inspection?.reason) throw Error(inspection.reason);
     if (
       !inspection?.identity ||
@@ -37,6 +38,8 @@ export class Bridge {
       | "snapshot"
       | "capture"
       | "demo"
+      | "protect"
+      | "exit"
       | "history"
       | "focus"
       | "costHistory"
@@ -44,7 +47,7 @@ export class Bridge {
     intent?: unknown,
   ): Promise<unknown> {
     if (
-      (op === "demo" && cfg.mode !== "demo") ||
+      (["demo", "protect", "exit"].includes(op) && cfg.mode !== "demo") ||
       (op === "costHistory" && cfg.mode !== "observer") ||
       this.busy ||
       (!cfg.mt5 && op !== "ping") ||

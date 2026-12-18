@@ -1,6 +1,7 @@
 import { risk } from "./config.js";
 export type Bar = [number, number, number, number, number];
 export interface Quote {
+  costFloor?: number;
   at: number;
   bid: number;
   ask: number;
@@ -110,7 +111,47 @@ export function signal(i: ReturnType<typeof indicators>, strategy = "trend") {
       ? -1
       : 0;
 }
+export const policies = [
+  "fixed",
+  "breakEven",
+  "trailing",
+  "time",
+  "invalidation",
+] as const;
+export type Policy = (typeof policies)[number];
+export function tighter(
+  p: {
+    side: number;
+    entry: number;
+    stop: number;
+    initial: number;
+    target: number;
+  },
+  q: Quote,
+  policy: Policy,
+) {
+  const price = p.side === 1 ? q.bid : q.ask,
+    move = (price - p.entry) * p.side;
+  if (move < p.initial || (policy !== "breakEven" && policy !== "trailing"))
+    return;
+  const next =
+    policy === "trailing" && move >= 1.5 * p.initial
+      ? price - p.side * p.initial
+      : p.entry;
+  const stop =
+    (p.side === 1 ? Math.floor(next / q.tick) : Math.ceil(next / q.tick)) *
+    q.tick;
+  if (
+    (stop - p.stop) * p.side >= q.tick * 0.99 &&
+    (price - stop) * p.side > q.distance &&
+    (price - p.stop) * p.side > q.distance &&
+    (p.target - price) * p.side > q.distance
+  )
+    return stop;
+}
 interface Position {
+  costFloor?: number;
+  policy?: Policy;
   side: number;
   entry: number;
   stop: number;
@@ -162,7 +203,7 @@ export function size(
 ) {
   const entry = side === 1 ? q.ask : q.bid;
   const distance = (entry - stop) * side;
-  const cost = 7 + 2 * q.value;
+  const cost = Math.max(q.costFloor ?? 0, 7 + 2 * q.value);
   const loss = (distance / q.tick) * q.value + cost;
   const reward = (((target - entry) * side) / q.tick) * q.value - cost;
   const budget = Math.min(
@@ -228,6 +269,8 @@ export function step(
   force = false,
   strategy = "trend",
   approved?: { proposal: ReturnType<typeof size>; side: number },
+  policy?: Policy,
+  invalidated = false,
 ) {
   mark(a, now);
   const i = indicators(q.bars),
@@ -239,7 +282,8 @@ export function step(
   if (p) {
     const price = p.side === 1 ? q.bid : q.ask,
       move = (price - p.entry) * p.side;
-    const pnl = ((move / q.tick) * q.value - 7 - 2 * q.value) * p.volume;
+    const pnl =
+      ((move / q.tick) * q.value - (p.costFloor ?? 7 + 2 * q.value)) * p.volume;
     a.equity = a.balance + pnl;
     a.peak = Math.max(a.peak, a.equity);
     p.mfe = Math.max(p.mfe, pnl);
@@ -250,9 +294,13 @@ export function step(
         ? "stop"
         : (price - p.target) * p.side >= 0
           ? "target"
-          : now - p.opened >= 86400000
+          : (!p.policy || p.policy === "time") && now - p.opened >= 86400000
             ? "time"
-            : side === -p.side
+            : (
+                  p.policy
+                    ? p.policy === "invalidation" && invalidated
+                    : side === -p.side
+                )
               ? "reversal"
               : null;
     if (reason) {
@@ -263,7 +311,8 @@ export function step(
       a.lastBar = bar;
       return { action: "CLOSE", reason, pnl, price, position: p };
     }
-    if (move >= p.initial) {
+    if (p.policy) p.stop = tighter(p, q, p.policy) ?? p.stop;
+    else if (move >= p.initial) {
       const next =
         p.entry + p.side * (move >= 1.5 * p.initial ? move - p.initial : 0);
       if ((next - p.stop) * p.side > 0) p.stop = next;
@@ -298,6 +347,8 @@ export function step(
     volume: proposal.volume,
     initial: Math.abs(entry - proposal.stop),
     opened: now,
+    policy,
+    costFloor: q.costFloor,
     mfe: 0,
     mae: 0,
   };

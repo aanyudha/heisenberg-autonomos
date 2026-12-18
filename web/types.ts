@@ -66,6 +66,8 @@ export type RiskConfig = {
 };
 
 export type AppState = {
+  autonomy: ReturnType<import("../src/runtime.js").Runtime["panel"]>;
+  clockRecovery: { status: string; retryAt?: number };
   mermaid: MermaidStatus;
   observedMermaid: Decision | null;
   workspace: WorkspaceState;

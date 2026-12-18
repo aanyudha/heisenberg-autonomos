@@ -574,6 +574,7 @@ test("responsive navigation and preferences", async ({ page }) => {
       .fill(readFileSync(dir + "/setup.token", "utf8"));
   await page.getByText("Lanjutkan").click();
   await expect(page.locator(".dashboard")).toBeVisible();
+  await expect(page.getByText(/● WS/)).toBeVisible();
   for (const [width, height] of [
     [360, 800],
     [390, 844],
@@ -722,4 +723,57 @@ test("broker cost dashboard · settings and languages", async ({ page }) => {
     .locator("h1")
     .evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.screenshot({ path: dir + "/costs-id.png" });
+});
+
+test("autonomous controls and quote expiry stay local", async ({ page }) => {
+  const dir = "data/browser-" + process.env.HA_RUN_ID;
+  await page.goto("/");
+  await page.locator("[name=password]").fill("synthetic local test password");
+  if (await page.locator("[name=code]").count())
+    await page
+      .locator("[name=code]")
+      .fill(readFileSync(dir + "/setup.token", "utf8"));
+  await page.getByText("Lanjutkan").click();
+  await expect(page.locator(".dashboard")).toBeVisible();
+  await page.locator(".lang-button").click();
+  const panel = page.locator(".autonomy");
+  await panel.getByText("Start Paper Trading").click();
+  await expect(panel.locator(".auto-head")).toContainText("PAPER");
+  await panel.getByText("Start Observer").click();
+  await expect(panel.locator(".auto-head")).toContainText("OBSERVER");
+  await panel.getByText("Prepare autonomous demo").click();
+  await expect(
+    panel.getByRole("button", { name: "Preview technical BUY" }),
+  ).toBeDisabled();
+  for (const [width, height] of [
+    [360, 800],
+    [390, 844],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: dir + "/controls-" + width + ".png",
+      ...fullDocument,
+    });
+  }
+  const at = Date.now() - 7000;
+  await page.route("**/api/state", async (route) => {
+    const res = await route.fetch(),
+      body = await res.json();
+    body.market = { at, bid: 1.101, ask: 1.10112, closes: [] };
+    body.connected = true;
+    body.workspace.inspection = { clock: { status: "CURRENT" } };
+    body.clockRecovery = { status: "verified" };
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.reload();
+  await expect(panel.locator(".live-line")).toContainText("1.20 pip");
+  await expect(panel.locator(".live-line")).toContainText("Stale", {
+    timeout: 8000,
+  });
+  await expect(panel.locator(".live-line")).not.toContainText("1.20 pip");
 });

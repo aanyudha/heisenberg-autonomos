@@ -76,6 +76,12 @@ export function HistoryPanel({
         {t("target lokal", "local target")}{" "}
         <progress value={h.progress} max={100} />
       </div>
+      <p>
+        {t("Percobaan ulang", "Retries")} {h.retries ?? 0} / 6 ·{" "}
+        {t("Berikutnya", "Next")} {date(h.retryAt)} UTC ·{" "}
+        {t("Kesalahan terakhir", "Last failure")}{" "}
+        {h.lastError ? translateStatus(h.lastError, en) : "—"}
+      </p>
       {h.error && (
         <p className="warn" role="alert">
           {t("Aktif", "Active")} · {translateStatus(h.error, en)} ·{" "}
@@ -179,7 +185,7 @@ export function HistoryPanel({
           "history-repair",
           t("Lengkapi data yang kurang", "Repair missing data"),
         )}
-        {command("backfill-pause", t("Jeda", "Pause"), !running)}
+        {command("backfill-pause", t("Jeda", "Pause"), !running && !h.retryAt)}
         {command(
           "history-resume",
           t("Lanjutkan", "Resume"),

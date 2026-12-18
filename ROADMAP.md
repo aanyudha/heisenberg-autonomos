@@ -83,3 +83,10 @@ All phases remain open until their full scope and acceptance gates are verified.
 
 - [x] Owner dashboard, provenance, scoped monitoring, optional demo history, conservative simulation sizing, revision restoration and observed Benchmark B scenario comparisons. Offline verification in docs/VERIFICATION.md.
 - [ ] Separately verify pinned terminal metadata, actual commission conventions, price matching and rollover calendar with owner-authorized evidence. No transactions for testing. M4 has not started.
+
+## Combined 56 M3.2 and Sections 57–59 · 18 December 2026
+
+- [x] M1–M4 operational recovery, live quote age, guarded orchestration, cost-bound plans and paper lifecycle in simulation.
+- [x] M5–M7 owner confirmation, protected demo adapter, management, closure and technical isolation under mocks.
+- [x] M8–M10 bilingual controls, interrupted workflow tests, offline browser evidence and operating guides.
+- [ ] Verify actual HAObserver timing, live spread, history reconnect, seasonal boundaries and Windows recovery separately. Supervised demo execution and broker-specific management are unverified. Keep Section 56 M4–M10 deferred.

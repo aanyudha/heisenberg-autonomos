@@ -62,3 +62,7 @@ Keep SECTION_56.md intact, private and authoritative. Record milestone checks an
 ## Section 56 M3.1
 
 Keep dashboard cost revisions, quote samples, aggregate history, audit evidence and screenshots under ignored data/. Use authenticated observer reads, isolated demo mocks and the offline browser preload. Keep raw deals and account identifiers out of Mermaid. Preserve costs.json compatibility and separate gross diagnostics from acceptance. No order, credential change, automatic promotion or modification of risk policy. Stop before M4.
+
+## Sections 56 M3.2 and 57–59
+
+Keep the private combined specification outside Git. Defer 56 M4–M10. Preserve Observer startup, Mermaid Shadow, owner-only Git operations, demo pinning and all risk limits. Verify execution only with isolated simulated brokers. Never arm a terminal during development. Record each milestone and pending supervised checks in docs/SESSION_HANDOFF.md.

@@ -1,4 +1,5 @@
 import { marketTerm, analysisText, translateStatus } from "../utils.js";
+import { Autonomy } from "../Autonomy.js";
 import React from "react";
 import type { AppState } from "../types.js";
 import { Workspace } from "../Workspace.js";
@@ -23,15 +24,7 @@ import {
   utcTime,
 } from "../utils.js";
 
-function Positions({
-  state,
-  en,
-  act,
-}: {
-  state: AppState;
-  en: boolean;
-  act: (action: string) => Promise<void>;
-}) {
+function Positions({ state, en }: { state: AppState; en: boolean }) {
   const demo = state.connected ? state.demo : null;
   const paper = state.paper;
   const position = paper?.position;
@@ -165,32 +158,6 @@ function Positions({
                 data={monitor}
               />
             )}
-          </div>
-        )}
-        {state.mode === "demo" && (
-          <div className="inline-actions">
-            <button
-              type="button"
-              disabled={
-                state.armed || !state.connected || state.control !== "running"
-              }
-              onClick={() => {
-                if (
-                  confirm(
-                    tr(
-                      en,
-                      "Izinkan satu order demo dengan SL/TP tetap untuk sinyal tren berikutnya yang memenuhi syarat dalam lima menit?",
-                      "Authorize one demo order on the next eligible trend signal within five minutes with fixed SL/TP?",
-                    ),
-                  )
-                )
-                  void act("arm-demo");
-              }}
-            >
-              {state.armed
-                ? tr(en, "Demo diizinkan", "Demo armed")
-                : tr(en, "Izinkan satu order demo", "Arm one demo order")}
-            </button>
           </div>
         )}
       </Section>
@@ -327,6 +294,12 @@ export function TradingPage({
     Date.now() >= market.at &&
     Date.now() - market.at <= 10000;
 
+  if (["autonomous", "execution", "risk", "test"].includes(sub))
+    return (
+      <div className="page">
+        <Autonomy state={state} en={en} act={act} tab={sub} />
+      </div>
+    );
   if (sub === "chart")
     return (
       <div className="page">
@@ -807,7 +780,7 @@ export function TradingPage({
   if (sub === "positions")
     return (
       <div className="page">
-        <Positions act={act} state={state} en={en} />
+        <Positions state={state} en={en} />
       </div>
     );
 

@@ -2051,3 +2051,73 @@ html {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.autonomy {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-top: 3px solid #259a86;
+}
+.autonomy h2,
+.autonomy p {
+  margin: 0;
+}
+.auto-head,
+.live-line,
+.auto-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+}
+.auto-head {
+  justify-content: space-between;
+}
+.live-line,
+.auto-event {
+  font-size: 0.87rem;
+  font-variant-numeric: tabular-nums;
+}
+.auto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+}
+.auto-grid > div,
+.auto-event {
+  background: #548fa012;
+  padding: 9px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.auto-grid b {
+  display: block;
+  margin-top: 4px;
+}
+.autonomy select {
+  max-width: 100%;
+}
+.autonomy summary {
+  cursor: pointer;
+}
+.auto-event {
+  margin: 4px 0;
+  border-left: 3px solid #259a86;
+}
+
+.autonomy {
+  grid-template-columns: minmax(0, 1fr);
+}
+.autonomy > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.autonomy select {
+  width: 100%;
+  min-width: 0;
+}
+.auto-actions > * {
+  max-width: 100%;
+  white-space: normal;
+}

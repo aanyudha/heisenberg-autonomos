@@ -142,9 +142,13 @@ export function recordFailures(
           last: at,
           count: 1,
           status: "ACTIVE",
-          severity: ["runtime", "charts", "maintenance", "emergency"].includes(
-            source,
-          )
+          severity: [
+            "runtime",
+            "charts",
+            "maintenance",
+            "emergency",
+            "execution",
+          ].includes(source)
             ? "danger"
             : "warning",
         };

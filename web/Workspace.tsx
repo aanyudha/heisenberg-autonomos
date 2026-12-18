@@ -21,7 +21,12 @@ export type WorkspaceState = {
     hint: string;
     at: number;
   } | null;
-  workflow: { stage: string; action: string; trace: string[] } | null;
+  workflow: {
+    next?: number;
+    stage: string;
+    action: string;
+    trace: string[];
+  } | null;
   template: Review["template"];
   native: boolean;
   post: unknown;

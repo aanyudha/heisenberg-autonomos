@@ -29,3 +29,9 @@ Lihat Pengaturan → Sistem & Diagnostik untuk waktu keberhasilan, kegagalan dan
 4. Masukkan modal simulasi USD. Untuk lot otomatis, tetapkan risiko dan jarak stop. Jika minimum lot melampaui anggaran, simulasi terhalang. Saldo dan batas risiko akun tidak berubah.
 5. Pilih skenario lalu Validasi Konfigurasi. Periksa sumber dan alasan penghalang. Simpan Konfigurasi, lalu gunakan Bandingkan pada kandidat observasi. Tidak perlu melatih ulang atau mengunduh data lagi.
 6. Pulihkan Konfigurasi Sebelumnya membuat versi baru. Atur Ulang Perubahan membuang suntingan yang belum disimpan. Lihat [rincian biaya](BROKER_COSTS.md).
+
+## Trading otomatis
+
+Server selalu dimulai dalam Observer. Periksa pin demo USD, HAObserver, jam Windows, simbol dan dua tick baru. Buka Pengaturan → Broker & Biaya Transaksi, lengkapi asumsi yang belum tersedia, validasi lalu simpan. Periksa batas di Trading → Pantau Risiko. Gunakan proteksi tetap saat pertama mencoba. Pilih Mulai simulasi pada Dashboard. Tinjau Posisi Aktif dan Riwayat Eksekusi. Setelah penutupan, tinjau hasil lalu lanjutkan bila aman. WAIT berarti belum ada sinyal yang memenuhi syarat atau ada pembatasan. Mermaid hanya memberi prediksi bayangan.
+
+Demo memerlukan [konfigurasi pemilik](DEMO_EXECUTION.md). Pilih Siapkan demo otomatis, periksa akun tersamarkan, risiko dan waktu kedaluwarsa, lalu Izinkan demo dan Mulai demo otomatis. Untuk uji terpisah gunakan Pratinjau uji BUY. Konfirmasi dapat mengirim satu order demo. Jangan mengulang jika hasil belum pasti. Jeda entri baru mempertahankan proteksi berizin. Hentikan demo otomatis mencabut izin perubahan. Darurat menghentikan pekerjaan lokal tanpa menutup posisi broker. Periksa MT5, reset ke jeda lalu lanjutkan secara manual. Izin demo harus diberikan kembali.

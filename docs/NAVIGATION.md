@@ -36,3 +36,7 @@ Use the bell for Active, Unread, Resolved or All and Open module for the corresp
 ## M3.1
 
 Settings → Broker & Transaction Costs / Pengaturan → Broker & Biaya Transaksi uses `#/settings/costs`. Mermaid Logic Overview, Data & Indicators and Model Comparison link to this settings page. Edit assumptions and Review & save jump within the page. The five primary destinations are unchanged.
+
+## Autonomous controls
+
+Dashboard → Autonomous trading shows the operating state, live quote, entry controls and timeline. Trading adds Autonomous Trading, Execution History, Risk Monitoring and Demo Execution Test alongside Trading Plan, Open Positions and Paper Trading. Settings → Broker & Transaction Costs separates live and sampled spreads. See [owner guide](AUTONOMOUS_TRADING.md).

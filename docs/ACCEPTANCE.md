@@ -64,3 +64,7 @@ Reproduce simultaneous clock, identity and session errors using a mock. Check ea
 ## Section 56 M3.1
 
 In a fresh offline profile, verify unauthorized reads fail. Confirm initial missing costs block B, import the version 1 fixture, compare, change a fee through Settings and compare again. Require different evaluation IDs with identical candidate and dataset hashes. Restore the prior configuration. Verify owner overrides, insufficient history, signed rollover, risk and margin refusals, stale samples and pin isolation. Check English and Indonesian layouts and independent sequential reasons. The diagnostic gross series has no acceptance authority. Real broker execution quality remains unverified.
+
+## Sections 56 M3.2 and 57–59
+
+Require two advancing verified ticks after failure, checkpoint reuse, stale quote suppression and no duplicate submission. Exercise BUY, SELL, WAIT, partial fills, timeout, protection mismatch, delayed exit history, owner stop and restart in isolation. Check technical results stay outside performance. Offline acceptance cannot authorize execution. Separate supervised acceptance requires [broker evidence](DEMO_EXECUTION.md), including actual fill and protection readback and attributable closing deals.

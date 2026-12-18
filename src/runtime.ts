@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { decision, move, closed } from "./lifecycle.js";
+import { type Policy, policies } from "./engine.js";
 import type { Mermaid } from "./mermaid.js";
 import {
   Cycle,
@@ -7,7 +10,7 @@ import {
   type Review,
 } from "./workflow.js";
 import { template, prepare, native } from "./template.js";
-import type { Snapshot } from "./analysis.js";
+import { verifiedTime, type Snapshot } from "./analysis.js";
 import { identity } from "./demo.js";
 import { simulate } from "./experiments.js";
 import { Demo } from "./demo.js";
@@ -37,6 +40,40 @@ import {
 import { classify, causes } from "./failure.js";
 export class Runtime {
   bridge = new Bridge();
+  mode = cfg.mode === "paper" ? "paper" : "observer";
+  get policy() {
+    return this.s.get<Policy>("management", "fixed");
+  }
+  select(mode: string) {
+    if (
+      !["paper", "observer"].includes(mode) ||
+      this.s.get<string>("control", "running") === "stopped" ||
+      (mode === "paper" &&
+        (this.s.get("managed", null) || this.s.get("intent", null)))
+    )
+      throw Error("Unavailable");
+    this.disarm();
+    this.demo.revokeManagement();
+    this.mode = mode;
+    this.s.log("operation", { mode });
+  }
+  setPolicy(value: string) {
+    if (
+      !policies.includes(value as Policy) ||
+      this.s.get("intent", null) ||
+      this.s.get("managed", null) ||
+      this.s.get("paper", initial()).position
+    )
+      throw Error("Unavailable");
+    this.disarm();
+    this.s.set("management", value);
+    this.s.log("management", { policy: value });
+  }
+  disarm() {
+    this.prepared = undefined;
+    this.demo.armed = false;
+    if (this.mode === "demo") this.mode = "observer";
+  }
   connected = false;
   timer?: NodeJS.Timeout;
   request?: AbortController;
@@ -47,18 +84,147 @@ export class Runtime {
   get armed() {
     return this.demo.armed;
   }
-  arm() {
+  prepared?: {
+    token: string;
+    expires: number;
+    binding: string;
+    preview?: Review;
+    confirmed: boolean;
+  };
+  ready() {
+    const r = this.s.get<Review | null>("analysis", null);
+    return (
+      this.mode !== "paper" &&
+      this.connected &&
+      native &&
+      cfg.mode === "demo" &&
+      !!r?.inspection.charts &&
+      !r.conflicts.length &&
+      r.inspection.trading &&
+      !r.execution.blocks.length &&
+      !r.account.pending &&
+      !r.account.positions &&
+      Date.now() <= r.execution.expires &&
+      this.s.get<string>("control", "running") === "running" &&
+      !this.s.get("intent", null) &&
+      !this.s.get("managed", null) &&
+      !this.s.get("paper", initial()).position &&
+      !this.s.get("clockBlocked", true)
+    );
+  }
+  async authorize(action: string, token: string) {
+    const s = this.s;
+    if (!this.ready()) throw Error("Unavailable");
+    if (action === "prepare-demo" || action === "preview-test") {
+      this.disarm();
+      let preview: Review | undefined;
+      if (action === "preview-test") {
+        const q = s.get<Snapshot>("quote", null!);
+        const cycle = new Cycle(s, "technical");
+        cycle.enter("INSPECT_ENVIRONMENT");
+        const account = s.get("demo:" + identity(), initial(q.demo.equity));
+        preview = review(
+          s,
+          q,
+          { ...account, equity: q.demo.equity, balance: q.demo.balance },
+          Date.now(),
+          cycle,
+          "MT5",
+          true,
+          true,
+        );
+      }
+      this.prepared = {
+        token: randomUUID(),
+        binding: identity(),
+        expires: preview?.execution.expires ?? Date.now() + 300000,
+        preview,
+        confirmed: false,
+      };
+      return;
+    }
+    const p = this.prepared;
     if (
-      !this.connected ||
-      !native ||
-      !this.s.get<Review | null>("analysis", null)?.inspection.charts ||
-      cfg.mode !== "demo" ||
-      this.s.get<string>("control", "running") !== "running" ||
-      this.s.get("intent", null) ||
-      this.s.get("managed", null)
+      !p ||
+      p.token !== token ||
+      p.binding !== identity() ||
+      p.expires <= Date.now()
     )
-      throw Error("Unavailable");
-    this.demo.armed = true;
+      throw Error("Expired");
+    if (action === "arm-demo" && !p.preview && !p.confirmed) {
+      p.confirmed = true;
+      p.token = randomUUID();
+      return;
+    }
+    if (action === "start-demo" && p.confirmed && !p.preview) {
+      this.prepared = undefined;
+      this.mode = "demo";
+      this.demo.authorize(p.expires);
+      return;
+    }
+    if (action === "confirm-test" && p.preview?.validation.approved) {
+      this.prepared = undefined;
+      this.demo.authorize(p.expires);
+      try {
+        await this.demo.observe(
+          s.get<Snapshot>("quote", null!),
+          Date.now(),
+          p.preview,
+        );
+      } finally {
+        this.disarm();
+      }
+      return;
+    }
+    throw Error("Unavailable");
+  }
+  panel() {
+    const p = this.prepared;
+    const r = this.s.get<Review | null>("analysis", null);
+    const login = process.env.MT5_ACCOUNT_LOGIN;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const demoToday = this.s.db
+      .prepare(
+        "SELECT sum(json_extract(body,'$.pnl')) as total FROM events WHERE kind='demo-close' AND coalesce(json_extract(body,'$.at'),at)>=?",
+      )
+      .get(today.getTime()) as { total: number | null };
+    return {
+      demoToday: demoToday.total,
+      managementUntil: this.demo.managementExpiry,
+      enabled: cfg.mode === "demo",
+      ready: !!this.ready(),
+      policy: this.policy,
+      mask: this.connected && login ? "••••" + login.slice(-2) : null,
+      broker: this.connected
+        ? this.s.get<Snapshot | null>("quote", null)?.contract?.broker
+        : null,
+      expires: this.demo.expiry,
+      source: r?.source,
+      lastReceipt: this.s.recent("demo-receipt", 1)[0]?.body as
+        { retcode?: number; unsent?: boolean } | undefined,
+      prepared:
+        p && p.expires > Date.now()
+          ? {
+              token: p.token,
+              confirmed: p.confirmed,
+              expires: p.expires,
+              preview: p.preview,
+            }
+          : null,
+      state: this.s.get("lifecycle", { state: "IDLE", reason: "startup" }),
+      timeline: this.s.recent("lifecycle", 12),
+      outcomes: this.s.recent("post-trade", 15),
+      unresolved:
+        !!this.s.get("intent", null) || !!this.s.get("adjustment", null),
+      managed: this.s.get<{ id: number; at: number; policy: Policy } | null>(
+        "managed",
+        null,
+      ),
+      plan: r
+        ? { validation: r.validation, plan: r.plan, execution: r.execution }
+        : null,
+    };
   }
   constructor(
     public s: Store,
@@ -66,6 +232,18 @@ export class Runtime {
     private mermaid?: Mermaid,
   ) {
     startup(s);
+    move(
+      s,
+      s.get<string>("control", "running") === "stopped"
+        ? "EMERGENCY_STOPPED"
+        : "RECOVERING",
+      "startup",
+    );
+    s.set("clockBlocked", true);
+    s.set("clockRecovery", {
+      status: cfg.mt5 ? "refreshing" : "unavailable",
+      count: 0,
+    });
     Cycle.recover(s);
     s.set("vision", null);
     s.set("analysis", null);
@@ -74,16 +252,17 @@ export class Runtime {
   }
   start() {
     const s = this.s;
+    this.mode = "observer";
     s.db.transaction(() => {
       s.set("policy", {
         risk,
-        mode: cfg.mode,
+        mode: this.mode,
         symbol: cfg.symbol,
         strategy: "trend/2." + template.version,
       });
       s.set("paper", s.get("paper", initial()));
       s.log("startup", {
-        mode: cfg.mode,
+        mode: this.mode,
         restart: !!s.recent("startup", 1).length,
       });
       s.log("decision", { action: "WAIT", reason: "Awaiting verified quote" });
@@ -109,14 +288,18 @@ export class Runtime {
     this.bridge.stop();
   }
   control(action: string) {
-    if (action === "stop") this.mermaid?.stop();
+    if (action === "stop") {
+      this.mermaid?.stop();
+      const history = this.mermaid?.history;
+      if (history?.state().retryAt) history.control("backfill-pause");
+    }
     const s = this.s;
     if (action === "close") {
       if (!this.connected) throw Error("Missing feed");
       this.consume(validate(s.get("quote", null)), true);
       return;
     }
-    this.demo.armed = false;
+    this.disarm();
     const old = s.get<string>("control", "running");
     const next =
       action === "stop"
@@ -130,6 +313,15 @@ export class Runtime {
               : "paused";
     s.db.transaction(() => {
       s.set("control", next);
+      move(
+        s,
+        next === "stopped"
+          ? "EMERGENCY_STOPPED"
+          : next === "paused"
+            ? "PAUSED"
+            : "RECOVERING",
+        action,
+      );
       if (action === "stop")
         failed(s, "emergency", {
           ...classify(""),
@@ -146,6 +338,9 @@ export class Runtime {
     )
       this.mermaid.history.control("backfill-pause");
     if (next === "stopped") {
+      s.set("clockBlocked", true);
+      s.set("clockRecovery", { status: "unavailable", count: 0 });
+      this.demo.revokeManagement();
       this.connected = false;
       this.request?.abort();
       this.bridge.stop();
@@ -223,20 +418,49 @@ export class Runtime {
         !!analysis?.validation.approved &&
         !!proposal &&
         !analysis.conflicts.length;
+      const held = a.position;
+      const allowed =
+        this.mode === "paper" &&
+        !held &&
+        !!analysis &&
+        !force &&
+        s.get<string>("control", "running") === "running" &&
+        !s.get("managed", null) &&
+        !s.get("intent", null) &&
+        decision(
+          s,
+          analysis,
+          this.mode,
+          (q as Snapshot).frames.H1.at(-1)![0],
+          true,
+        );
       const result = step(
         a,
-        q,
+        { ...q, costFloor: analysis?.execution.costFloor },
         now,
         permitted &&
-          cfg.mode === "paper" &&
+          allowed &&
+          (!cfg.mt5 ||
+            (verifiedTime(q as Snapshot, Date.now()) &&
+              Date.now() <= analysis.execution.expires)) &&
           s.get<string>("control", "running") === "running" &&
           !force,
         force,
         "trend",
         permitted ? { proposal, side: analysis.plan.side } : undefined,
+        this.policy,
+        !!held &&
+          !!analysis &&
+          !analysis.conflicts.length &&
+          analysis.views.find((v) => v.key === template.setup)?.direction ===
+            -held.side,
       );
-      if (result.action === "BUY" || result.action === "SELL")
+      if (result.action === "BUY" || result.action === "SELL") {
         s.set("paperEntry", analysis);
+        move(s, "ENTRY_SUBMITTED", "paper");
+        move(s, "POSITION_OPEN", "paper");
+      } else if (allowed) move(s, "ENTRY_BLOCKED", result.reason ?? "risk");
+      if (a.position) move(s, "MONITORING_POSITION", "paper");
       if (a.position)
         s.set(
           "paperMonitor",
@@ -303,7 +527,7 @@ export class Runtime {
         s.log("decision", {
           ...result,
           strategy: "trend/2." + template.version,
-          mode: cfg.mode,
+          mode: this.mode,
           bid: q.bid,
           ask: q.ask,
           bar,
@@ -320,8 +544,21 @@ export class Runtime {
         });
       }
       if (result.action === "CLOSE") {
-        s.log("close", result);
-        evaluate(s, "paper", result.pnl!, result.price!, result.reason!, now);
+        if (s.get("lifecycle", { state: "" }).state === "MONITORING_POSITION")
+          move(s, "EXIT_PENDING", result.reason!);
+        closed(s, result.reason!);
+        s.log("close", {
+          ...result,
+          symbol: cfg.symbol,
+          strategy: "trend/2." + template.version,
+          costs: (held?.costFloor ?? 7 + 2 * q.value) * (held?.volume ?? 0),
+          duration: held ? now - held.opened : null,
+        });
+        evaluate(s, "paper", result.pnl!, result.price!, result.reason!, now, {
+          position: held,
+          duration: held ? now - held.opened : null,
+          costs: (held?.costFloor ?? 7 + 2 * q.value) * (held?.volume ?? 0),
+        });
         const values = s
           .recent("close", 100)
           .reverse()
@@ -391,21 +628,61 @@ export class Runtime {
       this.request = undefined;
     }
   }
+  clock(q: Snapshot, now: number) {
+    const s = this.s,
+      c = q.inspection.clock;
+    if (!c || !verifiedTime(q, now))
+      throw Error(
+        c?.status === "CURRENT" ? "CLOCK_DRIFT" : c?.status || "NO_CLOCK",
+      );
+    const prev = s.get("clockRecovery", {
+      count: 0,
+      at: 0,
+      offset: 0,
+      status: "refreshing",
+    });
+    const count =
+      prev.offset === c.offsetSeconds &&
+      prev.at <= q.at &&
+      now - prev.at <= 10000
+        ? Math.min(2, prev.count + Number(q.at > prev.at))
+        : 1;
+    s.set("clockBlocked", count < 2);
+    s.set("clockRecovery", {
+      count,
+      at: q.at,
+      offset: c.offsetSeconds,
+      status:
+        count < 2 ? "recovering" : prev.count === 1 ? "recovered" : "verified",
+    });
+    if (count < 2) {
+      this.disarm();
+      this.demo.revokeManagement();
+      if (prev.count >= 2) {
+        const reason =
+          prev.offset !== c.offsetSeconds ? "CLOCK_DRIFT" : "Stale feed";
+        failed(s, "runtime", classify(reason));
+        move(s, "RECOVERING", reason);
+      }
+    }
+    return count === 2;
+  }
   async process(q: Snapshot, cycle: Cycle, now = Date.now()) {
     const s = this.s;
     s.set("inspection", q.inspection ?? null);
-    const demo = cfg.mode === "demo";
-    const a = demo
-      ? s.get("demo:" + identity(), initial(q.demo.equity))
-      : s.get("paper", initial());
-    if (demo) {
+    const demo = cfg.mode === "demo" || !!this.expected();
+    const a =
+      demo && this.mode !== "paper"
+        ? s.get("demo:" + identity(), initial(q.demo.equity))
+        : s.get("paper", initial());
+    if (demo && this.mode !== "paper") {
       a.equity = q.demo.equity;
       a.balance = q.demo.balance;
     }
     let r: Review;
     try {
       const account =
-        cfg.mode === "observer"
+        this.mode === "observer" && !demo
           ? {
               ...initial(q.demo.equity),
               balance: q.demo.balance,
@@ -414,7 +691,8 @@ export class Runtime {
           : a;
       r = review(s, q, account, now, cycle);
     } catch (err) {
-      this.demo.armed = false;
+      this.disarm();
+      this.demo.revokeManagement();
       if (
         q.inspection?.identity === true &&
         q.inspection.classification === "demo" &&
@@ -422,9 +700,22 @@ export class Runtime {
       ) {
         if (demo && (s.get("intent", null) || s.get("managed", null)))
           await this.demo.observe(q, now);
-        if (s.get("paper", initial()).position) this.consume(q, false, now);
+        if (
+          s.get("paper", initial()).position &&
+          (!cfg.mt5 || verifiedTime(q, now))
+        )
+          this.consume(q, false, now);
       }
       throw err;
+    }
+    if (cfg.mt5 && !this.clock(q, Date.now())) {
+      if (this.expected()) await this.demo.observe(q, now);
+      if (s.get("paper", initial()).position) this.consume(q, false, now);
+      this.connected = false;
+      s.set("analysis", null);
+      cycle.end("WAIT", 1500);
+      this.failures = 0;
+      return;
     }
     s.set("analysis", r);
     if (
@@ -434,7 +725,8 @@ export class Runtime {
     )
       s.log("workspace", { change: "repair", evidence: q.inspection.charts });
     if (r.conflicts.length) {
-      this.demo.armed = false;
+      this.disarm();
+      this.demo.revokeManagement();
       recordFailures(
         s,
         "charts",
@@ -455,19 +747,49 @@ export class Runtime {
       }
     }
     cycle.enter("EXECUTE_OR_WAIT");
+    const free =
+      !s.get("paper", initial()).position &&
+      !s.get("intent", null) &&
+      !s.get("managed", null);
+    if (
+      free &&
+      this.mode === "observer" &&
+      s.get<string>("control", "running") === "running"
+    )
+      decision(s, r, "observer", q.frames.H1.at(-1)![0], false);
     this.consume(q, false, now, r);
     this.connected = true;
     try {
+      this.mermaid?.history?.recover(now);
       this.mermaid?.observe(q, r.conflicts);
     } catch {
       s.alert("Mermaid tidak tersedia. Periksa diagnostik.");
     }
-    if (demo) await this.demo.observe(q, now, r);
+    if (demo) {
+      if (
+        this.mode === "demo" &&
+        this.armed &&
+        !r.validation.approved &&
+        free &&
+        s.get<string>("control", "running") === "running"
+      )
+        decision(s, r, "demo", q.frames.H1.at(-1)![0], false);
+      if ((this.prepared || this.armed) && !this.ready()) this.disarm();
+      await this.demo.observe(q, now, r);
+      if (!this.armed && this.mode === "demo") this.mode = "observer";
+    }
     if (this.ended) return;
     cycle.enter("VERIFY_EXECUTION");
     const pending = s.get("intent", null);
-    if (pending && demo) {
-      const actual = validate(await this.bridge.call("snapshot"));
+    if (
+      pending &&
+      free &&
+      demo &&
+      s.get<string>("control", "running") !== "stopped"
+    ) {
+      const actual = validate(
+        await this.bridge.call("snapshot", this.expected()),
+      );
       if (this.ended) return;
       await this.demo.observe(actual);
     }
@@ -487,6 +809,9 @@ export class Runtime {
     cycle.end(action, cfg.low ? 5000 : 1500);
     this.failures = 0;
     void this.vision(q);
+  }
+  expected() {
+    return this.s.get("managed", null) ?? this.s.get("intent", null);
   }
   async poll() {
     const s = this.s;
@@ -511,7 +836,9 @@ export class Runtime {
         cycle = new Cycle(s);
         cycle.enter("INSPECT_ENVIRONMENT");
         retry(s, "runtime");
-        const raw = (await this.bridge.call("snapshot")) as Snapshot;
+        const raw = (await (this.expected()
+          ? this.bridge.call("snapshot", this.expected())
+          : this.bridge.call("snapshot"))) as Snapshot;
         if (
           !this.ended &&
           cfg.mode === "observer" &&
@@ -547,7 +874,8 @@ export class Runtime {
       if (this.ended) return;
       this.failures = Math.min(5, this.failures + 1);
       this.connected = false;
-      this.demo.armed = false;
+      this.disarm();
+      this.demo.revokeManagement();
       // Intentional shutdown can interrupt an in-flight bridge read.
       if (
         source === "runtime" &&
@@ -556,6 +884,18 @@ export class Runtime {
         return;
       const failures = causes(err, inspected?.inspection.clock?.status);
       const { reason } = failures[0];
+      if (source === "runtime" && this.expected())
+        this.demo.critical("UNVERIFIED_PROTECTION");
+      if (source === "runtime") {
+        move(s, "RECOVERING", reason);
+        s.set("clockBlocked", true);
+        s.set("clockRecovery", {
+          count: 0,
+          status: reason === "NO_CLOCK" ? "observer" : "unavailable",
+          reason,
+          retryAt: Date.now() + Math.min(60000, 2000 * 2 ** this.failures),
+        });
+      }
       if (s.get<string>("control", "running") !== "stopped") {
         cycle?.end("WAIT", Math.min(60000, 2000 * 2 ** this.failures));
         s.set("inspection", {
@@ -574,9 +914,11 @@ export class Runtime {
             ? cfg.low
               ? 5000
               : 1500
-            : this.failures
-              ? Math.min(60000, 2000 * 2 ** this.failures)
-              : 15000,
+            : s.get("clockRecovery", { status: "" }).status === "recovering"
+              ? 1500
+              : this.failures
+                ? Math.min(60000, 2000 * 2 ** this.failures)
+                : 15000,
         );
       }
     }

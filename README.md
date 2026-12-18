@@ -43,3 +43,7 @@ Open **Beranda → Mermaid → Data & Indikator**. Choose **Sintetis · simulasi
 ## Section 56 M1–M3
 
 In Mermaid Logic validate observed data, review the H1 audit and [broker evidence](docs/BROKER_COSTS.md), then run Compare on the latest candidate. [Reference replay](docs/STRATEGY_VALIDATION.md) is hypothetical. Existing data and candidate artifacts can be reused. No order or promotion is involved.
+
+## Autonomous operation
+
+Start in Observer. See the [paper walkthrough](docs/AUTONOMOUS_TRADING.md), [demo checklist](docs/DEMO_EXECUTION.md), [position policies](docs/POSITION_MANAGEMENT.md) and [recovery guide](docs/RECOVERY.md). Demo execution remains unverified with a broker. Mermaid is shadow-only.

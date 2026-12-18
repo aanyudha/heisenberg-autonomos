@@ -20,6 +20,101 @@ class WorkspaceTests(unittest.TestCase):
         self.t.update(symbol='EURUSD', id='test')
         self.t['roles'] = {'M5': 'test'}
 
+    def test_demo_fok_preflight_and_last_moment_identity(self):
+        now = int(time.time()*1000)
+        sdk = Mock(ACCOUNT_TRADE_MODE_DEMO=0)
+        sdk.account_info.return_value = Mock(login=99, server='mock', trade_mode=0, currency='USD',
+                                             equity=10000, margin_free=9000, margin_mode=2)
+        sdk.terminal_info.return_value = Mock(connected=True, tradeapi_disabled=False, trade_allowed=True)
+        sdk.positions_get.return_value = sdk.orders_get.return_value = ()
+        sdk.symbol_info.return_value = Mock(filling_mode=1, trade_exemode=2, digits=5)
+        sdk.symbol_info_tick.return_value = Mock(ask=1.1001, bid=1.1, time=now//1000, time_msc=now)
+        sdk.order_calc_profit.side_effect = lambda kind, sym, qty, price, end: (end-price)*qty*100000
+        sdk.order_calc_margin.return_value = 100
+        sdk.order_check.return_value.retcode = 0
+        sdk.order_send.return_value.retcode = 10009
+        bar = [now-300000,1,1,1,1]
+        q = dict(inspection=dict(clock=dict(status='CURRENT', rawAt=now, rawSeconds=now//1000),
+                  session=True, trading=True, charts=dict(M5=dict(values=[1],at=bar[0]))),
+                 frames=dict(M5=[bar]), bars=[bar], at=now, bid=1.1, ask=1.1001, tick=.00001,
+                 minimum=.01, maximum=1, step=.01, value=1, distance=.0001,
+                 demo=dict(equity=10000, free=9000, positions=0, pending=0))
+        order = dict(id=11, template='test', lastBars=dict(M5=bar), evidence=dict(M5=[1]),
+                     bar=bar[0], equity=10000, at=now, expires=now+8000, side=1, entry=1.1001,
+                     volume=.1, stop=1.0991, target=1.1031, budget=50, rr=2, costFloor=9)
+        with patch.object(bridge,'mt',sdk), patch.object(bridge,'snapshot',return_value=q), patch.dict(
+                'os.environ', DEMO_EXECUTION='true', MT5_ACCOUNT_LOGIN='99', MT5_SERVER='mock'):
+            for changes in (dict(stop=1.2), dict(target=1), dict(volume=.011), dict(budget=1)):
+                self.assertTrue(bridge.submit('EURUSD',dict(order,**changes),self.t,True)['unsent'])
+            sdk.symbol_info.return_value.filling_mode = 2
+            self.assertTrue(bridge.submit('EURUSD',order,self.t,True)['unsent'])
+            sdk.symbol_info.return_value.filling_mode = 1
+            account = sdk.account_info.return_value
+            sdk.account_info.side_effect = [account, account, Mock(login=11, trade_mode=2)]
+            self.assertTrue(bridge.submit('EURUSD',order,self.t,True)['unsent'])
+            sdk.order_send.assert_not_called()
+            sdk.account_info.side_effect = None
+            self.assertEqual(bridge.submit('EURUSD',order,self.t,True)['retcode'],10009)
+            sdk.order_send.assert_called_once()
+
+    def test_owner_only_protection_and_close(self):
+        intent = dict(id=121, side=1, entry=1.1, volume=.1, ticket=123, identifier=44,
+                      stop=1.09, target=1.15, policy='trailing')
+        req = dict(position=intent, stop=1.11, expires=time.time()*1000+5000)
+        q = dict(demo=dict(**intent, owned=1, positions=1, pending=0, tag=121),
+                 tick=.00001, distance=.0001, bid=1.12, ask=1.1201,
+                 inspection=dict(charts=True, session=True, trading=True, clock=dict(status='CURRENT', rawAt=123)))
+        sdk = Mock(POSITION_TYPE_BUY=0, ACCOUNT_TRADE_MODE_DEMO=0)
+        sdk.symbol_info.return_value = Mock(digits=5, trade_exemode=2, filling_mode=1)
+        sdk.order_check.return_value.retcode = 0
+        sdk.orders_get.return_value = ()
+        sdk.terminal_info.return_value = Mock(connected=True, trade_allowed=True, tradeapi_disabled=False)
+        sdk.account_info.return_value = Mock(currency='USD', trade_mode=0, login=99, server='mock')
+        sdk.symbol_info_tick.return_value = Mock(bid=1.12, ask=1.1201, time_msc=123)
+        sdk.account_info.return_value.margin_mode = 0
+        sdk.DEAL_ENTRY_IN = 0
+        deal = Mock(entry=0, type=0, volume=.1, magic=121, position_id=44, symbol='EURUSD', comment='HA-121')
+        sdk.history_deals_get.return_value = (deal,)
+        position = Mock(ticket=123, identifier=44, magic=121, comment='HA-121', symbol='EURUSD',
+                        type=0, volume=.1, sl=1.09, tp=1.15, price_open=1.1)
+        sdk.positions_get.return_value = (position,)
+        with patch.object(bridge,'mt',sdk), patch.object(bridge,'snapshot',return_value=q), patch.dict(
+                'os.environ', DEMO_EXECUTION='true', MT5_ACCOUNT_LOGIN='99', MT5_SERVER='mock'):
+            for mode in (1, 2, None):
+                sdk.account_info.return_value.trade_mode = mode
+                with self.assertRaises(ValueError):
+                    bridge.manage('EURUSD', req, self.t, True, False)
+            sdk.account_info.return_value.trade_mode = 0
+            position.magic = 77
+            with self.assertRaises(ValueError):
+                bridge.manage('EURUSD', req, self.t, True, False)
+            sdk.order_send.assert_not_called()
+            position.magic = 121
+            deal.magic = 5
+            with self.assertRaises(ValueError):
+                bridge.manage('EURUSD', req, self.t, True, False)
+            sdk.order_send.assert_not_called()
+            deal.magic = 121
+            bridge.manage('EURUSD', req, self.t, True, False)
+            self.assertEqual(sdk.order_send.call_args.args[0]['tp'], 1.15)
+            intent['policy'] = req['reason'] = 'time'
+            bridge.manage('EURUSD', req, self.t, True, True)
+            self.assertEqual(sdk.order_send.call_args.args[0]['position'], 123)
+
+    def test_aggregates_only_fully_closed_owned_deals(self):
+        def deal(side, volume):
+            return Mock(entry=side, type=side, symbol='EURUSD', position_id=10, magic=11,
+                        comment='HA-11', volume=volume, price=1.1, time_msc=1000+side,
+                        profit=2, commission=-.2, fee=-.1, swap=0, reason=5, ticket=8)
+        group = [deal(0,.1),deal(1,.04)]
+        expected = dict(id=11,side=1,volume=.1,identifier=10)
+        with patch.object(bridge,'mt',Mock(DEAL_ENTRY_IN=0, DEAL_ENTRY_OUT=1)):
+            self.assertFalse(bridge.closure(group,expected,'EURUSD',0))
+            group.append(deal(1,.06))
+            self.assertAlmostEqual(bridge.closure(group,expected,'EURUSD',0)['exitPnl'],5.1)
+            group[0].comment='manual'
+            self.assertFalse(bridge.closure(group,expected,'EURUSD',0))
+
     def test_broker_session_clock_and_dst(self):
         for offset in (0, -18000, 7200, 10800, 20700):
             now = 1700000000

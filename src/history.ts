@@ -73,6 +73,9 @@ export type AcquireState = {
   cancelled?: boolean;
   hint?: string;
   recovered?: number;
+  retries?: number;
+  retryAt?: number;
+  lastError?: string;
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const zero = () =>
@@ -117,7 +120,29 @@ export class History {
       );
       const st = this.state();
       st.targets = { ...targets };
-      if (st.status === "running") st.status = "paused";
+      if (
+        st.status === "error" &&
+        st.retries === undefined &&
+        st.error &&
+        [
+          "NOT_CONNECTED",
+          "IPC_TIMEOUT",
+          "NO_CLOCK",
+          "CLOCK_DRIFT",
+          "WORKER_INTERRUPTED",
+          "WORKER_TIMEOUT",
+          "HISTORY_UNAVAILABLE",
+        ].includes(st.error)
+      ) {
+        st.retryAt = Date.now();
+        st.lastError = st.error;
+        st.retries = 0;
+      }
+      if (st.status === "running") {
+        st.status = "paused";
+        st.retryAt = Date.now();
+        st.lastError = "WORKER_INTERRUPTED";
+      }
       st.offset = this.db
         .prepare("SELECT offsetMs FROM projection WHERE id=1")
         .pluck()
@@ -188,29 +213,49 @@ export class History {
       if (start < end) st.common = [start, end];
     }
   }
+  recover(now = Date.now()) {
+    const st = this.state();
+    if (
+      !st.retryAt ||
+      st.retryAt > now ||
+      st.cancelled ||
+      !["paused", "error"].includes(st.status) ||
+      this.s.get<string>("control", "running") !== "running" ||
+      cfg.mode !== "observer"
+    )
+      return;
+    try {
+      this.bridge.historyOffset(this.s);
+    } catch {
+      return;
+    }
+    this.control("history-resume", undefined, undefined, true);
+  }
   tick() {
     const st = this.state();
     if (
+      cfg.mode !== "observer" ||
       !ml.auto ||
       !cfg.mt5 ||
       st.cancelled ||
-      ["paused", "running"].includes(st.status) ||
+      ["paused", "running", "error"].includes(st.status) ||
       (st.nextSync ?? 0) > Date.now()
     )
       return;
     this.control("history-sync");
   }
-  control(action: Command, from?: number, to?: number) {
+  control(action: Command, from?: number, to?: number, automatic = false) {
     const st = this.state();
     if (action === "backfill-pause" || action === "backfill-cancel") {
       const pause = action === "backfill-pause";
-      if (pause ? st.status !== "running" : st.status === "idle")
+      if (pause ? st.status !== "running" && !st.retryAt : st.status === "idle")
         throw Error("IDLE");
       this.token++;
       this.save({
         ...st,
         status: pause ? "paused" : "idle",
         cancelled: !pause,
+        retryAt: undefined,
         nextSync: undefined,
         ...(pause
           ? {}
@@ -273,6 +318,8 @@ export class History {
       ...st,
       status: "running",
       cancelled: false,
+      retryAt: undefined,
+      retries: automatic ? Math.max(1, st.retries ?? 0) : 0,
       nextSync: undefined,
     });
     retry(this.s, "history:" + st.mode);
@@ -283,7 +330,7 @@ export class History {
   }
   async stop() {
     if (!this.db.open) return;
-    if (this.state().status === "running") this.control("backfill-pause");
+    // Leave the durable running checkpoint distinct from an owner pause.
     this.token++;
     this.bridge.stop();
     await this.run;
@@ -383,7 +430,11 @@ export class History {
             cursor: undefined,
             error: undefined,
             hint: undefined,
-            recovered: st.error ? now : st.recovered,
+            recovered:
+              st.error || st.retries || st.retryAt !== undefined
+                ? now
+                : st.recovered,
+            retries: 0,
             lastSync: check ? st.lastSync : now,
             nextSync: check
               ? Math.max(now, (st.lastSync ?? 0) + 3600000)
@@ -492,7 +543,15 @@ export class History {
           status: "error",
           error: f.reason,
           hint: f.hint,
-          nextSync: Date.now() + 300000,
+          lastError: f.reason,
+          nextSync: undefined,
+          retries: (st.retries ?? 0) + 1,
+          retryAt:
+            (st.retries ?? 0) < 6 &&
+            (["broker", "timestamp", "stale"].includes(f.kind) ||
+              f.reason === "HISTORY_UNAVAILABLE")
+              ? Date.now() + Math.min(60000, 2000 * 2 ** (st.retries ?? 0))
+              : undefined,
         });
         this.s.log("mermaid-history", { action: "error", error: f.reason });
         failed(this.s, "history:" + st.mode, f);

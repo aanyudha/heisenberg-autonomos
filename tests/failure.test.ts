@@ -96,6 +96,18 @@ function snap() {
   );
   return q;
 }
+function later(q: ReturnType<typeof snap>) {
+  const next = structuredClone(q);
+  next.at += 1000;
+  const c = next.inspection.clock!;
+  c.at = c.checkedAt = next.at;
+  c.rawAt += 1000;
+  c.rawSeconds++;
+  c.sample.gmt++;
+  c.sample.current++;
+  c.sample.trade++;
+  return next;
+}
 const stores: Store[] = [];
 function fresh() {
   const s = new Store(":memory:");
@@ -123,7 +135,8 @@ it("records, deduplicates and recovers runtime failures", async () => {
     vi.spyOn(r.bridge, "call")
       .mockRejectedValueOnce(Error("NOT_CONNECTED"))
       .mockRejectedValueOnce(Error("NOT_CONNECTED"))
-      .mockResolvedValueOnce(q);
+      .mockResolvedValueOnce(q)
+      .mockResolvedValueOnce(later(q));
     await r.poll();
     expect(r.connected).toBe(false);
     expect(s.get("failure", null)).toMatchObject({
@@ -139,6 +152,11 @@ it("records, deduplicates and recovers runtime failures", async () => {
     await r.poll();
     expect(s.get("failure", null)).toBeTruthy();
     r.bridge.busy = false;
+    await r.poll();
+    clearTimeout(r.timer);
+    expect(r.connected).toBe(false);
+    expect(r.clock(q, q.at)).toBe(false);
+    vi.spyOn(Date, "now").mockReturnValue(q.at + 1000);
     await r.poll();
     expect(r.connected).toBe(true);
     expect(s.get("failure", null)).toBeNull();
@@ -162,7 +180,13 @@ it("uses only the verified session clock for history", () => {
     cfg.mt5 = true;
     s.set("inspection", q.inspection);
     vi.spyOn(Date, "now").mockReturnValue(q.at);
+    expect(() => r.bridge.historyOffset(s)).toThrow("NO_CLOCK");
+    r.clock(q, q.at);
+    r.clock(later(q), q.at + 1000);
+    s.set("inspection", later(q).inspection);
+    vi.spyOn(Date, "now").mockReturnValue(q.at + 1000);
     expect(r.bridge.historyOffset(s)).toBe(20700000);
+    s.set("inspection", q.inspection);
     vi.spyOn(Date, "now").mockReturnValue(q.at + 10001);
     expect(() => r.bridge.historyOffset(s)).toThrow("NO_CLOCK");
     vi.spyOn(Date, "now").mockReturnValue(q.at);
@@ -469,7 +493,8 @@ it("tracks multiple failures from one real poll and keeps them through an interr
     vi.spyOn(r.bridge, "call")
       .mockResolvedValueOnce(broken)
       .mockRejectedValueOnce(Error("IPC_TIMEOUT"))
-      .mockResolvedValueOnce(q);
+      .mockResolvedValueOnce(q)
+      .mockResolvedValueOnce(later(q));
     await r.poll();
     clearTimeout(r.timer);
     const ids = reliability(s).rows.map((i) => i.id);
@@ -486,6 +511,10 @@ it("tracks multiple failures from one real poll and keeps them through an interr
     );
     expect(s.recent("failure-recovered")).toHaveLength(0);
     expect(s.get("analysis", null)).toBeNull();
+    await r.poll();
+    clearTimeout(r.timer);
+    expect(reliability(s).rows.filter(open)).toHaveLength(3);
+    vi.spyOn(Date, "now").mockReturnValue(q.at + 1000);
     await r.poll();
     clearTimeout(r.timer);
     expect(reliability(s).rows.filter(open)).toHaveLength(0);

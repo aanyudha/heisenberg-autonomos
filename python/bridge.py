@@ -100,12 +100,35 @@ def analyze_costs(symbol, template):
     deals = mt.history_deals_get(start, end)
     orders = mt.history_orders_get(start, end)
     if deals is None or len(deals) > 20000 or (orders and len(orders) > 20000):
-        raise Unavailable('HISTORY_UNAVAILABLE')
+        raise Unavailable('IPC_TIMEOUT' if mt.last_error()[0] == -10005 else 'HISTORY_UNAVAILABLE')
     connect(symbol, template)
     return aggregate(mt, deals, orders or (), symbol, int(start.timestamp()*1000), int(end.timestamp()*1000))
 
 
-def snapshot(symbol, template, native):
+def closure(group, expected, symbol, offset):
+    entries = [x for x in group if x.entry == mt.DEAL_ENTRY_IN]
+    exits = [x for x in group if x.entry == mt.DEAL_ENTRY_OUT]
+    if (not entries or not exits or len(entries)+len(exits) != len(group)
+            or any(x.symbol != symbol or x.position_id != entries[0].position_id for x in group)
+            or any(x.magic != expected['id'] or x.comment != 'HA-'+str(x.magic)
+                   or x.type != (0 if expected['side'] == 1 else 1) for x in entries)
+            or any(x.type != (1 if expected['side'] == 1 else 0) for x in exits)):
+        return {}
+    qty = sum(x.volume for x in entries)
+    if (qty <= 0 or qty > expected['volume']+1e-8 or abs(qty-sum(x.volume for x in exits)) > 1e-8
+            or (expected.get('identifier') and (expected['identifier'] != entries[0].position_id
+                or abs(qty-expected['volume']) > 1e-8))):
+        return {}
+    last = max(exits, key=lambda x: x.time_msc)
+    totals = {key: sum(getattr(x, key) for x in group) for key in ('profit', 'commission', 'swap', 'fee')}
+    return dict(exitTag=expected['id'], exitDeal=last.ticket, exitReason=last.reason if len({x.reason for x in exits}) == 1 else -1,
+                exitAt=last.time_msc-offset*1000, rawExitAt=last.time_msc, exitMagic=last.magic,
+                exitPrice=sum(x.price*x.volume for x in exits)/qty, exitPnl=sum(totals.values()),
+                filled=qty, fillPrice=sum(x.price*x.volume for x in entries)/qty,
+                duration=last.time_msc-min(x.time_msc for x in entries), **totals)
+
+
+def snapshot(symbol, template, native, expected=None):
     started = time.perf_counter()
     account, terminal, spec = connect(symbol, template)
     tick = mt.symbol_info_tick(symbol)
@@ -135,6 +158,22 @@ def snapshot(symbol, template, native):
     if not tick:
         raise Unavailable('NO_TICK')
     audit = market_clock.normalize(tick, clock, int(time.time()*1000))
+    # Chart preparation can consume most of the evidence lifetime. Use
+    # a new nonce and a new tick, never re-date the original sample.
+    if available and (audit['status'] != 'CURRENT' or audit['checkedAt']-clock['gmt']*1000 > 6000):
+        try:
+            _, fresh = workspace.inspect(terminal.data_path)
+            latest = mt.symbol_info_tick(symbol)
+            if not latest:
+                raise Unavailable('NO_TICK')
+            previous = audit
+            audit = market_clock.normalize(latest, fresh, int(time.time()*1000))
+            audit['previousStatus'] = previous['status']
+            tick = latest
+            current, terminal, spec = connect(symbol, template)
+        except (OSError, ValueError):
+            if audit['status'] != 'CURRENT':
+                raise Unavailable(audit['status'])
     if audit['at'] is None:
         raise Unavailable(audit['status'])
     inspection.update(clock=audit, bid=tick.bid, ask=tick.ask, currency=current.currency)
@@ -149,22 +188,23 @@ def snapshot(symbol, template, native):
     details = dict(owned=0)
     if len(positions) == 1:
         p = positions[0]
-        if p.symbol == symbol and p.comment.startswith('HA-'):
-            details.update(owned=1, tag=p.magic, volume=p.volume, entry=p.price_open,
+        if p.symbol == symbol and p.comment == 'HA-'+str(p.magic):
+            details.update(owned=1, tag=p.magic, ticket=p.ticket, identifier=p.identifier, opened=p.time_msc-audit["offsetSeconds"]*1000, volume=p.volume, entry=p.price_open,
                            side=1 if p.type == mt.POSITION_TYPE_BUY else -1,
                            stop=p.sl, target=p.tp)
-    elif os.getenv("DEMO_EXECUTION") == "true" and not positions:
-        now = datetime.datetime.now(datetime.timezone.utc)
-        deals = mt.history_deals_get(now-datetime.timedelta(days=30), now)
-        if deals:
-            for deal in reversed(deals):
-                if deal.symbol == symbol and deal.entry == mt.DEAL_ENTRY_OUT:
-                    group = mt.history_deals_get(position=deal.position_id)
-                    if group and len(group) == 2 and group[0].comment.startswith('HA-'):
-                        details.update(exitTag=group[0].magic, exitReason=deal.reason, exitPrice=deal.price,
-                                       exitAt=deal.time_msc, exitDeal=deal.ticket,
-                                       exitPnl=sum(d.profit+d.commission+d.swap+d.fee for d in group))
-                    break
+    elif expected and not positions and not orders:
+        identifier = expected.get('identifier')
+        if identifier:
+            group = mt.history_deals_get(position=identifier)
+        else:
+            now = datetime.datetime.now(datetime.timezone.utc)
+            deals = mt.history_deals_get(now-datetime.timedelta(days=30), now+datetime.timedelta(days=1))
+            ids = {x.position_id for x in deals or () if x.symbol == symbol and x.entry == mt.DEAL_ENTRY_IN
+                   and x.magic == expected['id'] and x.comment == 'HA-'+str(x.magic)}
+            group = mt.history_deals_get(position=ids.pop()) if len(ids) == 1 else None
+        if group:
+            details.update(closure(group, expected, symbol, audit['offsetSeconds']))
+        connect(symbol, template)
     margin = mt.order_calc_margin(mt.ORDER_TYPE_BUY, symbol, 1., tick.ask)
     contract = research_contract(symbol, spec, tick, current, audit["at"])
     contract['terminalMs'] = terminal_ms
@@ -218,7 +258,15 @@ def execute(symbol, intent, template, native):
             or abs(price-intent['entry']) > q['tick']*.1
             or (price-sl)*side <= 0 or (tp-price)*side <= 0):
         raise ValueError()
-    cost = (7+2*q['value'])*qty
+    if (mt.account_info().margin_mode not in (0, 1, 2)
+            or info.trade_exemode not in (0, 1, 2, 3) or not info.filling_mode & 1
+            or not all(abs(v/unit-round(v/unit)) < 1e-7 for v, unit in
+                       [(qty, q['step']), (sl, q['tick']), (tp, q['tick']), (price, q['tick'])])
+            or min(abs(sl-price), abs(tp-price)) < q['distance']+q['ask']-q['bid']
+            or not 0 < intent['expires']-time.time()*1000 <= 8000
+            or not math.isfinite(intent['costFloor']) or intent['rr'] < 2):
+        raise ValueError()
+    cost = max(7+2*q['value'], intent['costFloor'])*qty
     loss = -mt.order_calc_profit(kind, symbol, qty, price, sl)+cost
     reward = mt.order_calc_profit(kind, symbol, qty, price, tp)-cost
     margin = mt.order_calc_margin(kind, symbol, qty, price)
@@ -243,7 +291,85 @@ def execute(symbol, intent, template, native):
             or acct.equity < intent['equity'] or acct.margin_free < 2*margin
             or mt.positions_get() != () or mt.orders_get() != ()):
         raise ValueError()
+    verify_account(intent)
     return order
+
+
+def verify_account(intent):
+    terminal = mt.terminal_info()
+    account = mt.account_info()
+    if (os.getenv('DEMO_EXECUTION') != 'true' or not terminal or not terminal.connected or not terminal.trade_allowed or terminal.tradeapi_disabled
+            or not account or account.currency != 'USD' or not account.trade_allowed or not account.trade_expert
+            or account.trade_mode != mt.ACCOUNT_TRADE_MODE_DEMO
+            or str(account.login) != os.getenv("MT5_ACCOUNT_LOGIN") or account.server != os.getenv("MT5_SERVER")
+            or time.time()*1000 >= intent['expires']):
+        raise ValueError()
+
+
+def owned_volume(p, symbol, margin_mode):
+    # Even on a netting account a matching comment alone cannot prove
+    # that the remaining lots all belong to this intent.
+    if margin_mode not in (0, 1, 2):
+        return False
+    deals = mt.history_deals_get(position=p['identifier'])
+    return bool(deals and abs(sum(x.volume for x in deals)-p['volume']) < 1e-8
+                and all(x.entry == mt.DEAL_ENTRY_IN and x.magic == p['id']
+                        and x.type == (0 if p['side'] == 1 else 1)
+                        and x.position_id == p['identifier'] and x.symbol == symbol
+                        and x.comment == 'HA-'+str(p['id']) for x in deals))
+
+
+def manage(symbol, change, template, native, closing):
+    if os.getenv('DEMO_EXECUTION') != 'true' or not native:
+        raise ValueError()
+    p = change['position']
+    q = snapshot(symbol, template, native)
+    d, inspection = q['demo'], q['inspection']
+    if (not inspection['charts'] or inspection['clock']['status'] != 'CURRENT'
+            or not inspection['session'] or not inspection['trading'] or d['pending']
+            or d['positions'] != 1 or d['owned'] != 1 or d['tag'] != p['id']
+            or any(p[k] != d[k] for k in ('ticket', 'identifier', 'entry', 'side', 'volume', 'stop', 'target'))
+            or not d['stop'] or not d['target']):
+        raise ValueError()
+    side = p['side']
+    price = q['bid'] if side == 1 else q['ask']
+    info = mt.symbol_info(symbol)
+    order = dict(symbol=symbol, position=p['ticket'], magic=p['id'], comment='HA-'+str(p['id']))
+    if closing:
+        if (change['reason'] not in ('time', 'invalidation') or p['policy'] != change['reason']
+                or info.trade_exemode not in (0, 1, 2, 3) or not info.filling_mode & 1):
+            raise ValueError()
+        order.update(action=mt.TRADE_ACTION_DEAL, volume=float(p['volume']), price=price,
+                     type=mt.ORDER_TYPE_SELL if side == 1 else mt.ORDER_TYPE_BUY,
+                     deviation=2, type_filling=mt.ORDER_FILLING_FOK)
+    else:
+        sl = round(change['stop'], info.digits)
+        if (p['policy'] not in ('breakEven', 'trailing') or not math.isfinite(sl)
+                or (sl-p['stop'])*side <= 0 or (price-sl)*side <= q['distance']
+                or (p['target']-price)*side <= q['distance']
+                or abs(sl/q['tick']-round(sl/q['tick'])) > 1e-7):
+            raise ValueError()
+        order.update(action=mt.TRADE_ACTION_SLTP, sl=sl, tp=p['target'])
+    check = mt.order_check(order)
+    positions = mt.positions_get()
+    if not check or check.retcode != 0 or not positions or len(positions) != 1 or mt.orders_get() != ():
+        raise ValueError()
+    current = positions[0]
+    if (current.ticket != p['ticket'] or current.identifier != p['identifier']
+            or current.magic != p['id'] or current.comment != order['comment']
+            or current.symbol != symbol or current.volume != p['volume']
+            or current.sl != p['stop'] or current.tp != p['target'] or current.price_open != p['entry']
+            or (current.type == mt.POSITION_TYPE_BUY) != (side == 1)):
+        raise ValueError()
+    if not owned_volume(p, symbol, mt.account_info().margin_mode):
+        raise ValueError()
+    latest = mt.symbol_info_tick(symbol)
+    if (not latest or latest.bid != q['bid'] or latest.ask != q['ask']
+            or latest.time_msc != inspection['clock']['rawAt']):
+        raise ValueError()
+    verify_account(change)
+    response = mt.order_send(order)
+    return dict(retcode=response.retcode, order=response.order, deal=response.deal)
 
 
 def submit(symbol, intent, template, native):
@@ -253,7 +379,7 @@ def submit(symbol, intent, template, native):
     except (ValueError, TypeError, KeyError, AttributeError):
         return dict(unsent=True)
     response = mt.order_send(order)
-    return dict(retcode=response.retcode, order=response.order, deal=response.deal)
+    return dict(retcode=response.retcode, order=response.order, deal=response.deal, volume=response.volume, price=response.price)
 
 
 FRAME_MINUTES = dict(D1=1440, H4=240, H1=60, M30=30, M15=15, M5=5)
@@ -355,7 +481,7 @@ for line in (sys.stdin if __name__ == '__main__' else ()):
                 raise Unavailable('CHART_UNAVAILABLE')
             result = workspace.screenshot(mt.terminal_info().data_path, req['intent'])
         elif req['op'] == 'snapshot':
-            result = snapshot(req['symbol'], template, native)
+            result = snapshot(req['symbol'], template, native, req.get('intent'))
         elif req['op'] == 'costHistory':
             result = analyze_costs(req['symbol'], template)
         elif req['op'] == 'rates':
@@ -363,6 +489,8 @@ for line in (sys.stdin if __name__ == '__main__' else ()):
                 result = rates(req['symbol'], req['intent'], template)
             except ValueError:
                 raise Unavailable('INVALID_RATES')
+        elif req['op'] in ('protect', 'exit') and ready:
+            result = manage(req['symbol'], req['intent'], template, native, req['op'] == 'exit')
         elif req['op'] == 'demo' and ready:
             result = submit(req['symbol'], req['intent'], template, native)
         elif req['op'] in ('capture', 'focus') and ready:

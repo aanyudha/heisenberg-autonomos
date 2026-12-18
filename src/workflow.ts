@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { view } from "./cost-store.js";
 import { cfg } from "./config.js";
 import { initial, mark } from "./engine.js";
 import {
@@ -100,6 +101,7 @@ export function review(
   cycle: Cycle,
   source = "MT5",
   requireNative?: boolean,
+  technical = false,
 ) {
   const errors = inspect(q, now, requireNative, source === "MT5" && cfg.mt5);
   if (errors.length) throw Error(errors.join(" · "));
@@ -142,15 +144,88 @@ export function review(
   cycle.enter("GENERATE_TRADING_PLAN");
   const a = structuredClone(account);
   mark(a, now);
+  const costs =
+    cfg.mt5 && source === "MT5"
+      ? view(s, undefined, now, q.contract)
+      : undefined;
+  const selected = costs?.selected;
+  const used = selected?.used;
+  const blocks = costs
+    ? [...costs.sequential.filter((x) => x !== "capitalUSD")]
+    : [];
+  if (
+    costs &&
+    (!q.contract ||
+      q.contract.at !== q.at ||
+      selected?.name === "gross" ||
+      q.contract.trade_tick_value_loss !== q.value ||
+      q.contract.trade_tick_value_profit !== q.value ||
+      q.contract.trade_tick_size !== q.tick)
+  )
+    blocks.push("contract");
+  const pip = (0.0001 / q.tick) * q.value;
+  const reserve = used
+    ? pip *
+      (Number(used.commission) +
+        Number(used.slippage) +
+        Number(used.latency) +
+        Math.max(0, Number(used.spread) - (q.ask - q.bid) * 10000) +
+        Math.max(0, Number(used.swapLong), Number(used.swapShort)) *
+          (costs?.saved.settings.overnight === "rollover" ? 3 : 24))
+    : 0;
+  const costFloor = Math.max(
+    7 + 2 * q.value,
+    Number.isFinite(reserve) ? reserve : 0,
+  );
+  const market = {
+    ...q,
+    costFloor,
+    margin: Math.max(
+      q.margin,
+      Number(
+        q.contract?.[
+          technical || alignment.side > 0 ? "marginBuy" : "marginSell"
+        ] ?? q.margin,
+      ),
+    ),
+  };
   const plan = candidate(
-    q,
+    market,
     a,
     alignment,
     history,
     !!a.position || !!q.demo.positions,
+    technical,
   );
   cycle.enter("VALIDATE_RISK");
-  const validation = assess(q, a, plan, now, conflicts);
+  const validation = assess(market, a, plan, now, conflicts);
+  const p = validation.proposal;
+  const grid = (n: number, unit: number) =>
+    Math.abs(n / unit - Math.round(n / unit)) < 1e-7;
+  if (
+    p &&
+    validation.approved &&
+    (blocks.length ||
+      ![p.entry, p.stop, p.target].every((n) => n > 0 && grid(n, q.tick)) ||
+      !grid(p.volume, q.step) ||
+      Math.abs(p.target - p.entry) < q.distance ||
+      p.margin <= 0)
+  ) {
+    validation.approved = false;
+    validation.reason = p.reason = blocks.length ? "costs" : "invalid";
+  }
+  const execution = {
+    costFloor,
+    blocks,
+    available: q.demo.free,
+    expires: q.at + 8000,
+    scenario: selected?.name,
+    version: costs?.saved.version,
+    used,
+    sources: selected?.sources,
+    spreadCost: p ? ((q.ask - q.bid) / q.tick) * q.value * p.volume : null,
+  };
+
   const action =
     conflicts.length || (plan.order && !validation.approved)
       ? "REJECT_TRADE"
@@ -164,6 +239,8 @@ export function review(
     (validation.reason ?? "risiko disetujui");
   return {
     id: cycle.id,
+    source: technical ? "technical" : "quant",
+    execution,
     views,
     analysis: { ...analysis, proposed: plan.action, action },
     plan,
@@ -184,6 +261,8 @@ export function positionStatus(
     target: number;
     volume: number;
     side: number;
+    costFloor?: number;
+    policy?: string;
   },
   floating: number,
   peak: number,
@@ -194,7 +273,11 @@ export function positionStatus(
   const stopDistance = (price - p.stop) * p.side,
     targetDistance = (p.target - price) * p.side;
   const risk =
-    Math.max(0, (stopDistance / q.tick) * q.value + 7 + 2 * q.value) * p.volume;
+    Math.max(
+      0,
+      (stopDistance / q.tick) * q.value +
+        Math.max(p.costFloor ?? 0, 7 + 2 * q.value),
+    ) * p.volume;
   const view = r?.views.find((v) => v.key === template.setup);
   const valid = view ? view.direction === p.side : null;
   const favorable = (price - p.entry) * p.side;
@@ -232,7 +315,7 @@ export function positionStatus(
     momentum: view?.momentum,
     volatility: view?.volatility,
     alternatives,
-    policy: "Advisory · fixed demo protection",
+    policy: p.policy ?? "Advisory · fixed demo protection",
   };
 }
 export function evaluate(
@@ -242,6 +325,7 @@ export function evaluate(
   exit: number,
   reason: string,
   at: number,
+  outcome?: unknown,
 ) {
   const entry = s.get<Review | null>(channel + "Entry", null);
   const monitor = s.get<ReturnType<typeof positionStatus> | null>(
@@ -265,7 +349,12 @@ export function evaluate(
       ? "Tinjau pembalikan tren."
       : "Tinjau waktu masuk dan jarak proteksi.");
   const row = {
-    channel,
+    channel: entry?.source === "technical" ? "technical" : channel,
+    decision: entry?.id,
+    source: entry?.source,
+    validation: entry?.validation,
+    execution: entry?.execution,
+    outcome,
     entryThesis: entry?.plan.thesis,
     managementReview:
       monitor?.valid === false
@@ -291,7 +380,8 @@ export function evaluate(
     text,
   };
   const id = s.log("post-trade", row);
-  s.remember("outcome", cfg.symbol + " · " + channel, text, "journal", [id]);
+  if (entry?.source !== "technical")
+    s.remember("outcome", cfg.symbol + " · " + channel, text, "journal", [id]);
   s.set("postTrade", row);
   s.set(channel + "Entry", null);
   s.set(channel + "Monitor", null);

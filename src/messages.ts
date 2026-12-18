@@ -148,6 +148,18 @@ export const messages: Record<string, [string, string]> = {
     "Data pelatihan belum cukup.",
     "Insufficient training data.",
   ],
+  UNVERIFIED_PROTECTION: [
+    "Proteksi belum terverifikasi. Periksa MT5.",
+    "Protection unverified. Check MT5.",
+  ],
+  UNCERTAIN: [
+    "Hasil order belum pasti. Periksa posisi dan riwayat MT5.",
+    "Order outcome uncertain. Check MT5 positions and deals.",
+  ],
+  DELAYED_HISTORY: [
+    "Menunggu bukti transaksi MT5.",
+    "Waiting for MT5 deal evidence.",
+  ],
   EMERGENCY: ["Penghentian darurat aktif.", "Emergency stop active."],
   WORKER_FAILED: ["Pekerja lokal gagal.", "Local worker failed."],
   ENOSPC: ["Ruang penyimpanan habis.", "Storage full."],

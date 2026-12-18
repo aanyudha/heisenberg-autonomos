@@ -346,24 +346,30 @@ export function candidate(
   alignment: ReturnType<typeof align>,
   history: ReturnType<typeof experience>,
   holding: boolean,
+  technical = false,
 ) {
-  const { side, setup, timing, eligible } = alignment;
+  const { setup, timing, eligible } = alignment;
+  const side = technical ? 1 : alignment.side;
   const base = {
     instrument: cfg.symbol,
-    strategy: "trend/2." + t.version,
+    strategy: technical ? "technical/1" : "trend/2." + t.version,
     template: t.id,
     bar: q.bars.at(-1)![0],
     side,
     history,
-    conditions: t.setup + " dan " + t.timing + " searah, momentum belum jenuh",
-    thesis: setup.structure + " · " + setup.regime + " · " + timing.momentum,
+    conditions: technical
+      ? "Technical BUY"
+      : t.setup + " dan " + t.timing + " searah, momentum belum jenuh",
+    thesis: technical
+      ? "Technical BUY"
+      : setup.structure + " · " + setup.regime + " · " + timing.momentum,
     invalidation: "Harga menembus struktur atau tren berbalik",
     management:
       cfg.mode === "demo"
         ? "SL/TP tetap. Pantau perlindungan dan eskalasi bila berubah."
         : "Tinjau impas pada 1R dan trailing pada 1,5R. Keluar saat tren berbalik.",
   };
-  if (holding || !eligible || !timing.atr || !setup.atr)
+  if (holding || (!technical && !eligible) || !timing.atr || !setup.atr)
     return { ...base, action: holding ? "HOLD" : "WAIT", order: null };
   const entry = side === 1 ? q.ask : q.bid;
   const anchor = side === 1 ? timing.support : timing.resistance;
@@ -375,8 +381,9 @@ export function candidate(
   const round = (x: number, dir: number) =>
     (dir > 0 ? Math.ceil(x / q.tick) : Math.floor(x / q.tick)) * q.tick;
   const stop = round(entry - side * distance, -side);
-  const loss = (Math.abs(entry - stop) / q.tick) * q.value + 7 + 2 * q.value;
-  const needed = ((risk.rr * loss + 7 + 2 * q.value) * q.tick) / q.value;
+  const fees = Math.max(q.costFloor ?? 0, 7 + 2 * q.value);
+  const loss = (Math.abs(entry - stop) / q.tick) * q.value + fees;
+  const needed = ((risk.rr * loss + fees) * q.tick) / q.value;
   const barrier = side === 1 ? setup.resistance : setup.support;
   const room = (barrier - entry) * side;
   const target = round(
@@ -414,7 +421,8 @@ export function assess(
   const { stop, target, entry, realistic } = plan.order;
   const p = size(q, a, plan.side, stop, target, now);
   const reward =
-    (Math.abs(target - entry) / q.tick) * q.value - 7 - 2 * q.value;
+    (Math.abs(target - entry) / q.tick) * q.value -
+    Math.max(q.costFloor ?? 0, 7 + 2 * q.value);
   const reason = conflicts.length
     ? "visual"
     : (p.reason ??
@@ -433,7 +441,7 @@ export function assess(
     proposal: {
       ...p,
       reason,
-      costs: (7 + 2 * q.value) * p.volume,
+      costs: Math.max(q.costFloor ?? 0, 7 + 2 * q.value) * p.volume,
       estimatedRisk: p.loss * p.volume,
       estimatedReward: reward * p.volume,
       ratio: reward / p.loss,

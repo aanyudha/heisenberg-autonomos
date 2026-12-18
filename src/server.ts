@@ -217,7 +217,10 @@ app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
           result = view(s);
         }
       } else return res.code(422).send();
-      if (action !== "validate") refresh();
+      if (action !== "validate") {
+        runtime.disarm();
+        refresh();
+      }
       return result;
     } catch (e) {
       return res
@@ -366,11 +369,12 @@ app.get("/api/state", () => {
       workflow: s.get("workflow", null),
       post: s.get("postTrade", null),
       monitor: s.get(
-        cfg.mode === "demo" ? "demoMonitor" : "paperMonitor",
+        s.get("managed", null) ? "demoMonitor" : "paperMonitor",
         null,
       ),
     },
-    mode: cfg.mode,
+    mode: runtime.mode,
+    autonomy: runtime.panel(),
     symbol: cfg.symbol,
     risk,
     ai: cfg.ai,
@@ -379,6 +383,7 @@ app.get("/api/state", () => {
     reliability: reliability(s),
     ack: s.get("ack", 0),
     events: s.recent(undefined, 80),
+    clockRecovery: s.get("clockRecovery", null),
     market: s.get("market", null),
     realized: paperRealized(s),
     paper: s.get("paper", null),
@@ -420,8 +425,21 @@ app.post<{ Body: { action: string; value?: string } }>(
   async (req, res) => {
     const { action, value = "" } = req.body;
     switch (action) {
+      case "start-paper":
+      case "start-observer":
+      case "stop-demo":
+        runtime.select(action === "start-paper" ? "paper" : "observer");
+        if (action === "stop-demo") runtime.demo.revokeManagement();
+        break;
+      case "management":
+        runtime.setPolicy(value);
+        break;
+      case "prepare-demo":
       case "arm-demo":
-        runtime.arm();
+      case "start-demo":
+      case "preview-test":
+      case "confirm-test":
+        await runtime.authorize(action, value);
         break;
       case "pause":
       case "resume":

@@ -112,11 +112,14 @@ export function name(k: string, en: boolean) {
   const [a, b] = (words[k] ?? k).split("|");
   return en ? a : (b ?? a);
 }
+import { LiveQuote } from "./Autonomy.js";
 export function Costs({
+  state,
   en,
   compact = false,
 }: {
   en: boolean;
+  state?: import("./types.js").AppState;
   compact?: boolean;
 }) {
   const t = (a: string, b: string) => (en ? a : b),
@@ -392,7 +395,7 @@ export function Costs({
       <section className="panel">
         <h2>B · {t("Contract specifications", "Spesifikasi kontrak")}</h2>
         {group(
-          "digits point pip trade_tick_size trade_tick_value trade_tick_value_profit trade_tick_value_loss trade_contract_size volume_min volume_max volume_step bid ask spreadPips spread_float trade_stops_level trade_freeze_level marginBuy marginSell".split(
+          "digits point pip trade_tick_size trade_tick_value trade_tick_value_profit trade_tick_value_loss trade_contract_size volume_min volume_max volume_step spread_float trade_stops_level trade_freeze_level marginBuy marginSell".split(
             " ",
           ),
         )}
@@ -411,6 +414,7 @@ export function Costs({
         </details>
       </section>
       <section className="panel">
+        {state && <LiveQuote state={state} en={en} />}
         <h2>C · {t("Spread monitoring", "Pemantauan spread")}</h2>
         <p>
           {t(
@@ -438,9 +442,7 @@ export function Costs({
           {input("retention", t("1–365 days", "1–365 hari"))}
         </div>
         {group(
-          "current min max mean median p75 p90 p95 sd n coverage age".split(
-            " ",
-          ),
+          "min max mean median p75 p90 p95 sd n coverage age".split(" "),
           fields,
         )}
         <p>

@@ -413,6 +413,7 @@ export default function App() {
       )}
       {route.section === "dashboard" && (
         <DashboardPage
+          act={act}
           state={state}
           en={en}
           simple={simple}

@@ -119,12 +119,18 @@ function samples(s: Store, key: string, now: number, days: number) {
   }
   return rows.sort((a, b) => a.at - b.at);
 }
-export function view(s: Store, draft?: Settings, now = Date.now()) {
+export function view(
+  s: Store,
+  draft?: Settings,
+  now = Date.now(),
+  current?: Broker,
+) {
   if (draft !== undefined && !valid(draft)) throw Error("INVALID");
   const key = context(),
     saved = config(s, key),
     settings = draft ?? saved.settings;
   const broker =
+    current ??
     s.get<Broker | undefined>("latest:" + key, undefined) ??
     s.get<Broker[]>(key, []).at(-1) ??
     {};

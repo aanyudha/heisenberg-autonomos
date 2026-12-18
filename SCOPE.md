@@ -2450,3 +2450,7 @@ Preserve the event journal and correlate operational incidents by module, kind a
 ## Section 56 M3.1 · Automatic broker cost discovery and configuration
 
 Extend M3 with authenticated bilingual dashboard settings, pinned read-only discovery, scoped spread monitoring, optional aggregate demo history, explicit missing-data assumptions, simulation volume, scenario comparisons and versioned restoration. Preserve existing evidence, risk policy, observer and shadow restrictions. The complete private Section 56 specification remains authoritative. M4 and subsequent milestones are separate.
+
+## 56 M3.2 and Sections 57–59
+
+Recover verified clock and history checkpoints, separate live quotes from sampled spread statistics, orchestrate closed-bar decisions, and support authenticated paper and explicitly authorized pinned demo lifecycles with protected positions and durable reconciliation. Retain independent risk limits, Observer startup and Mermaid Shadow. Defer 56 M4–M10 and Section 60. See [operating boundaries](docs/AUTONOMOUS_TRADING.md).

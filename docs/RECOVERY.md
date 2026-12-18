@@ -1,0 +1,7 @@
+# Operational recovery
+
+1. Check the dashboard stream separately from MT5. Inspect incident source, first and last time and reason. Acknowledging does not remove a lock.
+2. Check Windows time, one HAObserver or workspace manager, terminal, symbol and USD demo pin. After slow chart processing the worker can request a new clock nonce. It checks transport, server offset, raw seconds, milliseconds and projected bars. Quotes expire at ten seconds. Poll failures back off up to 60 seconds. Two valid advancing observations with the same measured offset restore monitoring. No fixed timezone or historical DST correction is assumed.
+3. Bid, ask, live spread, timestamp and age use the existing WebSocket refresh and local age timer. Settings → Broker & Transaction Costs retains separate sample windows for average, median and percentiles.
+4. Mermaid Logic → Data & Indicators retains checkpoint, last error, retry count and times. Verified reconnect can resume the interrupted window. Delays are 2, 4, 8, 16, 32 and 60 seconds subject to an observer poll. Stored candles have a unique frame and raw timestamp. Conflicting overlaps fail closed. After exhaustion investigate and resume manually. Account changes, incompatible offsets and invalid data require review. Owner pause and cancellation take precedence.
+5. Inspect existing protection and unresolved requests after restart. Reconciliation is read-only. Emergency Stop requires reset to paused and a separate resume. Windows reboot, historical DST and actual terminal reconnect remain unverified.

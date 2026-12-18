@@ -403,3 +403,117 @@ it.each([1, -1])(
     expect(s.get("paper", initial()).position).toBeNull();
   },
 );
+
+import { move } from "../src/lifecycle.js";
+import { step, tighter } from "../src/engine.js";
+it("blocks illegal transitions, duplicate H1 and a stale approval after stop", async () => {
+  const s = db(),
+    q = snap(),
+    runtime = new Runtime(s, () => {});
+  expect(() => move(s, "ENTRY_PENDING", "illegal")).toThrow();
+  expect(() => move(s, "ENTRY_SUBMITTED", "illegal")).toThrow();
+  move(s, "RECOVERING", "recheck");
+  await runtime.process(q, begin(s), q.at);
+  await runtime.process(q, begin(s), q.at);
+  expect(s.recent("trading-plan")).toHaveLength(1);
+  runtime.control("stop");
+  await expect(runtime.authorize("start-demo", "replay")).rejects.toThrow();
+  expect(runtime.armed).toBe(false);
+  expect(() => runtime.select("paper")).toThrow();
+});
+it("opens short on reflected closed candles and settles at ask", async () => {
+  const s = db(),
+    q = illustration(),
+    runtime = new Runtime(s, () => {});
+  for (const key of frames)
+    for (const b of q.frames[key]) {
+      const [, o, h, l, c] = b;
+      b.splice(1, 4, 2.2 - o, 2.2 - l, 2.2 - h, 2.2 - c);
+    }
+  q.bid = 1.0977;
+  q.ask = 1.0978;
+  runtime.select("paper");
+  await runtime.process(q, begin(s), q.at);
+  const p = s.get("paper", initial()).position!;
+  expect(p?.side).toBe(-1);
+  q.at += 1000;
+  q.ask = p.target;
+  q.bid = q.ask - 0.0001;
+  await runtime.process(q, begin(s), q.at);
+  expect(s.get("postTrade", { pnl: 0 }).pnl).toBeGreaterThan(0);
+  expect(s.get("lifecycle", { state: "" }).state).toBe("COOLDOWN");
+});
+it("never widens stops and honors freeze distance and time exit", () => {
+  const q = snap(),
+    a = initial();
+  const p = {
+    side: 1,
+    entry: 1.1,
+    stop: 1.099,
+    target: 1.104,
+    initial: 0.001,
+    volume: 0.1,
+    mfe: 0,
+    mae: 0,
+    opened: q.at - 86400000,
+    policy: "time" as const,
+  };
+  expect(tighter(p, q, "breakEven")).toBeCloseTo(1.1, 5);
+  expect(tighter(p, q, "trailing")).toBeCloseTo(1.1012, 5);
+  expect(tighter({ ...p, stop: 1.102 }, q, "trailing")).toBeUndefined();
+  expect(tighter(p, { ...q, distance: 0.01 }, "trailing")).toBeUndefined();
+  a.position = p;
+  expect(step(a, q, q.at, false).reason).toBe("time");
+});
+it("keeps partial and uncertain fills locked across restart and waits for actual deals", async () => {
+  const s = db(),
+    q = snap();
+  vi.spyOn(Date, "now").mockReturnValue(q.at);
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(q)
+    .mockRejectedValueOnce(Error("timeout"));
+  const d = new Demo(s, { call }),
+    reviewed = review(s, q, initial(), q.at, begin(s), "MT5", true);
+  d.authorize(q.at - 1);
+  await d.observe(q, q.at, reviewed);
+  expect(call).not.toHaveBeenCalled();
+  d.armed = true;
+  await expect(d.observe(q, q.at, reviewed)).rejects.toThrow();
+  const intent = s.get("intent", {
+    id: 0,
+    volume: 0,
+    stop: 0,
+    target: 0,
+    side: 0,
+    entry: 0,
+  });
+  const runtime = new Runtime(s, () => {});
+  expect(runtime.armed).toBe(false);
+  Object.assign(q.demo, {
+    ...intent,
+    positions: 1,
+    owned: 1,
+    tag: intent.id,
+    volume: intent.volume / 2,
+  });
+  await runtime.demo.observe(q, q.at, reviewed);
+  expect(s.get("intent", null)).toBeTruthy();
+  q.demo.volume = intent.volume;
+  await runtime.demo.observe(q, q.at);
+  expect(s.get("managed", null)).toBeTruthy();
+  q.demo.positions = 0;
+  await runtime.demo.observe(q, q.at);
+  expect(s.get("managed", null)).toBeTruthy();
+  Object.assign(q.demo, {
+    exitTag: intent.id,
+    exitAt: q.at,
+    exitPnl: -1,
+    exitReason: 4,
+    exitPrice: intent.stop,
+    exitDeal: 44,
+  });
+  await runtime.demo.observe(q, q.at);
+  expect(s.get("managed", null)).toBeNull();
+  expect(call).toHaveBeenCalledTimes(2);
+});

@@ -310,3 +310,36 @@ it("refuses conflicting duplicate candles without altering stored evidence", asy
   await vi.waitFor(() => expect(h.state().error).toBe("INVALID_RATES"));
   expect(h.db.prepare("SELECT MAX(c) FROM bars").pluck().get()).toBe(1.11);
 }, 15000);
+
+it("resumes the failed window once after reconnect and honors pause", async () => {
+  const { s, h, bridge } = fixtures();
+  const call = vi
+    .spyOn(bridge, "call")
+    .mockResolvedValueOnce([])
+    .mockRejectedValueOnce(Error("NOT_CONNECTED"))
+    .mockResolvedValue([]);
+  h.control("history-check");
+  await vi.waitFor(() => expect(h.state().status).toBe("error"));
+  const retry = h.state().retryAt!;
+  expect(h.state().pages).toBe(1);
+  h.recover(retry - 1);
+  expect(call).toHaveBeenCalledTimes(2);
+  s.set("control", "stopped");
+  h.recover(retry);
+  expect(h.state().status).toBe("error");
+  s.set("control", "running");
+  h.recover(retry);
+  h.recover(retry);
+  await vi.waitFor(() => expect(h.state().status).toBe("complete"), {
+    timeout: 5000,
+  });
+  expect(call.mock.calls[1]).toEqual(call.mock.calls[2]);
+  expect(call).toHaveBeenCalledTimes(7);
+  expect(h.state().recovered).toBeTruthy();
+  call.mockRejectedValueOnce(Error("IPC_TIMEOUT"));
+  h.control("history-check");
+  await vi.waitFor(() => expect(h.state().status).toBe("error"));
+  h.control("backfill-pause");
+  h.recover(Date.now() + 60000);
+  expect(h.state().status).toBe("paused");
+});

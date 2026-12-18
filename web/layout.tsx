@@ -30,6 +30,22 @@ export const NAV = [
     subs: [
       { id: "market", idLabel: "Ringkasan Pasar", enLabel: "Market Overview" },
       {
+        id: "autonomous",
+        idLabel: "Trading Otomatis",
+        enLabel: "Autonomous Trading",
+      },
+      {
+        id: "execution",
+        idLabel: "Riwayat Eksekusi",
+        enLabel: "Execution History",
+      },
+      { id: "risk", idLabel: "Pantau Risiko", enLabel: "Risk Monitoring" },
+      {
+        id: "test",
+        idLabel: "Uji Eksekusi Demo",
+        enLabel: "Demo Execution Test",
+      },
+      {
         id: "chart",
         idLabel: "Grafik & Indikator",
         enLabel: "Charts & Indicators",

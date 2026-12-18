@@ -1,0 +1,560 @@
+import React, { useEffect, useState } from "react";
+import type { AppState } from "./types.js";
+import { number, price, money, localTime, clockTime } from "./utils.js";
+const labels: Record<string, string> = {
+  verified: "Clock verified|Jam terverifikasi",
+  refreshing: "Refreshing market clock|Memperbarui jam pasar",
+  observer: "Waiting for HAObserver|Menunggu HAObserver",
+  recovering: "Clock recovery in progress|Pemulihan jam berlangsung",
+  unavailable: "Market clock unavailable|Jam pasar tidak tersedia",
+  recovered: "Clock recovered|Jam pulih",
+  IDLE: "Idle|Siaga",
+  OBSERVING: "Observing market|Memantau pasar",
+  ANALYZING: "Analyzing six timeframes|Menganalisis enam kerangka waktu",
+  WAITING: "Waiting for next closed H1|Menunggu H1 berikutnya ditutup",
+  SIGNAL_DETECTED: "Signal detected|Sinyal terdeteksi",
+  VALIDATING_RISK: "Checking risk|Memeriksa risiko",
+  ENTRY_BLOCKED: "Entry blocked|Entri diblokir",
+  ENTRY_PENDING: "Preparing entry|Menyiapkan entri",
+  ENTRY_SUBMITTED: "Entry submitted|Entri dikirim",
+  ENTRY_UNCERTAIN: "Check MT5 before proceeding|Periksa MT5 sebelum lanjut",
+  POSITION_OPEN: "Position open|Posisi terbuka",
+  MONITORING_POSITION: "Monitoring position|Memantau posisi",
+  EXIT_PENDING: "Exit pending|Menunggu penutupan",
+  POSITION_CLOSED: "Position closed|Posisi ditutup",
+  RECONCILING: "Checking deal history|Memeriksa riwayat transaksi",
+  EVALUATING: "Evaluating result|Mengevaluasi hasil",
+  COOLDOWN: "Review outcome before resuming|Tinjau hasil sebelum melanjutkan",
+  RECOVERING: "Awaiting verified market|Menunggu pasar terverifikasi",
+  PAUSED: "Entries paused|Entri dijeda",
+  EMERGENCY_STOPPED: "Emergency stop active|Penghentian darurat aktif",
+  ERROR: "Check incidents|Periksa insiden",
+  fixed: "Fixed SL / TP|SL / TP tetap",
+  breakEven: "Break-even at 1R|Impas saat 1R",
+  trailing: "Trailing at 1.5R|Trailing pada 1,5R",
+  time: "Timed exit · paper 24h / demo 3m|Keluar otomatis · simulasi 24 jam / demo 3 menit",
+  invalidation: "Exit on trend reversal|Keluar saat tren berbalik",
+  costs: "Complete broker costs|Lengkapi biaya broker",
+  spread: "Wait for a narrower spread|Tunggu spread turun",
+  capital: "Minimum lot exceeds budget|Lot minimum melebihi anggaran",
+  margin: "Insufficient free margin|Margin bebas kurang",
+  reward: "Net reward too low|Imbalan bersih kurang",
+  structure: "Insufficient price range|Rentang harga kurang",
+  duplicate: "Already evaluated|Sudah dievaluasi",
+  visual: "Check chart agreement|Periksa kesesuaian grafik",
+  exposure: "Review existing exposure|Periksa posisi dan order",
+  limit: "Risk limit reached|Batas risiko tercapai",
+  cooldown: "Loss restriction active|Pembatasan kerugian aktif",
+  stop: "Invalid protective distance|Jarak proteksi tidak valid",
+  invalid: "Invalid plan or tick grid|Rencana atau ukuran tick tidak valid",
+  session: "Wait for market session|Tunggu sesi pasar",
+  stale: "Wait for fresh tick|Tunggu tick baru",
+  WAIT: "Waiting for alignment|Menunggu konfirmasi",
+  HOLD: "Hold position|Pertahankan posisi",
+  target: "Take Profit",
+  TP: "Take Profit",
+  SL: "Stop Loss",
+  owner: "Owner exit|Penutupan pemilik",
+  manual: "Manual exit|Penutupan manual",
+  external: "External action|Tindakan eksternal",
+  stopOut: "Broker stop-out",
+  application: "Application exit|Penutupan aplikasi",
+  mobile: "Mobile",
+  web: "Web",
+  reversal: "Reversal|Pembalikan",
+};
+const label = (key: string, en: boolean) => {
+  const [a, b] = (labels[key] ?? "—").split("|");
+  return en ? a : (b ?? a);
+};
+type Props = { state: AppState; en: boolean };
+export function LiveQuote({ state: s, en }: Props) {
+  const [now, set] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => set(Date.now()), 500);
+    return () => clearInterval(id);
+  }, []);
+  const q = s.market,
+    age = q ? (Math.max(now, Date.now()) - q.at) / 1000 : null;
+  const live =
+    q &&
+    age !== null &&
+    age >= 0 &&
+    age <= 10 &&
+    s.connected &&
+    s.workspace.inspection?.clock?.status === "CURRENT";
+  return (
+    <div className="live-line">
+      <strong>
+        {s.symbol} ·{" "}
+        {live
+          ? en
+            ? "Live"
+            : "Terkini"
+          : q
+            ? en
+              ? "Stale"
+              : "Kedaluwarsa"
+            : "—"}
+      </strong>
+      <span>Bid {price(live ? q.bid : null)}</span>
+      <span>Ask {price(live ? q.ask : null)}</span>
+      <span>Spread {number(live ? (q.ask - q.bid) * 10000 : null)} pip</span>
+      <span>
+        {clockTime(q?.at)} · {number(age, 1)} s
+      </span>
+      <span>
+        {label(
+          s.connected && !live ? "unavailable" : s.clockRecovery?.status,
+          en,
+        )}
+      </span>
+    </div>
+  );
+}
+export function Autonomy({
+  state: s,
+  en,
+  act,
+  tab,
+}: Props & { act: (a: string, v?: string) => Promise<void>; tab?: string }) {
+  const t = (eng: string, id: string) => (en ? eng : id),
+    a = s.autonomy,
+    p = a.prepared,
+    r = s.risk,
+    plan = p?.preview ?? a.plan,
+    v = plan?.validation,
+    proposal = v?.proposal,
+    d = s.demo,
+    held = a.managed
+      ? d?.positions === 1 && d.owned === 1 && d.tag === a.managed.id
+        ? d
+        : null
+      : s.paper?.position,
+    m = (s.connected ? s.workspace.monitor : null) as {
+      price: number;
+      floating: number;
+      risk: number;
+      stopDistance: number;
+      targetDistance: number;
+    } | null,
+    running = s.control === "running",
+    confirmAction = (action: string, msg: string) => {
+      if (p && confirm(msg)) void act(action, p.token);
+    };
+  const h1 = s.workspace.analysis?.views.find((x) => x.key === "H1");
+  const receipt = a.lastReceipt;
+  const receipts: Record<number, string> = {
+    10004: "Requote|Harga berubah",
+    10006: "Rejected|Ditolak",
+    10009:
+      "Broker reported a fill. Verify protection.|Broker melaporkan eksekusi. Periksa proteksi.",
+    10010: "Partial fill|Eksekusi sebagian",
+    10012: "Timeout|Waktu habis",
+    10014: "Invalid volume|Volume tidak valid",
+    10016: "Invalid stops|Proteksi tidak valid",
+    10018: "Market closed|Pasar tutup",
+    10019: "Insufficient margin|Margin tidak cukup",
+    10030: "Unsupported filling policy|Metode eksekusi tidak didukung",
+  };
+  const last = a.outcomes[0]?.body as
+    { pnl: number; reason: string; channel: string } | undefined;
+  const risk = (
+    <p>
+      {t("Risk per trade", "Risiko per transaksi")} {r.trade}% ·{" "}
+      {t("Day", "Hari")} {r.day}% · {t("Week", "Minggu")} {r.week}% · Drawdown{" "}
+      {r.draw}% · {t("Loss streak", "Rugi berturut")} {r.streak} · R/R ≥ {r.rr}{" "}
+      · {t("Positions", "Posisi")} ≤ {r.max}
+    </p>
+  );
+  return (
+    <section className="panel autonomy">
+      <div className="auto-head">
+        <h2>
+          {tab === "risk"
+            ? t("Risk monitoring", "Pantau risiko")
+            : tab === "execution"
+              ? t("Execution history", "Riwayat eksekusi")
+              : tab === "test"
+                ? t("Demo execution test", "Uji eksekusi demo")
+                : t("Autonomous trading", "Trading otomatis")}
+        </h2>
+        <strong>
+          {s.mode.toUpperCase()} · {label(a.state.state, en)}
+        </strong>
+      </div>
+      <LiveQuote state={s} en={en} />
+      <div className="auto-grid">
+        <div>
+          MT5 ·{" "}
+          {s.connected
+            ? "Demo " + (a.mask ?? "")
+            : en
+              ? "Unverified"
+              : "Belum terverifikasi"}
+          <b>{String(a.broker ?? "—")}</b>
+        </div>
+        <div>
+          {p?.preview
+            ? t("Technical test", "Uji teknis")
+            : t("Quantitative strategy", "Strategi kuantitatif")}
+          <b>
+            {v?.approved ? plan?.plan.action : "WAIT"} ·{" "}
+            {v?.approved
+              ? t("Risk approved", "Risiko disetujui")
+              : label(v?.reason ?? "RECOVERING", en)}
+          </b>
+        </div>
+        <div>
+          {t("Demo permission", "Izin demo")}
+          <b>
+            {(s.armed || p?.confirmed) &&
+            (a.expires ?? p?.expires ?? 0) > Date.now()
+              ? t("Armed", "Diizinkan")
+              : t("Disarmed", "Tidak aktif")}{" "}
+            · {clockTime(a.expires ?? p?.expires)}
+          </b>
+        </div>
+        <div>
+          {t("Paper today", "Simulasi hari ini")} · USD
+          <b>
+            {money(s.realized.dayPnl)} · Demo {money(a.demoToday)} ·{" "}
+            {t("Last exit", "Hasil terakhir")}{" "}
+            {last ? last.channel + " " + money(last.pnl) : "—"}
+          </b>
+        </div>
+      </div>
+      {plan?.execution.blocks.length ? (
+        <p className="warn">
+          {t(
+            "Entry blocked. Check contract and cost assumptions.",
+            "Entri diblokir. Periksa kontrak dan asumsi biaya.",
+          )}{" "}
+          <a href="#/settings/costs">
+            {t("Missing evidence", "Bukti belum lengkap")} →
+          </a>
+        </p>
+      ) : null}
+      <p>
+        {t("Market", "Pasar")} ·{" "}
+        {s.workspace.analysis?.views.find((x) => x.key === "H1")?.direction ===
+        1
+          ? t("Uptrend", "Naik")
+          : s.workspace.analysis?.views.find((x) => x.key === "H1")
+                ?.direction === -1
+            ? t("Downtrend", "Turun")
+            : "—"}{" "}
+        · {t("Next H1 close", "Penutupan H1 berikut")}{" "}
+        {clockTime(s.connected && h1 ? h1.at + 7200000 : null)} · Mermaid Shadow{" "}
+        {s.observedMermaid
+          ? s.observedMermaid.action === 1
+            ? "BUY"
+            : s.observedMermaid.action === -1
+              ? "SELL"
+              : "WAIT"
+          : "—"}{" "}
+        · {t("No eligible execution model", "Belum ada model layak eksekusi")}
+      </p>
+      {a.managed && !held && (
+        <p className="warn">
+          {t(
+            "Position awaiting MT5 confirmation. Inspect the terminal.",
+            "Menunggu konfirmasi posisi MT5. Periksa terminal.",
+          )}
+        </p>
+      )}
+      {a.managed && (
+        <p>
+          {label(a.managed.policy ?? "fixed", en)} ·{" "}
+          {a.managementUntil
+            ? localTime(a.managementUntil)
+            : t("Read-only monitoring", "Pemantauan saja")}
+        </p>
+      )}
+      {!s.connected && (
+        <p>
+          {t(
+            "Check the pinned MT5 demo, HAObserver and Windows clock. Wait for two fresh ticks.",
+            "Periksa pin demo MT5, HAObserver dan jam Windows. Tunggu dua tick baru.",
+          )}
+        </p>
+      )}
+      {a.unresolved && (
+        <p className="warn">
+          {t(
+            "Unresolved request. Inspect positions and deals in MT5. Do not resend.",
+            "Permintaan belum pasti. Periksa posisi dan transaksi MT5. Jangan kirim ulang.",
+          )}
+        </p>
+      )}
+      {held && (
+        <p>
+          {a.managed ? "Demo #" + (d?.ticket ?? "—") : "Paper"} · {s.symbol}{" "}
+          {held.side === 1 ? "BUY" : "SELL"} {number(held.volume)} lot ·{" "}
+          {price(held.entry)} → {price(m?.price)} · SL {price(held.stop)} (
+          {number(m ? m.stopDistance * 10000 : null)} pip) · TP{" "}
+          {price(held.target)} ({number(m ? m.targetDistance * 10000 : null)}{" "}
+          pip) · P/L {money(m?.floating)} USD · {t("Exposure", "Risiko")}{" "}
+          {money(m?.risk)} USD ·{" "}
+          {number(
+            (Date.now() - (a.managed?.at ?? held.opened ?? NaN)) / 60000,
+            1,
+          )}{" "}
+          min
+        </p>
+      )}
+      <div className="auto-actions">
+        <button
+          disabled={s.control === "stopped"}
+          onClick={() => void act("start-observer")}
+        >
+          {t("Start Observer", "Mulai Observer")}
+        </button>
+        <button
+          disabled={!running || !!a.managed || a.unresolved}
+          onClick={() => void act("start-paper")}
+        >
+          {t("Start Paper Trading", "Mulai simulasi")}
+        </button>
+        <button disabled={!running} onClick={() => void act("pause")}>
+          {t("Pause new entries", "Jeda entri baru")}
+        </button>
+        <button
+          disabled={s.control === "stopped"}
+          onClick={() => void act("stop-demo")}
+        >
+          {t("Stop autonomous demo", "Hentikan demo otomatis")}
+        </button>
+        <a href="#/trading/test">
+          {t("Prepare autonomous demo", "Siapkan demo otomatis")} →
+        </a>
+      </div>
+      {tab === "risk" && (
+        <p>
+          {t("Broker equity", "Ekuitas broker")} {money(d?.equity)} USD ·{" "}
+          {t("Free margin", "Margin bebas")} {money(d?.free)} USD ·{" "}
+          {t("Simulated equity", "Ekuitas simulasi")} {money(s.paper?.equity)}{" "}
+          USD · {t("Loss streak", "Rugi berturut")} {s.paper?.streak ?? "—"} ·{" "}
+          {t("Plan budget", "Anggaran rencana")} {money(proposal?.budget)} USD
+        </p>
+      )}
+      {tab && tab !== "execution" && (
+        <>
+          {risk}
+          {receipt && (
+            <p>
+              {t("Last demo response", "Respons demo terakhir")} ·{" "}
+              {receipt.unsent
+                ? t(
+                    "Preflight failed. No request sent.",
+                    "Pemeriksaan akhir gagal. Permintaan tidak dikirim.",
+                  )
+                : (
+                    receipts[receipt.retcode ?? 0] ??
+                    "Check MT5 history|Periksa riwayat MT5"
+                  ).split("|")[en ? 0 : 1]}
+            </p>
+          )}
+          {p?.preview && (
+            <p>
+              {t(
+                "Single-use technical BUY with fixed protection. Excluded from performance.",
+                "Uji BUY sekali pakai dengan proteksi tetap. Tidak dihitung dalam kinerja.",
+              )}
+            </p>
+          )}
+          {s.mode === "paper" && (
+            <p>
+              {t(
+                "Select Start Observer to prepare demo execution.",
+                "Pilih Mulai Observer untuk menyiapkan demo.",
+              )}
+            </p>
+          )}
+          <p>
+            {t(
+              "Verify the pinned USD demo and HAObserver, then review broker properties, costs and research capital.",
+              "Verifikasi demo USD dan HAObserver, lalu tinjau properti broker, biaya dan modal riset.",
+            )}{" "}
+            <a href="#/settings/costs">{t("Review costs", "Tinjau biaya")} →</a>
+          </p>
+          <label>
+            {t("Position protection", "Perlindungan posisi")}{" "}
+            <select
+              value={a.policy}
+              disabled={!!held || a.unresolved}
+              onChange={(e) => {
+                if (
+                  confirm(
+                    t(
+                      "Confirm that you verified this policy in simulation and want it on future entries.",
+                      "Konfirmasikan kebijakan sudah diuji dalam simulasi dan ingin digunakan untuk entri berikut.",
+                    ),
+                  )
+                )
+                  void act("management", e.target.value);
+              }}
+            >
+              {["fixed", "breakEven", "trailing", "time", "invalidation"].map(
+                (x) => (
+                  <option key={x} value={x}>
+                    {label(x, en)}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <p>
+            {t(
+              "Pause keeps authorized protection. Stop revokes changes and leaves broker SL/TP in place. Emergency Stop is in the global safety controls.",
+              "Jeda mempertahankan proteksi berizin. Berhenti mencabut perubahan dan mempertahankan SL/TP broker. Gunakan kontrol global untuk penghentian darurat.",
+            )}
+          </p>
+          {tab !== "risk" && (
+            <>
+              {!a.enabled && (
+                <p>
+                  {t(
+                    "Demo disabled. Owner deployment requires",
+                    "Demo nonaktif. Konfigurasi pemilik memerlukan",
+                  )}{" "}
+                  TRADING_MODE=demo · DEMO_EXECUTION=true · MT5_ENABLED=true ·
+                  MT5_CHARTS=true
+                </p>
+              )}
+              {!a.ready && (
+                <p>
+                  {t(
+                    "Require fresh quotes, verified charts, complete costs, trading permission, running state and no exposure.",
+                    "Perlu harga baru, grafik terverifikasi, biaya lengkap, izin transaksi, status berjalan dan tanpa posisi.",
+                  )}
+                </p>
+              )}
+              <div className="auto-actions">
+                <button
+                  disabled={!a.ready}
+                  onClick={() => void act("prepare-demo")}
+                >
+                  {t("Prepare autonomous demo", "Siapkan demo otomatis")}
+                </button>
+                <button
+                  disabled={!a.ready}
+                  onClick={() => void act("preview-test")}
+                >
+                  {t("Preview technical BUY", "Pratinjau uji BUY")}
+                </button>
+              </div>
+            </>
+          )}
+          {proposal && (
+            <p>
+              {plan?.plan.instrument} {plan?.plan.action} ·{" "}
+              {number(proposal.volume)} lot @ {price(proposal.entry)} · SL{" "}
+              {price(proposal.stop)} · TP {price(proposal.target)} · USD ·{" "}
+              {t("Estimated costs", "Estimasi biaya")} {money(proposal.costs)} +
+              spread {money(plan?.execution.spreadCost)} ·{" "}
+              {t("Maximum estimated loss", "Estimasi rugi maksimum")}{" "}
+              {money(proposal.estimatedRisk)} · {t("Reward", "Imbalan")}{" "}
+              {money(proposal.estimatedReward)} · R/R {number(proposal.ratio)} ·
+              Margin {money(proposal.margin)} /{" "}
+              {money(plan?.execution.available)} ·{" "}
+              {localTime(plan?.execution.expires)}
+            </p>
+          )}
+          {tab !== "risk" && p && (
+            <button
+              disabled={!a.ready || (!!p.preview && !v?.approved)}
+              onClick={() =>
+                confirmAction(
+                  p.preview
+                    ? "confirm-test"
+                    : p.confirmed
+                      ? "start-demo"
+                      : "arm-demo",
+                  t(
+                    "Authorize one pinned demo order with the displayed limits and protection until ",
+                    "Izinkan satu order demo sesuai batas dan proteksi sampai ",
+                  ) +
+                    localTime(p.expires) +
+                    "?",
+                )
+              }
+            >
+              {p.preview
+                ? t("Confirm one technical BUY", "Konfirmasi satu uji BUY")
+                : p.confirmed
+                  ? t("Start autonomous demo", "Mulai demo otomatis")
+                  : t("Arm demo", "Izinkan demo")}
+            </button>
+          )}
+        </>
+      )}
+      {tab === "execution" && (
+        <>
+          <h3>{t("Completed transactions", "Transaksi selesai")}</h3>
+          {a.outcomes.length === 0
+            ? "—"
+            : a.outcomes.map((x) => {
+                const b = x.body as {
+                  at: number;
+                  channel: string;
+                  reason: string;
+                  pnl: number;
+                  exit: number;
+                  outcome?: {
+                    duration?: number;
+                    costs?: number;
+                    details?: {
+                      duration?: number;
+                      profit?: number;
+                      commission?: number;
+                      swap?: number;
+                      fee?: number;
+                    };
+                  };
+                };
+                return (
+                  <p key={x.id}>
+                    {localTime(b.at)} · {b.channel} ·{" "}
+                    {label(
+                      b.channel === "paper" && b.reason === "stop"
+                        ? "SL"
+                        : b.reason,
+                      en,
+                    )}{" "}
+                    · USD {money(b.pnl)} · {t("Exit", "Keluar")} {price(b.exit)}{" "}
+                    · {t("Costs", "Biaya")} {money(b.outcome?.costs)} USD ·{" "}
+                    {number(
+                      (b.outcome?.duration ??
+                        b.outcome?.details?.duration ??
+                        NaN) / 60000,
+                      1,
+                    )}{" "}
+                    min
+                    {b.outcome?.details && (
+                      <>
+                        <br />
+                        {t("Gross", "Bruto")} {money(b.outcome.details.profit)}{" "}
+                        · {t("Commission", "Komisi")}{" "}
+                        {money(b.outcome.details.commission)} · Swap{" "}
+                        {money(b.outcome.details.swap)} ·{" "}
+                        {t("Fee", "Biaya lainnya")}{" "}
+                        {money(b.outcome.details.fee)}
+                      </>
+                    )}
+                  </p>
+                );
+              })}
+        </>
+      )}
+      <details open={!!tab}>
+        <summary>{t("Activity timeline", "Urutan aktivitas")}</summary>
+        {a.timeline.map((x) => (
+          <div className="auto-event" key={x.id}>
+            {clockTime(x.at)} · {label((x.body as { state: string }).state, en)}
+          </div>
+        ))}
+      </details>
+    </section>
+  );
+}
