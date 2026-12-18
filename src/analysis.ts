@@ -320,11 +320,15 @@ export function visual(
       (Number.isFinite(e.visibleAt) &&
         e.visibleAt >= v.at + frameMs &&
         !isFuture(e.visibleAt, q.at));
+    // Capture time is the terminal's TimeGMT, taken while answering this
+    // poll. Compare it with the local check time of the same poll, never with
+    // the last tick, which is normally a few seconds older.
+    const checkedAt = q.inspection.clock?.checkedAt ?? q.at;
     const captureOk =
       e?.capturedAt === undefined ||
       (Number.isFinite(e.capturedAt) &&
-        !isFuture(e.capturedAt, q.at) &&
-        !isStale(e.capturedAt, q.at, frameMs + 300000));
+        !isFuture(e.capturedAt, checkedAt) &&
+        !isStale(e.capturedAt, checkedAt, frameMs + 300000));
     if (
       !e ||
       e.at !== v.at ||

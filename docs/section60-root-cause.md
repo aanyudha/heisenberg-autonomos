@@ -98,3 +98,12 @@ Frames overlap, so the union is the 1485 `frames` rejections. D1/H4 rejections a
 | Mermaid status (`TRADING_MODE=demo`) | `WORKSPACE_INCOMPATIBLE`, trainingReady false | `CANDIDATE_ONLY`, `compatible: true`, trainingReady true |
 | Shadow predictions | 0 | first research prediction 2026-12-18 18:00:06 UTC from candidate 30734629 (stage candidate); automatic candidate `17cd1ca1…` trained 18:00:15, not promoted |
 | Dataset (replay of stored dataset) | 3176 eligible, 1723 rejected, frames 1485 (D1 897, H4 117) | 3935 eligible, 964 rejected, frames 726 (D1 0, H4 0; M30/M15/M5 depth unchanged) — VERIFIED-SYNTHETIC replay; the live worker used the old rule during the soak |
+
+## RC10 — Chart evidence conflict on every frame after the new HAObserver (2026-12-19)
+
+Owner installed the recompiled HAObserver. Diagnostics then showed "Chart evidence conflicts" on D1, H4, H1, M30, M15 and M5 while broker, tick (3.5 s), heartbeat and offset were normal.
+
+- Cause: `src/analysis.ts:324-327` checked the chart capture time (`TimeGMT` written while the service answers the poll) against `q.at`, the time of the last tick. The tick is normally a few seconds older than the poll, so whenever tick age exceeded about one second the capture counted as "future" and every frame failed. My earlier test set `capturedAt = q.at - 1000` and did not catch it.
+- Secondary: `mql5/HAWorkspace.mq5:107` compared `captured` (TimeGMT) with `started` (TimeCurrent, server time +7200 s), so for the first two hours after a service start the screenshots were retaken on every poll. Harmless for correctness, wasteful.
+- Fix: capture time is compared with `inspection.clock.checkedAt`, the local check time of the same poll (`src/analysis.ts`), with the same 1000 ms lead tolerance and period + 300 s age limit. HAObserver/HAWorkspace keep a separate `startedGmt`.
+- Evidence: test "judges capture time against the poll check time" — VERIFIED-SYNTHETIC. 30 read-only live polls 2026-12-19 (`data/s60-chartcheck-after-30.json`): new rule 0 conflicts, all six frames values/viewport `verified`; the old rule would have flagged 17 of 30 polls (all six frames whenever tick age > ~1 s) — VERIFIED-LIVE. MQL5 compiles 0 errors / 0 warnings in `data/s60-mql`; the `startedGmt` service change is not installed — NOT VERIFIED.

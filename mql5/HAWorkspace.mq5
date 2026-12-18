@@ -2,6 +2,7 @@
 #property strict
 string last="";
 datetime started=0;
+datetime startedGmt=0; // capture times are TimeGMT; never compare them with server time
 string prefix="HA53_";
 ENUM_TIMEFRAMES periodOf(string key){
  if(key=="M1")return PERIOD_M1;
@@ -104,7 +105,7 @@ bool setup(string symbol,string key,int fast,int slow,int rsi,int atr,int low,in
  }
  string capName=mark+"_CAP";
  datetime captured=(datetime)(long)GlobalVariableGet(capName);
- if(changed||!FileIsExist(file)||GlobalVariableGet(mark)!=double(closed)||GlobalVariableTime(mark)<started||captured<=started){
+ if(changed||!FileIsExist(file)||GlobalVariableGet(mark)!=double(closed)||GlobalVariableTime(mark)<started||captured<=startedGmt){
   if(FileIsExist(file)&&!FileDelete(file))return false;
   ChartRedraw(chart);
   if(!ChartScreenShot(chart,file,960,600,ALIGN_RIGHT))return false;
@@ -116,7 +117,7 @@ bool setup(string symbol,string key,int fast,int slow,int rsi,int atr,int low,in
  return true;
 }
 #ifndef HA_SERVICE
-int OnInit(){started=TimeCurrent();return EventSetMillisecondTimer(350)?INIT_SUCCEEDED:INIT_FAILED;}
+int OnInit(){started=TimeCurrent();startedGmt=TimeGMT();return EventSetMillisecondTimer(350)?INIT_SUCCEEDED:INIT_FAILED;}
 void OnDeinit(const int reason){EventKillTimer();}
 #endif
 void respond(string result){

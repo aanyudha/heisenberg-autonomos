@@ -104,6 +104,22 @@ describe("M5 chart viewport", () => {
     e.capturedAt = q.at - ms - 300001; // older than one bar plus margin
     expect(visual(q, views, true)).toEqual(["H1"]);
   });
+  it("judges capture time against the poll check time, not the older tick", () => {
+    // Live HAObserver reply 2026-12-19: tick 3.5 s old, every frame captured
+    // at TimeGMT of the same poll. This was reported as a conflict on all frames.
+    const { q, views } = prepare();
+    const checkedAt = q.at + 3500;
+    q.inspection.clock = { ...(q.inspection.clock ?? {}), checkedAt } as never;
+    for (const v of views) {
+      const e = q.inspection.charts![v.key] as Record<string, unknown>;
+      e.visibleAt = v.at + minutes[v.key] * 60000;
+      e.capturedAt = checkedAt - 500;
+    }
+    expect(visual(q, views, true)).toEqual([]);
+    const h1 = q.inspection.charts!.H1 as Record<string, unknown>;
+    h1.capturedAt = checkedAt + FUTURE_SKEW_MS + 1; // ahead of the local check
+    expect(visual(q, views, true)).toEqual(["H1"]);
+  });
 });
 
 describe("M2 unified MT5 health", () => {

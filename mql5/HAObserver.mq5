@@ -6,6 +6,7 @@
 #undef OnTimer
 void OnStart(){
  started=TimeCurrent();
+ startedGmt=TimeGMT();
  while(!IsStopped()){
   PollWorkspace();
   Sleep(350);
