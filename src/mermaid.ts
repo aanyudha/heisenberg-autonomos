@@ -184,10 +184,16 @@ function manifest(v: Version): Manifest {
   let result: Manifest;
   try {
     if (!/^[a-f0-9-]{36}$/.test(v.id) || !existsSync(path))
-      result = { path, exists: false, hashMatches: false, error: "MODEL_MISSING" };
+      result = {
+        path,
+        exists: false,
+        hashMatches: false,
+        error: "MODEL_MISSING",
+      };
     else {
       const blob = readFileSync(path);
-      const hashMatches = createHash("sha256").update(blob).digest("hex") === v.hash;
+      const hashMatches =
+        createHash("sha256").update(blob).digest("hex") === v.hash;
       const obj = JSON.parse(blob.toString("utf8")) as {
         source?: string;
         workspace?: string;
@@ -205,12 +211,19 @@ function manifest(v: Version): Manifest {
         schema: obj.schema,
         versions: obj.versions,
         lineage: obj.lineage,
-        featureCount: Array.isArray(obj.features) ? obj.features.length : undefined,
+        featureCount: Array.isArray(obj.features)
+          ? obj.features.length
+          : undefined,
         error: hashMatches ? undefined : "MODEL_INTEGRITY",
       };
     }
   } catch {
-    result = { path, exists: true, hashMatches: false, error: "MODEL_UNREADABLE" };
+    result = {
+      path,
+      exists: true,
+      hashMatches: false,
+      error: "MODEL_UNREADABLE",
+    };
   }
   manifests.set(key, result);
   return result;
@@ -218,9 +231,22 @@ function manifest(v: Version): Manifest {
 // Fields inside the workspace fingerprint (SHA-256 of workspace.json). Only
 // the first group changes features or labels; the second is cosmetic but is
 // still part of the fingerprint, so editing it also requires a new candidate.
-const MODEL_FIELDS = ["fast", "slow", "rsi", "low", "high", "atr", "setup", "timing"] as const;
+const MODEL_FIELDS = [
+  "fast",
+  "slow",
+  "rsi",
+  "low",
+  "high",
+  "atr",
+  "setup",
+  "timing",
+] as const;
 const COSMETIC_FIELDS = ["version", "fastColor", "slowColor", "roles"] as const;
-function compatibility(st: State, health?: Health | null, key: Source = "observed") {
+function compatibility(
+  st: State,
+  health?: Health | null,
+  key: Source = "observed",
+) {
   const latest = st.versions[0];
   const activeVersion = active(st);
   const expected = {
@@ -293,24 +319,78 @@ function compatibility(st: State, health?: Health | null, key: Source = "observe
         featureCount: m.featureCount ?? null,
       },
     };
-    const check = (field: string, exp: unknown, act: unknown, hint: string, blocking = true) => {
+    const check = (
+      field: string,
+      exp: unknown,
+      act: unknown,
+      hint: string,
+      blocking = true,
+    ) => {
       if (JSON.stringify(exp) !== JSON.stringify(act))
-        mismatches.push({ field: label + "." + field, expected: exp, actual: act, blocking, hint });
+        mismatches.push({
+          field: label + "." + field,
+          expected: exp,
+          actual: act,
+          blocking,
+          hint,
+        });
     };
-    check("workspace", workspace, model.info.workspace, "Train a new compatible candidate. Do not promote the old model.");
-    if (!m.exists) check("file", "present", "missing", "Restore the model file from backups or train a new candidate.");
+    check(
+      "workspace",
+      workspace,
+      model.info.workspace,
+      "Train a new compatible candidate. Do not promote the old model.",
+    );
+    if (!m.exists)
+      check(
+        "file",
+        "present",
+        "missing",
+        "Restore the model file from backups or train a new candidate.",
+      );
     else {
-      check("integrity", model.hash, m.hashMatches ? model.hash : "different", "Restore the model file from backups. Do not edit model files.");
+      check(
+        "integrity",
+        model.hash,
+        m.hashMatches ? model.hash : "different",
+        "Restore the model file from backups. Do not edit model files.",
+      );
       if (m.hashMatches) {
-        check("manifest.workspace", workspace, m.workspace ?? null, "Train a new compatible candidate.");
-        check("manifest.schema", 1, m.schema ?? null, "Train a new candidate with the current schema.");
-        check("manifest.source", key, m.source ?? null, "Use the model with its own data source.");
+        check(
+          "manifest.workspace",
+          workspace,
+          m.workspace ?? null,
+          "Train a new compatible candidate.",
+        );
+        check(
+          "manifest.schema",
+          1,
+          m.schema ?? null,
+          "Train a new candidate with the current schema.",
+        );
+        check(
+          "manifest.source",
+          key,
+          m.source ?? null,
+          "Use the model with its own data source.",
+        );
         if (health?.libraries)
-          check("manifest.python", health.libraries, m.versions ?? null, "The Python environment changed. Restore it with npm run mermaid:setup or train a new candidate.");
+          check(
+            "manifest.python",
+            health.libraries,
+            m.versions ?? null,
+            "The Python environment changed. Restore it with npm run mermaid:setup or train a new candidate.",
+          );
       }
     }
     if (model.info.clock && model.info.clock !== "terminal session projection")
-      check("clock", "terminal session projection", model.info.clock, "Compare the stored time basis before using the model.", false);
+      check(
+        "clock",
+        "terminal session projection",
+        model.info.clock,
+        "Compare the stored time basis before using the model.",
+        false,
+      );
   }
   return {
     compatible: validConfig() && !mismatches.some((m) => m.blocking),
@@ -359,23 +439,56 @@ function mermaidBlockers(
   current: boolean,
   paused: boolean,
 ) {
-  const out: { code: string; message: string; hint: string; severity: string }[] = [];
-  const add = (code: string, message: string, hint: string, severity = "danger") =>
-    out.push({ code, message, hint, severity });
+  const out: {
+    code: string;
+    message: string;
+    hint: string;
+    severity: string;
+  }[] = [];
+  const add = (
+    code: string,
+    message: string,
+    hint: string,
+    severity = "danger",
+  ) => out.push({ code, message, hint, severity });
   if (!ml.enabled)
-    add("DISABLED", "Mermaid is disabled in configuration.", "Enable AI_PROVIDER=mermaid and MERMAID_ENABLED=true.");
+    add(
+      "DISABLED",
+      "Mermaid is disabled in configuration.",
+      "Enable AI_PROVIDER=mermaid and MERMAID_ENABLED=true.",
+    );
   if (!validConfig())
-    add("WORKSPACE_INCOMPATIBLE", "Strategy configuration does not match the approved model schema.", "Restore the approved parameters or retrain a new candidate.");
-  for (const m of compat.mismatches.filter((x) => x.blocking && x.field.startsWith("dataset.")))
+    add(
+      "WORKSPACE_INCOMPATIBLE",
+      "Strategy configuration does not match the approved model schema.",
+      "Restore the approved parameters or retrain a new candidate.",
+    );
+  for (const m of compat.mismatches.filter(
+    (x) => x.blocking && x.field.startsWith("dataset."),
+  ))
     add(
       "WORKSPACE_" + m.field.slice("dataset.".length).toUpperCase(),
       `Expected ${m.field} = ${String(m.expected)}, actual ${String(m.actual)}.`,
       m.hint,
     );
-  if (validConfig() && issue && !["WORKSPACE_INCOMPATIBLE", "DISABLED"].includes(issue))
-    add(issue, "Mermaid engine is not ready: " + issue + ".", issue === "RUN_MERMAID_SETUP" ? "Run npm run mermaid:setup." : "Check diagnostics and retry the doctor action.");
+  if (
+    validConfig() &&
+    issue &&
+    !["WORKSPACE_INCOMPATIBLE", "DISABLED"].includes(issue)
+  )
+    add(
+      issue,
+      "Mermaid engine is not ready: " + issue + ".",
+      issue === "RUN_MERMAID_SETUP"
+        ? "Run npm run mermaid:setup."
+        : "Check diagnostics and retry the doctor action.",
+    );
   if (!st.info)
-    add("VALIDATE_DATA", "No validated dataset is stored for this source.", "Open Data & Indicators and validate data.");
+    add(
+      "VALIDATE_DATA",
+      "No validated dataset is stored for this source.",
+      "Open Data & Indicators and validate data.",
+    );
   else if (!st.info.ready)
     add(
       "INSUFFICIENT_DATA",
@@ -384,7 +497,11 @@ function mermaidBlockers(
       "warning",
     );
   if (st.versions.length && !st.versions[0].checked)
-    add("MODEL_NOT_CHECKED", "Latest candidate has not been compared yet.", "Open Comparison and run Compare before predictions or promotion.");
+    add(
+      "MODEL_NOT_CHECKED",
+      "Latest candidate has not been compared yet.",
+      "Open Comparison and run Compare before predictions or promotion.",
+    );
   for (const m of compat.mismatches.filter(
     (x) => x.blocking && !x.field.startsWith("dataset."),
   ))
@@ -418,8 +535,20 @@ function mermaidBlockers(
       "Check MT5 health, tick freshness and HAObserver heartbeat.",
       "warning",
     );
-  if (paused) add("PAUSED", "Mermaid learning is paused.", "Resume learning to run automatic jobs.", "warning");
-  if (!ml.auto) add("AUTO_LEARNING_OFF", "Automatic learning is off.", "Set MERMAID_AUTO_LEARNING=true for scheduled collection.", "warning");
+  if (paused)
+    add(
+      "PAUSED",
+      "Mermaid learning is paused.",
+      "Resume learning to run automatic jobs.",
+      "warning",
+    );
+  if (!ml.auto)
+    add(
+      "AUTO_LEARNING_OFF",
+      "Automatic learning is off.",
+      "Set MERMAID_AUTO_LEARNING=true for scheduled collection.",
+      "warning",
+    );
   if (ready && !out.some((x) => x.severity === "danger")) return out;
   return out;
 }
@@ -433,7 +562,8 @@ function tally(s: Store, key: Source) {
       .prepare("SELECT body, resolved FROM mermaid_predictions WHERE source=?")
       .all(key) as { body: string; resolved: number | null }[]) {
       const d = JSON.parse(row.body) as { stage?: string; research?: boolean };
-      const target = d.research || d.stage === "candidate" ? researchCounts : counts;
+      const target =
+        d.research || d.stage === "candidate" ? researchCounts : counts;
       target.predictions++;
       if (row.resolved !== null) target.outcomes++;
     }
@@ -473,7 +603,7 @@ export function summary(s: Store, key = source(s)) {
     !!latestVersion.checked &&
     latestVersion.info.workspace === workspace &&
     st.integrity !== false &&
-    !issue
+    !issue;
   const evidence = s.get<{
     clock?: { at: number; status: string };
     identity?: boolean;
@@ -566,7 +696,16 @@ export function summary(s: Store, key = source(s)) {
       !paused &&
       ml.auto,
     compatibility: compat,
-    blockers: mermaidBlockers(st, key, issue, compat, ready, !!research, current, paused),
+    blockers: mermaidBlockers(
+      st,
+      key,
+      issue,
+      compat,
+      ready,
+      !!research,
+      current,
+      paused,
+    ),
     active: st.active,
     previous: st.previous,
     candidate: last && !last.promoted ? last.id : null,
@@ -1093,7 +1232,8 @@ export class Mermaid {
           .run(JSON.stringify(row), row.resolved, key, at).changes
       ) {
         // Section 60 M7: approved and candidate research results never mix.
-        if (prev.stage === "candidate" || prev.research) researchCounts.outcomes++;
+        if (prev.stage === "candidate" || prev.research)
+          researchCounts.outcomes++;
         else counts.outcomes++;
         s.log("mermaid-outcome", {
           source: key,
@@ -1153,7 +1293,10 @@ export class Mermaid {
         saved: Date.now(),
         model: modelVersion?.id ?? st.active,
         data: st.info.hash,
-        stage: modelVersion && modelVersion.id === st.active ? "approved" : "candidate",
+        stage:
+          modelVersion && modelVersion.id === st.active
+            ? "approved"
+            : "candidate",
         research: !(modelVersion && modelVersion.id === st.active),
       };
       if (
@@ -1169,7 +1312,9 @@ export class Mermaid {
         s.log("mermaid-shadow", d);
         const warning =
           p.drift ||
-          degraded(this.decisions(key).filter((d) => d.model === modelVersion.id));
+          degraded(
+            this.decisions(key).filter((d) => d.model === modelVersion.id),
+          );
         if (warning && !st.degraded) {
           st.degraded = true;
           s.alert(
@@ -1186,3 +1331,114 @@ export class Mermaid {
 }
 export type MermaidStatus = ReturnType<typeof summary>;
 export type { Decision };
+// Section 60 follow-up (owner decision 2026-12-19): the owner may select
+// Mermaid as a demo signal source (filter or primary). Mermaid itself still
+// has no order path: the runtime asks for the approved model's prediction and
+// every risk, cost, pinning and revalidation rule applies unchanged. A model
+// is eligible only when it was promoted manually, is intact and compatible,
+// uses trade-scored labels and its majority decision beats a random side with
+// profit factor above 1 after costs in both walk-forward and holdout.
+export const EXECUTION_GATE = {
+  profitFactor: 1,
+  walkForwardTrades: 100,
+  holdoutTrades: 30,
+} as const;
+type GateScore = {
+  trades: number | null;
+  profitFactor: number | null;
+  precision: number | null;
+  baselinePrecision: number | null;
+  baselineProfitFactor: number | null;
+};
+export function executionModel(s: Store) {
+  const st = state(s, "observed"),
+    v = active(st);
+  const reasons: string[] = [];
+  let walkForward: GateScore | null = null,
+    holdout: GateScore | null = null,
+    costSource: string | null = null;
+  if (!ml.enabled || !validConfig()) reasons.push("MERMAID_DISABLED");
+  if (!v) reasons.push("NO_APPROVED_MODEL");
+  else {
+    if (v.info.workspace !== workspace)
+      reasons.push("MODEL_WORKSPACE_MISMATCH");
+    const m = manifest(v);
+    if (!m.exists || !m.hashMatches || st.integrity === false)
+      reasons.push("MODEL_INTEGRITY");
+    if (st.degraded) reasons.push("MODEL_DEGRADED");
+    let report: Report | null = null;
+    try {
+      const row = s.db
+        .prepare(
+          "SELECT report FROM mermaid_models WHERE source='observed' AND id=?",
+        )
+        .get(v.id) as { report: string } | undefined;
+      report = row ? (JSON.parse(row.report) as Report) : null;
+    } catch {
+      report = null;
+    }
+    if (!report) reasons.push("NO_REPORT");
+    else {
+      costSource = report.basis?.costSource ?? null;
+      if (report.basis?.label !== TRADE_LABEL) reasons.push("LEGACY_LABELS");
+      const pick = (x: unknown): GateScore => {
+        const o = (x ?? {}) as {
+          trades?: number;
+          profitFactor?: number | null;
+          precision?: number | null;
+          baseline?: { precision?: number; profitFactor?: number };
+        };
+        return {
+          trades: o.trades ?? null,
+          profitFactor: o.profitFactor ?? null,
+          precision: o.precision ?? null,
+          baselinePrecision: o.baseline?.precision ?? null,
+          baselineProfitFactor: o.baseline?.profitFactor ?? null,
+        };
+      };
+      walkForward = pick(report.combined?.majority);
+      holdout = pick(report.holdout?.scores?.majority);
+      for (const [name, g, min] of [
+        ["WALK_FORWARD", walkForward, EXECUTION_GATE.walkForwardTrades],
+        ["HOLDOUT", holdout, EXECUTION_GATE.holdoutTrades],
+      ] as const) {
+        if ((g.trades ?? 0) < min) reasons.push(name + "_TRADES");
+        if (!(Number(g.profitFactor) > EXECUTION_GATE.profitFactor))
+          reasons.push(name + "_PROFIT_FACTOR");
+        if (
+          g.precision === null ||
+          g.baselinePrecision === null ||
+          !(g.precision > g.baselinePrecision)
+        )
+          reasons.push(name + "_NOT_BETTER_THAN_RANDOM");
+      }
+    }
+  }
+  return {
+    eligible: !reasons.length,
+    model: v?.id ?? null,
+    reasons,
+    walkForward,
+    holdout,
+    costSource,
+    gate: EXECUTION_GATE,
+  };
+}
+// The approved prediction for the H1 bar that closed at `at`, or undefined
+// while the shadow worker has not produced it yet.
+export function executionPrediction(s: Store, at: number) {
+  const st = state(s, "observed");
+  const d = s.get<Decision | null>("ml:latest:observed", null);
+  if (
+    !d ||
+    !st.active ||
+    d.at !== at ||
+    d.model !== st.active ||
+    d.stage !== "approved" ||
+    d.research ||
+    d.label !== TRADE_LABEL ||
+    ![-1, 0, 1].includes(d.action)
+  )
+    return undefined;
+  return { action: d.action, model: d.model, at: d.at };
+}

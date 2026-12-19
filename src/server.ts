@@ -486,6 +486,9 @@ app.post<{ Body: { action: string; value?: string } }>(
       case "management":
         runtime.setPolicy(value);
         break;
+      case "signal-source":
+        runtime.setSignalSource(value);
+        break;
       case "prepare-demo":
       case "arm-demo":
       case "start-demo":

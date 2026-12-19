@@ -1,6 +1,6 @@
 # Mermaid · panduan pemilik
 
-Mermaid adalah mesin numerik lokal Heisenberg Autonomos. Hasilnya hanya untuk pengamatan. Sinyal BUY dan SELL adalah hipotesis arah. Mesin ini tidak memiliki jalur order, akses akun, kunci API atau kendali risiko.
+Mermaid adalah mesin numerik lokal Heisenberg Autonomos. Hasilnya hanya untuk pengamatan. Sinyal BUY dan SELL adalah hipotesis arah. Mesin ini tidak memiliki jalur order, akses akun, kunci API atau kendali risiko. Sejak 2026-12-19 pemilik dapat memilih sumber sinyal demo B (tren + Mermaid sepakat) atau C (Mermaid menentukan arah) di Trading → Autonomous Trading. Pilihan itu terkunci sampai model yang dipromosikan manual lolos uji: label triple-barrier, profit factor mayoritas di atas 1 pada walk-forward dan holdout serta presisi di atas arah acak. Runtime membaca prediksi yang disetujui; semua batas risiko, biaya, pin akun dan revalidasi tetap berlaku.
 
 ## Pemasangan
 

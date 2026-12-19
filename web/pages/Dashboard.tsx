@@ -394,8 +394,13 @@ export function DashboardPage({
           : state.mode === "paper"
             ? "PAPER"
             : "DEMO",
-      detail:
-        state.mode === "observer"
+      detail: state.autonomy?.session
+        ? tr(
+            en,
+            "Demo otomatis aktif sampai Hentikan",
+            "Autonomous demo on until Stop",
+          )
+        : state.mode === "observer"
           ? state.autonomy?.enabled
             ? tr(
                 en,

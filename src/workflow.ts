@@ -1,3 +1,4 @@
+import { resolveSignal } from "./signal.js";
 import { randomUUID } from "node:crypto";
 import { view } from "./cost-store.js";
 import { cfg } from "./config.js";
@@ -136,7 +137,13 @@ export function review(
   )
     conflicts.push("AI");
   cycle.enter("ANALYZE_MULTIPLE_TIMEFRAMES");
-  const alignment = align(views);
+  const signal = resolveSignal(
+    s,
+    align(views),
+    q.frames.H1.at(-1)![0],
+    technical,
+  );
+  const alignment = signal.alignment;
   cycle.enter("RETRIEVE_HISTORICAL_MEMORY");
   const history = source === "MT5" ? experience(s, alignment.setup.regime) : [];
   cycle.enter("GENERATE_MARKET_ANALYSIS");
@@ -206,9 +213,13 @@ export function review(
     history,
     !!a.position || !!q.demo.positions,
     technical,
+    signal.contract,
+    signal.mermaid?.model,
   );
   cycle.enter("VALIDATE_RISK");
   const validation = assess(market, a, plan, now, conflicts);
+  if (!plan.order && signal.reason && plan.action === "WAIT")
+    validation.reason = signal.reason;
   const p = validation.proposal;
   const grid = (n: number, unit: number) =>
     Math.abs(n / unit - Math.round(n / unit)) < 1e-7;
@@ -254,6 +265,12 @@ export function review(
   return {
     id: cycle.id,
     source: technical ? "technical" : "quant",
+    signal: {
+      source: signal.source,
+      reason: signal.reason,
+      pending: signal.pending,
+      mermaid: signal.mermaid,
+    },
     execution,
     views,
     analysis: { ...analysis, proposed: plan.action, action },

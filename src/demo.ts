@@ -65,6 +65,10 @@ export class Demo {
   revokeManagement() {
     this.managementUntil = 0;
   }
+  // A standing owner session keeps policy changes authorized for its position.
+  extendManagement(until: number) {
+    this.managementUntil = Math.max(this.managementUntil, until);
+  }
   authorize(expires: number) {
     this.expires = expires;
   }
@@ -211,7 +215,12 @@ export class Demo {
             at: d.exitAt,
             symbol: cfg.symbol,
             reason,
-            strategy: technical ? "technical/1" : "trend/2." + template.version,
+            strategy: technical
+              ? "technical/1"
+              : (s.get<{ plan?: { strategy?: string } } | null>(
+                  "demoEntry",
+                  null,
+                )?.plan?.strategy ?? "trend/2." + template.version),
             costs: [d.commission, d.swap, d.fee].every(Number.isFinite)
               ? -(d.commission + d.swap + d.fee)
               : null,

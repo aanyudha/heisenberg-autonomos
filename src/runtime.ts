@@ -24,6 +24,8 @@ import { Demo } from "./demo.js";
 import { Store } from "./store.js";
 import { cfg, risk } from "./config.js";
 import { observeCosts } from "./cost-store.js";
+import { executionModel } from "./mermaid.js";
+import { selectedSource, signalSources } from "./signal.js";
 import { FeedError, Bridge } from "./bridge.js";
 import {
   type Quote,
@@ -73,6 +75,50 @@ export class Runtime {
   get policy() {
     return this.s.get<Policy>("management", "fixed");
   }
+  // Owner-approved standing demo authorization (2026-12-19): one
+  // Prepare → Confirm → Start keeps the pinned demo trading until Stop,
+  // Start Observer, Start Paper, Emergency Stop, an account change, an
+  // uncertain order or a restart (memory only, so startup stays Observer).
+  // Each entry is still armed for at most five minutes and only while every
+  // readiness, cost, risk and exposure check passes.
+  session?: { since: number; binding: string };
+  endSession(reason: string) {
+    if (!this.session) return;
+    this.session = undefined;
+    this.s.log("demo-session", { action: "end", reason });
+  }
+  // Called each verified demo cycle before execution.
+  continueSession() {
+    const s = this.s,
+      session = this.session;
+    if (!session) return;
+    if (session.binding !== identity())
+      return this.endSession("ACCOUNT_CHANGED");
+    const state = s.get<{ state: string } | null>("lifecycle", null)?.state;
+    if (state === "ENTRY_UNCERTAIN") return this.endSession("UNCERTAIN");
+    const exposed = !!s.get("intent", null) || !!s.get("managed", null);
+    // The post-trade pause is lifted automatically inside a session; loss
+    // cooldown, streak, daily, weekly and drawdown limits still apply.
+    if (
+      !exposed &&
+      state === "COOLDOWN" &&
+      s.get<string>("control", "running") === "paused"
+    ) {
+      s.set("control", "running");
+      s.log("control", {
+        action: "resume",
+        automatic: true,
+        reason: "session",
+      });
+    }
+    const managed = s.get<{ source?: string } | null>("managed", null);
+    if (managed && managed.source !== "technical")
+      this.demo.extendManagement(Date.now() + 300000);
+    if (!this.prepared && !this.armed && !exposed && this.ready()) {
+      this.mode = "demo";
+      this.demo.authorize(Date.now() + 300000);
+    }
+  }
   select(mode: string) {
     if (
       !["paper", "observer"].includes(mode) ||
@@ -82,9 +128,23 @@ export class Runtime {
     )
       throw Error("Unavailable");
     this.disarm();
+    this.endSession(mode === "paper" ? "PAPER" : "OBSERVER");
     this.demo.revokeManagement();
     this.mode = mode;
     this.s.log("operation", { mode });
+  }
+  setSignalSource(value: string) {
+    if (
+      !(signalSources as readonly string[]).includes(value) ||
+      (value !== "trend" && !executionModel(this.s).eligible) ||
+      this.s.get("intent", null) ||
+      this.s.get("managed", null) ||
+      this.s.get("paper", initial()).position
+    )
+      throw Error("Unavailable");
+    this.disarm();
+    this.s.set("signalSource", value);
+    this.s.log("signal-source", { source: value });
   }
   setPolicy(value: string) {
     if (
@@ -188,6 +248,8 @@ export class Runtime {
     if (action === "start-demo" && p.confirmed && !p.preview) {
       this.prepared = undefined;
       this.mode = "demo";
+      this.session = { since: Date.now(), binding: p.binding };
+      this.s.log("demo-session", { action: "start" });
       this.demo.authorize(p.expires);
       return;
     }
@@ -224,11 +286,16 @@ export class Runtime {
       enabled: cfg.mode === "demo",
       ready: !!this.ready(),
       policy: this.policy,
+      signal: {
+        source: selectedSource(this.s),
+        model: executionModel(this.s),
+      },
       mask: this.connected && login ? "••••" + login.slice(-2) : null,
       broker: this.connected
         ? this.s.get<Snapshot | null>("quote", null)?.contract?.broker
         : null,
       expires: this.demo.expiry,
+      session: this.session ? { since: this.session.since } : null,
       source: r?.source,
       lastReceipt: this.s.recent("demo-receipt", 1)[0]?.body as
         { retcode?: number; unsent?: boolean } | undefined,
@@ -329,6 +396,7 @@ export class Runtime {
       this.consume(validate(s.get("quote", null)), true);
       return;
     }
+    if (action === "stop") this.endSession("EMERGENCY_STOP");
     this.disarm();
     const old = s.get<string>("control", "running");
     const next =
@@ -809,8 +877,10 @@ export class Runtime {
       !s.get("paper", initial()).position &&
       !s.get("intent", null) &&
       !s.get("managed", null);
+    // A bar waiting for the approved Mermaid prediction is not decided yet.
     if (
       free &&
+      !r.signal.pending &&
       this.mode === "observer" &&
       s.get<string>("control", "running") === "running"
     )
@@ -822,11 +892,14 @@ export class Runtime {
         this.mode === "demo" &&
         this.armed &&
         !r.validation.approved &&
+        !r.signal.pending &&
         free &&
         s.get<string>("control", "running") === "running"
       )
         decision(s, r, "demo", q.frames.H1.at(-1)![0], false);
       if ((this.prepared || this.armed) && !this.ready()) this.disarm();
+      if (s.get<string>("control", "running") !== "stopped")
+        this.continueSession();
       await this.demo.observe(q, now, r);
       if (!this.armed && this.mode === "demo") this.mode = "observer";
     }

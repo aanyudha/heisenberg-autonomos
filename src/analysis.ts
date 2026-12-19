@@ -2,12 +2,7 @@ import { cfg, risk } from "./config.js";
 import { initial, size, validate, type Quote, type Bar } from "./engine.js";
 import { template as t, frames, minutes, native } from "./template.js";
 import type { Store } from "./store.js";
-import {
-  FUTURE_SKEW_MS,
-  TICK_MAX_AGE_MS,
-  isFuture,
-  isStale,
-} from "./time.js";
+import { FUTURE_SKEW_MS, TICK_MAX_AGE_MS, isFuture, isStale } from "./time.js";
 type Evidence = {
   rawAt?: number;
   visibleRawAt?: number;
@@ -164,10 +159,7 @@ export function inspect(
   if (requireClock || e?.clock) {
     const reason = timeFailure(q, now);
     if (reason) errors.push("Waktu MT5 · " + reason);
-  } else if (
-    isStale(q.at, now, TICK_MAX_AGE_MS) ||
-    isFuture(q.at, now)
-  )
+  } else if (isStale(q.at, now, TICK_MAX_AGE_MS) || isFuture(q.at, now))
     errors.push("Harga kedaluwarsa");
   if (e?.template !== t.id || (requireNative && (!e?.desktop || !e.charts)))
     errors.push("Grafik MT5 belum terverifikasi");
@@ -408,22 +400,36 @@ export function candidate(
   history: ReturnType<typeof experience>,
   holding: boolean,
   technical = false,
+  contract: "trend" | "mermaid" = "trend",
+  model?: string,
 ) {
   const { setup, timing, eligible } = alignment;
   const side = technical ? 1 : alignment.side;
+  const learned = !technical && contract === "mermaid";
   const base = {
     instrument: cfg.symbol,
-    strategy: technical ? "technical/1" : "trend/2." + t.version,
+    strategy: technical
+      ? "technical/1"
+      : learned
+        ? "mermaid/" + (model ?? "approved").slice(0, 8)
+        : "trend/2." + t.version,
     template: t.id,
     bar: q.bars.at(-1)![0],
     side,
     history,
     conditions: technical
       ? "Technical BUY"
-      : t.setup + " dan " + t.timing + " searah, momentum belum jenuh",
+      : learned
+        ? "Model Mermaid yang disetujui memilih arah untuk H1 tertutup"
+        : t.setup + " dan " + t.timing + " searah, momentum belum jenuh",
     thesis: technical
       ? "Technical BUY"
-      : setup.structure + " · " + setup.regime + " · " + timing.momentum,
+      : (learned ? "Mermaid · " : "") +
+        setup.structure +
+        " · " +
+        setup.regime +
+        " · " +
+        timing.momentum,
     invalidation: "Harga menembus struktur atau tren berbalik",
     management:
       cfg.mode === "demo"
@@ -434,11 +440,15 @@ export function candidate(
     return { ...base, action: holding ? "HOLD" : "WAIT", order: null };
   const entry = side === 1 ? q.ask : q.bid;
   const anchor = side === 1 ? timing.support : timing.resistance;
-  const distance = Math.max(
-    (entry - anchor) * side + 0.25 * timing.atr,
-    1.5 * timing.atr,
-    q.distance + q.ask - q.bid + q.tick,
-  );
+  // Mermaid is scored on a 1.5 × H1 ATR stop and a 2R target, so its orders
+  // use that contract instead of the trend strategy's structure levels.
+  const distance = learned
+    ? Math.max(1.5 * setup.atr, q.distance + q.ask - q.bid + q.tick)
+    : Math.max(
+        (entry - anchor) * side + 0.25 * timing.atr,
+        1.5 * timing.atr,
+        q.distance + q.ask - q.bid + q.tick,
+      );
   const round = (x: number, dir: number) =>
     (dir > 0 ? Math.ceil(x / q.tick) : Math.floor(x / q.tick)) * q.tick;
   const stop = round(entry - side * distance, -side);
@@ -448,7 +458,11 @@ export function candidate(
   const barrier = side === 1 ? setup.resistance : setup.support;
   const room = (barrier - entry) * side;
   const target = round(
-    entry + side * Math.max(needed, Math.min(room, setup.atr * 3)),
+    entry +
+      side *
+        (learned
+          ? Math.max(needed, 2 * Math.abs(entry - stop))
+          : Math.max(needed, Math.min(room, setup.atr * 3))),
     side,
   );
   return {
@@ -464,7 +478,7 @@ export function candidate(
       barrier,
       realistic:
         Math.abs(target - entry) <= setup.atr * 5 &&
-        (room <= 0 || room + q.tick >= needed),
+        (learned || room <= 0 || room + q.tick >= needed),
       equity: a.equity,
     },
   };

@@ -64,7 +64,90 @@ const labels: Record<string, string> = {
   mobile: "Mobile",
   web: "Web",
   reversal: "Reversal|Pembalikan",
+  trend: "A · Trend strategy only|A · Strategi tren saja",
+  filter: "B · Trend + Mermaid agree|B · Tren + Mermaid harus sepakat",
+  mermaid: "C · Mermaid decides|C · Mermaid yang menentukan",
+  mermaidLocked:
+    "Mermaid locked: no approved model passed the test|Mermaid terkunci: belum ada model disetujui yang lolos uji",
+  mermaidPending:
+    "Waiting for Mermaid prediction of this H1|Menunggu prediksi Mermaid untuk H1 ini",
+  mermaidDisagree:
+    "Mermaid disagrees with the trend|Mermaid tidak sepakat dengan tren",
+  mermaidWait: "Mermaid says wait|Mermaid memilih menunggu",
 };
+function SignalSource({
+  state: s,
+  en,
+  act,
+  held,
+}: {
+  state: AppState;
+  en: boolean;
+  act: (action: string, value?: string) => Promise<void>;
+  held: boolean;
+}) {
+  const t = (a: string, b: string) => (en ? a : b);
+  const g = s.autonomy.signal;
+  const m = g.model;
+  const pf = (x: number | null | undefined) =>
+    x === null || x === undefined ? "—" : x.toFixed(2);
+  return (
+    <div className="signal-source">
+      <label>
+        {t("Signal source", "Sumber sinyal")}{" "}
+        <select
+          value={g.source}
+          disabled={held || s.autonomy.unresolved}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (
+              confirm(
+                t(
+                  "Use this signal source for future entries? Risk limits, costs and protection stay the same.",
+                  "Pakai sumber sinyal ini untuk entri berikutnya? Batas risiko, biaya dan proteksi tetap sama.",
+                ),
+              )
+            )
+              void act("signal-source", value);
+          }}
+        >
+          {(["trend", "filter", "mermaid"] as const).map((x) => (
+            <option key={x} value={x} disabled={x !== "trend" && !m.eligible}>
+              {label(x, en)}
+              {x !== "trend" && !m.eligible ? " 🔒" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        {t(
+          "Mermaid keeps learning in shadow whichever source you pick.",
+          "Mermaid tetap belajar di shadow apa pun pilihan Anda.",
+        )}{" "}
+        {m.eligible
+          ? t("Approved model ", "Model disetujui ") +
+            String(m.model).slice(0, 8) +
+            t(" passed the test.", " lolos uji.")
+          : t(
+              "B and C unlock when a manually promoted Mermaid model has profit factor above ",
+              "B dan C terbuka setelah model Mermaid yang Anda promosikan punya profit factor di atas ",
+            ) +
+            m.gate.profitFactor +
+            t(
+              " in walk-forward and holdout and beats a random side.",
+              " pada walk-forward dan holdout serta lebih baik dari arah acak.",
+            )}{" "}
+        PF WF {pf(m.walkForward?.profitFactor)} · holdout{" "}
+        {pf(m.holdout?.profitFactor)}
+        {m.model
+          ? ""
+          : " · " + t("no approved model", "belum ada model disetujui")}
+        {" · "}
+        <a href="#/mermaid">Mermaid Logic →</a>
+      </p>
+    </div>
+  );
+}
 const label = (key: string, en: boolean) => {
   const [a, b] = (labels[key] ?? "—").split("|");
   return en ? a : (b ?? a);
@@ -272,11 +355,7 @@ export function Autonomy({
               ? "SELL"
               : "WAIT"
           : "—"}{" "}
-        ·{" "}
-        {t(
-          "Orders use the quantitative trend strategy; Mermaid stays shadow research only",
-          "Order memakai strategi tren kuantitatif; Mermaid tetap riset shadow saja",
-        )}
+        · {t("Signal source", "Sumber sinyal")}: {label(a.signal.source, en)}
       </p>
       {a.managed && !held && (
         <p className="warn">
@@ -401,6 +480,20 @@ export function Autonomy({
             )}{" "}
             <a href="#/settings/costs">{t("Review costs", "Tinjau biaya")} →</a>
           </p>
+          {a.session && (
+            <p className="ok">
+              {t(
+                "Autonomous demo running since ",
+                "Demo otomatis berjalan sejak ",
+              )}
+              {localTime(a.session.since)}
+              {t(
+                " until you press Stop autonomous demo.",
+                " sampai Anda menekan Hentikan demo otomatis.",
+              )}
+            </p>
+          )}
+          <SignalSource state={s} en={en} act={act} held={!!held} />
           <label>
             {t("Position protection", "Perlindungan posisi")}{" "}
             <select
@@ -494,12 +587,17 @@ export function Autonomy({
                     : p.confirmed
                       ? "start-demo"
                       : "arm-demo",
-                  t(
-                    "Authorize one pinned demo order with the displayed limits and protection until ",
-                    "Izinkan satu order demo sesuai batas dan proteksi sampai ",
-                  ) +
-                    localTime(p.expires) +
-                    "?",
+                  p.preview || !p.confirmed
+                    ? t(
+                        "Authorize one pinned demo order with the displayed limits and protection until ",
+                        "Izinkan satu order demo sesuai batas dan proteksi sampai ",
+                      ) +
+                        localTime(p.expires) +
+                        "?"
+                    : t(
+                        "Start autonomous demo trading on the pinned account until you press Stop? Every entry still passes all risk, cost and exposure checks. A restart returns to Observer.",
+                        "Mulai demo otomatis di akun yang dipin sampai Anda menekan Hentikan? Setiap entri tetap melewati semua cek risiko, biaya dan posisi. Restart server kembali ke Observer.",
+                      ),
                 )
               }
             >

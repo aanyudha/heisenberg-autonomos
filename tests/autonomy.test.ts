@@ -7,6 +7,7 @@ import { analyse } from "../src/analysis.js";
 import { Cycle } from "../src/workflow.js";
 import { save } from "../src/cost-store.js";
 import { frames } from "../src/template.js";
+import { identity } from "../src/demo.js";
 
 vi.mock("../src/template.js", async (original) => ({
   ...(await original<typeof import("../src/template.js")>()),
@@ -195,4 +196,60 @@ it("isolates a technical round trip from learning and strategy reports", async (
   expect(s.find("EURUSD").filter((x) => x.category === "outcome")).toHaveLength(
     0,
   );
+});
+it("keeps an owner demo session until Stop and re-arms only when ready", async () => {
+  const { r, s, q, clock, call } = await setup();
+  await r.authorize("prepare-demo", "");
+  await r.authorize("arm-demo", r.prepared!.token);
+  await r.authorize("start-demo", r.prepared!.token);
+  expect(r.session).toBeTruthy();
+  expect(r.panel().session).toEqual({ since: q.at });
+  // The five-minute entry window lapses; the session stays.
+  clock.mockReturnValue(q.at + 301000);
+  expect(r.armed).toBe(false);
+  const ready = vi.spyOn(r, "ready") as unknown as {
+    mockReturnValue(v: boolean): void;
+  };
+  ready.mockReturnValue(false);
+  r.continueSession();
+  expect(r.armed).toBe(false);
+  ready.mockReturnValue(true);
+  r.continueSession();
+  expect(r.armed).toBe(true);
+  expect(r.mode).toBe("demo");
+  // The post-trade pause is lifted; an owner pause is not.
+  r.disarm();
+  ready.mockReturnValue(false);
+  s.set("lifecycle", { state: "COOLDOWN" });
+  s.set("control", "paused");
+  r.continueSession();
+  expect(s.get("control", "")).toBe("running");
+  s.set("lifecycle", { state: "PAUSED" });
+  s.set("control", "paused");
+  r.continueSession();
+  expect(s.get("control", "")).toBe("paused");
+  // An account change or an uncertain entry ends the session.
+  r.session!.binding = "other";
+  r.continueSession();
+  expect(r.session).toBeUndefined();
+  r.session = { since: q.at, binding: identity() };
+  const log = vi.spyOn(s, "log");
+  s.set("lifecycle", { state: "ENTRY_UNCERTAIN" });
+  r.continueSession();
+  expect(r.session).toBeUndefined();
+  expect(log).toHaveBeenCalledWith("demo-session", {
+    action: "end",
+    reason: "UNCERTAIN",
+  });
+  // Start Observer and Emergency Stop end it and grant nothing.
+  s.set("control", "running");
+  s.set("lifecycle", { state: "WAITING" });
+  await r.authorize("prepare-demo", "").catch(() => {});
+  r.session = { since: q.at, binding: "x" };
+  r.select("observer");
+  expect(r.session).toBeUndefined();
+  ready.mockReturnValue(true);
+  r.continueSession();
+  expect(r.armed).toBe(false);
+  expect(call).not.toHaveBeenCalled();
 });
