@@ -272,7 +272,11 @@ export function Autonomy({
               ? "SELL"
               : "WAIT"
           : "—"}{" "}
-        · {t("No eligible execution model", "Belum ada model layak eksekusi")}
+        ·{" "}
+        {t(
+          "Orders use the quantitative trend strategy; Mermaid stays shadow research only",
+          "Order memakai strategi tren kuantitatif; Mermaid tetap riset shadow saja",
+        )}
       </p>
       {a.managed && !held && (
         <p className="warn">

@@ -981,7 +981,10 @@ export class Runtime {
           stamp < this.lastResponse)
       )
         throw Error("OUT_OF_ORDER");
-      if (cfg.mode === "observer") {
+      // Cost quotes are read-only evidence. Collect them in the demo
+      // deployment too (runtime stays observer until the owner arms), so
+      // spread evidence and the broker contract do not go stale.
+      if (cfg.mode === "observer" || (cfg.mode === "demo" && !this.armed)) {
         try {
           observeCosts(s, raw);
         } catch {

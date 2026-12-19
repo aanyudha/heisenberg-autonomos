@@ -206,7 +206,7 @@ app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
       else if (action === "restore") result = save(s, version);
       else if (
         (action === "discover" || action === "history") &&
-        cfg.mode === "observer" &&
+        (cfg.mode === "observer" || (cfg.mode === "demo" && !runtime.armed)) &&
         cfg.mt5 &&
         !runtime.bridge.busy &&
         s.get<string>("control", "running") !== "stopped"

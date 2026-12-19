@@ -187,7 +187,9 @@ export function DashboardPage({
     if (c.state === "failed") return c.reason ?? "DISCONNECTED";
     return "UNAVAILABLE";
   };
-  const healthDetail = (key: keyof NonNullable<typeof health>["components"]) => {
+  const healthDetail = (
+    key: keyof NonNullable<typeof health>["components"],
+  ) => {
     const c = health?.components[key];
     if (!c) return tr(en, "Belum diperiksa", "Not checked");
     if (c.state === "ok")
@@ -394,7 +396,17 @@ export function DashboardPage({
             : "DEMO",
       detail:
         state.mode === "observer"
-          ? tr(en, "Observer · live dinonaktifkan", "Observer · live disabled")
+          ? state.autonomy?.enabled
+            ? tr(
+                en,
+                "Observer sampai Anda menekan Siapkan → Konfirmasi → Mulai demo",
+                "Observer until you press Prepare → Confirm → Start demo",
+              )
+            : tr(
+                en,
+                "Observer · live dinonaktifkan",
+                "Observer · live disabled",
+              )
           : state.mode === "paper"
             ? tr(en, "Paper internal", "Internal paper")
             : tr(en, "Demo dengan persetujuan", "Demo with approval"),
@@ -532,8 +544,10 @@ export function DashboardPage({
             {tr(en, "Bukti terakhir", "Last evidence")}{" "}
             {health.lastVerified ? localTime(health.lastVerified) : "—"} ·{" "}
             {tr(en, "Usia bukti", "Evidence age")}{" "}
-            {health.evidenceAgeMs != null ? duration(health.evidenceAgeMs) : "—"} ·{" "}
-            {tr(en, "Pemulihan", "Recovery")}{" "}
+            {health.evidenceAgeMs != null
+              ? duration(health.evidenceAgeMs)
+              : "—"}{" "}
+            · {tr(en, "Pemulihan", "Recovery")}{" "}
             {health.recovery && typeof health.recovery === "object"
               ? translateStatus(
                   String((health.recovery as { status?: string }).status ?? ""),
