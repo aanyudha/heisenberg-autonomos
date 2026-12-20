@@ -146,6 +146,44 @@ export class Runtime {
     this.s.set("signalSource", value);
     this.s.log("signal-source", { source: value });
   }
+  // Owner-only override of the Mermaid performance gate for B/C. Bound to the
+  // promoted model id; risk limits, SL/TP, costs and account pinning are not
+  // touched. Turning it off returns the source to A (trend).
+  setSignalOverride(value: string) {
+    const exposed =
+      this.s.get("intent", null) ||
+      this.s.get("managed", null) ||
+      this.s.get("paper", initial()).position;
+    const g = executionModel(this.s);
+    if (exposed) throw Error("Unavailable");
+    if (value === "off") {
+      this.disarm();
+      this.s.set("signalOverride", null);
+      if (selectedSource(this.s) !== "trend")
+        this.s.set("signalSource", "trend");
+      this.s.log("signal-override", {
+        enabled: false,
+        by: "owner",
+        model: g.model,
+      });
+      return;
+    }
+    if (!g.overridable || value !== "on:" + g.model) throw Error("Unavailable");
+    this.disarm();
+    const o = {
+      model: g.model as string,
+      at: Date.now(),
+      by: "owner" as const,
+    };
+    this.s.set("signalOverride", o);
+    this.s.log("signal-override", {
+      enabled: true,
+      ...o,
+      reasons: g.reasons,
+      walkForwardPF: g.walkForward?.profitFactor ?? null,
+      holdoutPF: g.holdout?.profitFactor ?? null,
+    });
+  }
   setPolicy(value: string) {
     if (
       !policies.includes(value as Policy) ||

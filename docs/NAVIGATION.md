@@ -40,3 +40,7 @@ Settings → Broker & Transaction Costs / Pengaturan → Broker & Biaya Transaks
 ## Autonomous controls
 
 Dashboard → Autonomous trading shows the operating state, live quote, entry controls and timeline. Trading adds Autonomous Trading, Execution History, Risk Monitoring and Demo Execution Test alongside Trading Plan, Open Positions and Paper Trading. Settings → Broker & Transaction Costs separates live and sampled spreads. See [owner guide](AUTONOMOUS_TRADING.md).
+
+## Large Language Mermaid
+
+Mermaid Logic → Large Language Mermaid (`#/mermaid/llm`) is a read-only monitor of the standalone `mermaid_py` transformer: manifest from `<root>/mermaid_py/models`, loopback shadow API via `GET /api/llm/status` (LLM_PORT, default 8765). It has no execution, risk or account controls and shows "API not running" when Python is stopped.

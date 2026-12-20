@@ -1,0 +1,5 @@
+# Wajib (sudah ada di .venv-mermaid)
+numpy>=2.3
+scikit-learn>=1.8   # hanya untuk pembanding boosting
+# Opsional: latihan lebih cepat dengan loss.backward() PyTorch (versi CPU cukup)
+# torch>=2.9

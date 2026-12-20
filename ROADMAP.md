@@ -102,3 +102,10 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] M1 root causes with file references (docs/section60-root-cause.md), M2 unified MT5 health, M3 single timestamp tolerance with +7200 s regression tests, M4 manifest-based workspace compatibility, M5 chart viewport evidence and historical labelling, M6 session-aware frame validation, M7 candidate research vs approved predictions, M8 dashboard diagnostics.
 - [x] M9 synthetic suites and a 31-minute read-only live soak in observer mode. See docs/section60-progress.md.
 - [ ] Owner: demo-mode soak, install recompiled HAObserver, live dashboard review, outcome evaluation, reconnect and DST evidence, manual promotion decision.
+
+## Mermaid Python · transformer 4 layer · 20 December 2026
+
+- [x] Standalone `mermaid_py/`: 64×H1 sequence (21 features incl. D1/M5), 4-layer transformer (80,211 parameters), manual NumPy backpropagation verified against finite differences, optional PyTorch path with the same weights, triple-barrier labels, 4-fold walk-forward + 20% holdout with owner costs, boosting and random baselines, PF > 1 gate, loopback-only read-only shadow API. 15 synthetic offline tests.
+- [x] First read-only training on the owner history (model 8975efbefe9d): not eligible (PF > 1 in 1/4 folds, too few trades).
+- [x] PyTorch 2.16 CPU installed; read-only monitor Mermaid Logic → Large Language Mermaid (#/mermaid/llm) via GET /api/llm/status.
+- [ ] Owner: review the monitor live with `python -m mermaid_py serve` running; more history depth before any eligibility.

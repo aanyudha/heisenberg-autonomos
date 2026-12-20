@@ -1414,8 +1414,25 @@ export function executionModel(s: Store) {
       }
     }
   }
+  // Owner override (2026-12-20): only the performance reasons (trade count,
+  // profit factor, random-side comparison) can be waived, and only for the
+  // exact promoted model the owner unlocked. Structural blocks (disabled,
+  // no approved model, integrity, workspace, degraded, report, labels) stay.
+  const performance = reasons.filter((r) => PERFORMANCE.test(r));
+  const structural = reasons.filter((r) => !PERFORMANCE.test(r));
+  const o = s.get<SignalOverride | null>("signalOverride", null);
+  const overridden =
+    !!o &&
+    !!v &&
+    o.model === v.id &&
+    !structural.length &&
+    !!performance.length;
   return {
-    eligible: !reasons.length,
+    eligible: !reasons.length || overridden,
+    passed: !reasons.length,
+    overridable: !!v && !structural.length && !!performance.length,
+    overridden,
+    override: overridden ? o : null,
     model: v?.id ?? null,
     reasons,
     walkForward,
@@ -1424,6 +1441,8 @@ export function executionModel(s: Store) {
     gate: EXECUTION_GATE,
   };
 }
+const PERFORMANCE = /_(TRADES|PROFIT_FACTOR|NOT_BETTER_THAN_RANDOM)$/;
+export type SignalOverride = { model: string; at: number; by: "owner" };
 // The approved prediction for the H1 bar that closed at `at`, or undefined
 // while the shadow worker has not produced it yet.
 export function executionPrediction(s: Store, at: number) {

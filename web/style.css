@@ -2121,3 +2121,13 @@ html {
   max-width: 100%;
   white-space: normal;
 }
+
+/* Large Language Mermaid monitor */
+.llm-loss svg { width: 100%; max-width: 640px; height: auto; }
+.llm-probs { display: grid; gap: 8px; margin-top: 12px; max-width: 560px; }
+.llm-prob { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 8px; }
+.llm-bar { height: 12px; border-radius: 6px; background: rgba(127, 127, 127, 0.18); overflow: hidden; }
+.llm-fill { height: 100%; }
+.llm-buy { background: #16a34a; }
+.llm-sell { background: #dc2626; }
+.llm-skip { background: #64748b; }

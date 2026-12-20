@@ -145,6 +145,76 @@ function SignalSource({
         {" · "}
         <a href="#/mermaid">Mermaid Logic →</a>
       </p>
+      {m.overridden && (
+        <p className="banner banner-warning">
+          {t(
+            "Unlocked manually by the owner for model ",
+            "Dibuka manual oleh pemilik untuk model ",
+          )}
+          {String(m.model).slice(0, 8)}
+          {m.override?.at
+            ? " · " +
+              new Date(m.override.at).toISOString().slice(0, 16) +
+              " UTC"
+            : ""}
+          {t(
+            ". This model has NOT passed the test. Risk limits, SL/TP and account pinning are unchanged.",
+            ". Model ini BELUM lolos uji. Batas risiko, SL/TP dan pin akun tetap sama.",
+          )}{" "}
+          <button
+            disabled={held || s.autonomy.unresolved}
+            onClick={() => {
+              if (
+                confirm(
+                  t(
+                    "Lock B and C again and return to A · Trend strategy only?",
+                    "Kunci lagi B dan C dan kembali ke A · Strategi tren saja?",
+                  ),
+                )
+              )
+                void act("signal-override", "off");
+            }}
+          >
+            {t("Lock again", "Kunci lagi")}
+          </button>
+        </p>
+      )}
+      {!m.eligible && m.overridable && (
+        <button
+          className="danger"
+          disabled={held || s.autonomy.unresolved}
+          onClick={() => {
+            const warning = t(
+              `Owner override: unlock B and C with model ${String(m.model).slice(0, 8)}?\n\nThis model has NOT passed the test:\n- walk-forward PF ${pf(m.walkForward?.profitFactor)} (${m.walkForward?.trades ?? "—"} trades)\n- holdout PF ${pf(m.holdout?.profitFactor)} (${m.holdout?.trades ?? "—"} trades)\n- ${m.reasons.join(", ")}\n\nPast results suggest it may lose money. Demo only; risk limits, SL/TP and account pinning stay the same.`,
+              `Override pemilik: buka B dan C dengan model ${String(m.model).slice(0, 8)}?\n\nModel ini BELUM lolos uji:\n- PF walk-forward ${pf(m.walkForward?.profitFactor)} (${m.walkForward?.trades ?? "—"} trade)\n- PF holdout ${pf(m.holdout?.profitFactor)} (${m.holdout?.trades ?? "—"} trade)\n- ${m.reasons.join(", ")}\n\nHasil masa lalu menunjukkan model ini bisa merugi. Hanya demo; batas risiko, SL/TP dan pin akun tetap sama.`,
+            );
+            if (!confirm(warning)) return;
+            const word = t("UNLOCK", "BUKA");
+            const typed = prompt(
+              t(
+                `Type ${word} to confirm the override.`,
+                `Ketik ${word} untuk mengonfirmasi override.`,
+              ),
+            );
+            if (typed?.trim().toUpperCase() === word)
+              void act("signal-override", "on:" + m.model);
+          }}
+        >
+          {t(
+            "Unlock B/C anyway (owner override)",
+            "Buka kunci B/C (override pemilik)",
+          )}
+        </button>
+      )}
+      {!m.eligible && !m.overridable && m.reasons.length > 0 && (
+        <p className="muted small">
+          {t(
+            "Owner override needs a manually promoted, intact Mermaid model (Mermaid Logic → Model History). Blocked by: ",
+            "Override pemilik butuh model Mermaid yang sudah Anda promosikan dan utuh (Mermaid Logic → Riwayat Model). Terhalang: ",
+          )}
+          {m.reasons.join(", ")}
+        </p>
+      )}
     </div>
   );
 }

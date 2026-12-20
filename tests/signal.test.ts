@@ -134,6 +134,54 @@ describe("Mermaid execution gate", () => {
   });
 });
 
+describe("Owner override of the performance gate", () => {
+  const weak = { wf: score(0.8, 0.4, 2376), ho: score(0.93, 0.41, 750) };
+  it("is bound to the promoted model and only waives performance reasons", () => {
+    const s = fresh();
+    const id = model(s, weak);
+    expect(executionModel(s)).toMatchObject({
+      eligible: false,
+      overridable: true,
+      overridden: false,
+    });
+    s.set("signalOverride", { model: id, at: 1, by: "owner" });
+    expect(executionModel(s)).toMatchObject({
+      eligible: true,
+      passed: false,
+      overridden: true,
+    });
+    // A different model id does not inherit the override.
+    s.set("signalOverride", { model: "other", at: 1, by: "owner" });
+    expect(executionModel(s).eligible).toBe(false);
+  });
+  it("never waives structural blocks", () => {
+    const s = fresh();
+    const id = model(s, { ...weak, label: "legacy" });
+    s.set("signalOverride", { model: id, at: 1, by: "owner" });
+    expect(executionModel(s)).toMatchObject({
+      eligible: false,
+      overridable: false,
+      overridden: false,
+    });
+    const t = fresh();
+    model(t, { ...weak, promoted: false });
+    expect(executionModel(t).overridable).toBe(false);
+  });
+  it("lets an overridden model drive C while the risk path stays separate", () => {
+    const s = fresh();
+    const id = model(s, weak);
+    s.set("signalOverride", { model: id, at: 1, by: "owner" });
+    s.set("signalSource", "mermaid");
+    const { alignment, bar } = market();
+    predict(s, id, bar + 3600000, -1);
+    const r = resolveSignal(s, alignment, bar);
+    expect(r).toMatchObject({ contract: "mermaid", pending: false });
+    expect(r.alignment.side).toBe(-1);
+    s.set("signalOverride", null);
+    expect(resolveSignal(s, alignment, bar).reason).toBe("mermaidLocked");
+  });
+});
+
 describe("Signal source", () => {
   it("leaves the trend strategy untouched by default", () => {
     const s = fresh();

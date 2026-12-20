@@ -288,6 +288,17 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
   ).toBeVisible();
   await click("Memori");
   await expect(page.getByLabel("Impor catatan")).toBeVisible();
+  // Large Language Mermaid monitor: read-only, no model and no Python API here.
+  await click("Large Language Mermaid");
+  await expect(
+    page.getByRole("heading", { name: "Large Language Mermaid" }),
+  ).toBeVisible();
+  await expect(page.getByText("Belum ada model")).toBeVisible();
+  await expect(page.getByText("API shadow tidak berjalan")).toBeVisible();
+  await page.screenshot({
+    path: "data/browser-" + process.env.HA_RUN_ID + "/llm-monitor.png",
+    fullPage: true,
+  });
 });
 
 if (process.env.HA_VERIFY_RESTART === "1")

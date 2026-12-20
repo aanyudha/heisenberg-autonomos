@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import type { AppState, MemoryRow } from "../types.js";
 import { Costs } from "../Costs.js";
 import { MermaidPanel } from "../Mermaid.js";
+import { LlmMonitor } from "../LlmMonitor.js";
 import {
   Section,
   StatusBadge,
@@ -552,6 +553,12 @@ export function MermaidLogicPage({
   act: (action: string, value?: string) => Promise<void>;
   onSearch: () => void;
 }) {
+  if (sub === "llm")
+    return (
+      <div className="page page-mermaid">
+        <LlmMonitor en={en} />
+      </div>
+    );
   if (sub === "memory")
     return (
       <div className="page page-mermaid">

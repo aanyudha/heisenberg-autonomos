@@ -1,0 +1,80 @@
+# Large Language Mermaid (mermaid_py) · transformer 4 layer untuk EURUSD
+
+Large Language Mermaid (LLM) adalah "otak" neural network Mermaid yang berdiri sendiri di folder ini. Ia **tidak** menyentuh aplikasi TypeScript, batas risiko, pin akun, MT5, kredensial, atau jalur order. Semua sinyalnya berlabel `mode: "shadow"` dan `authority: "none"`.
+
+## Arsitektur (sama dengan gambar Mermaid)
+
+| Langkah | Rumus | Berkas |
+|---|---|---|
+| 1. Input: 64 candle H1 terakhir, 21 fitur per candle (return, badan/sumbu candle, ATR, RSI, jarak EMA20/50, jam & sesi, tren D1, volatilitas & momentum M5) | x_t | `features.py` |
+| 2. Embedding linear + posisi waktu | h_t = W_e x_t + b_e + pos_t | `nn_numpy.py` |
+| 3. 4 × layer transformer: attention | softmax(QKᵀ/√d) V | `nn_numpy.py` |
+| … lalu feed-forward (neuron "garis bengkok") | ReLU(h W₁ + b₁) W₂ + b₂ | `nn_numpy.py` |
+| 4. Output 3 kelas | p = softmax(W_o h_T + b_o) → SKIP / BUY / SELL | `nn_numpy.py` |
+| 5. Latihan cross-entropy + backpropagation + AdamW | L = −1/N Σ log p(yᵢ \| x≤t) | `train.py` |
+
+Ukuran bawaan: d_model 48, 4 kepala attention, feed-forward 96, **4 layer, 80.211 parameter** (m dan b).
+
+**Backpropagation** ditulis dua kali:
+- `nn_numpy.backward()` menghitung gradien setiap bobot secara manual dengan aturan rantai (bisa dibaca baris per baris, seperti di video).
+- `nn_torch.py` memakai arsitektur dan nama bobot yang sama, gradiennya dari `loss.backward()` PyTorch.
+- Tes `test_backprop.py` membuktikan gradien manual sama dengan turunan numerik, dan (bila PyTorch terpasang) sama dengan autograd PyTorch.
+
+Model hasil latihan disimpan sebagai `.npz` biasa, jadi API shadow cukup memakai NumPy.
+
+## Label dan evaluasi
+
+- **Label triple-barrier**, sama dengan Mermaid Section 60: entry di open H1 berikutnya, SL 1,5 × ATR, TP 2R, batas 6 candle, SL diproses dulu bila satu candle menyentuh keduanya. BUY bila trade BUY untung bersih, SELL bila trade SELL untung bersih, selain itu SKIP. Biaya label tetap 1,5 pip agar label tidak berubah saat biaya diubah.
+- **Biaya evaluasi** dibaca read-only dari Pengaturan → Biaya (tabel `cost_config` di `data/forex.db`): spread, komisi, slippage, latency, dan swap per jam.
+- **Walk-forward**: 4 lipatan berkembang pada 80% data awal, lalu **holdout** 20% terakhir yang diuji sekali. Label latih yang trade-nya belum selesai sebelum periode uji dibuang (purge). Standardisasi fitur dihitung dari data latih saja.
+- **Pembanding adil**: model boosting (HistGradientBoosting) dan arah acak dinilai pada lipatan, biaya, dan aturan aksi yang sama.
+- **Gerbang**: sinyal hanya `actionable` bila PF bersih > 1 pada mayoritas lipatan dan holdout, cukup trade (≥ 100 walk-forward, ≥ 30 holdout), dan presisi di atas arah acak. Ambang peluang 0,45 tetap, tidak dituning pada data uji.
+
+## Cara pakai (PowerShell, dari `E:\heisenberg-autonomos`)
+
+```powershell
+.venv-mermaid\Scripts\python.exe -m mermaid_py doctor
+```
+
+```powershell
+.venv-mermaid\Scripts\python.exe -m mermaid_py train --source history
+```
+
+```powershell
+.venv-mermaid\Scripts\python.exe -m mermaid_py signal --source history
+```
+
+```powershell
+.venv-mermaid\Scripts\python.exe -m mermaid_py serve --source history --port 8765
+```
+
+- `--source history` membaca `data/mermaid/history.db` (read-only, waktu broker dinormalisasi ke UTC sekali). `synthetic` memakai data buatan tanpa jaringan. `import --path berkas.json` memakai format impor Mermaid.
+- `--backend torch` memakai PyTorch bila terpasang (`pip install torch` di `.venv-mermaid`), selain itu NumPy.
+- Model, laporan, dan log tersimpan di `data/mermaid_py/` (diabaikan Git).
+
+## API shadow untuk aplikasi TS
+
+Server hanya mendengar di `127.0.0.1` dan hanya menerima GET.
+
+- `GET /health` → status, sumber, model aktif dan apakah lolos gerbang.
+- `GET /signal` → contoh:
+  ```json
+  {"mode":"shadow","authority":"none","model":"…","decisionTime":1797620400000,
+   "probabilities":{"SKIP":0.41,"BUY":0.33,"SELL":0.26},"action":"SKIP",
+   "eligible":false,"actionable":false,"gateReasons":["…"]}
+  ```
+- `GET /model` → manifest: biaya, hasil tiap lipatan, gerbang transformer dan boosting.
+
+Aplikasi TS cukup `fetch("http://127.0.0.1:8765/signal")` dan menampilkan hasilnya. Integrasi itu belum dibuat supaya aplikasi demo Senin tidak berubah.
+
+## Tes
+
+```powershell
+.venv-mermaid\Scripts\python.exe -m unittest discover -s mermaid_py/tests -t .
+```
+
+Semua tes memakai data sintetis di folder sementara, dan koneksi jaringan selain loopback diblokir. Salah satu tes melatih model pada random walk murni dan memastikan gerbang menolaknya, sebagai cek kebocoran data.
+
+## Menu monitoring di dasbor
+
+Buka **Mermaid Logic → Large Language Mermaid** (`#/mermaid/llm`). Halaman ini hanya menampilkan: model aktif, arsitektur dan jumlah parameter, data latih, biaya evaluasi, kurva cross-entropy loss, tabel walk-forward/holdout dibanding boosting dan arah acak, alasan gerbang, serta sinyal shadow terbaru bila `serve` berjalan. Server aplikasi membaca manifest di `data/mermaid_py/models` dan memanggil `http://127.0.0.1:8765` (ubah dengan `LLM_PORT`) lewat `GET /api/llm/status`. Bila Python tidak berjalan, halaman menampilkan "API shadow tidak berjalan" dan aplikasi tetap normal. Tidak ada tombol yang mengubah trading, risiko, atau akun.

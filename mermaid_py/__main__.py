@@ -1,0 +1,82 @@
+"""CLI Mermaid Python.
+
+    python -m mermaid_py doctor
+    python -m mermaid_py train   --source synthetic|history|import [--path F] [--backend numpy|torch] [--epochs N]
+    python -m mermaid_py signal  --source history
+    python -m mermaid_py serve   --source history [--port 8765]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import platform
+import sys
+from dataclasses import replace
+
+from . import data, nn_torch, pipeline
+from .config import ROOT, Config, data_dir
+from .nn_numpy import count, init_params
+from .features import NAMES
+
+
+def doctor() -> int:
+    cfg = Config()
+    info = dict(python=platform.python_version(), numpy=__import__("numpy").__version__,
+                torch=(nn_torch.torch.__version__ if nn_torch.available() else None),
+                sklearn=None, data_dir=str(data_dir()),
+                layers=cfg.model.n_layers, parameters=count(init_params(cfg.model, len(NAMES))),
+                history=(ROOT / "data" / "mermaid" / "history.db").is_file())
+    try:
+        import sklearn
+        info["sklearn"] = sklearn.__version__
+    except ImportError:
+        pass
+    try:
+        info["costs"] = vars(data.load_costs())
+    except Exception as e:  # noqa: BLE001
+        info["costs"] = f"tidak terbaca: {e}"
+    print(json.dumps(info, indent=2))
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="mermaid_py")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("doctor")
+    for name in ("train", "signal", "serve"):
+        p = sub.add_parser(name)
+        p.add_argument("--source", default="history", choices=("synthetic", "history", "import"))
+        p.add_argument("--path")
+        if name == "train":
+            p.add_argument("--backend", default="torch" if nn_torch.available() else "numpy", choices=("numpy", "torch"))
+            p.add_argument("--epochs", type=int)
+        if name == "serve":
+            p.add_argument("--host", default="127.0.0.1")
+            p.add_argument("--port", type=int, default=8765)
+    a = ap.parse_args(argv)
+    if a.cmd == "doctor":
+        return doctor()
+    if a.cmd == "train":
+        cfg = Config()
+        if a.epochs:
+            cfg = replace(cfg, train=replace(cfg.train, epochs=a.epochs))
+        m = pipeline.train(a.source, a.path, cfg, a.backend)
+        print(json.dumps(dict(id=m["id"], gate=m["gate"], boosting_gate=m["boosting_gate"]), indent=2))
+        return 0
+    if a.cmd == "signal":
+        print(json.dumps(pipeline.signal(data.load(a.source, a.path)), indent=2))
+        return 0
+    from .api import Service, make_server
+    srv = make_server(Service(a.source, a.path), a.host, a.port)
+    print(f"Mermaid shadow API di http://{a.host}:{srv.server_address[1]} (GET /health /signal /model). Ctrl+C untuk berhenti.")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

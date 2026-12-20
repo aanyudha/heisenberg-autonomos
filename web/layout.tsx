@@ -78,6 +78,11 @@ export const NAV = [
       },
       { id: "history", idLabel: "Riwayat Model", enLabel: "Model History" },
       { id: "memory", idLabel: "Memori", enLabel: "Memory" },
+      {
+        id: "llm",
+        idLabel: "Large Language Mermaid",
+        enLabel: "Large Language Mermaid",
+      },
     ],
   },
   {

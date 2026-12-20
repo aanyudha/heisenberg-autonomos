@@ -183,6 +183,7 @@ if (ml.enabled) {
 import { view, save, observeCosts, historyResult } from "./cost-store.js";
 import type { Settings, HistoryEvidence } from "./costs.js";
 import type { Snapshot } from "./analysis.js";
+import { llmStatus } from "./llm.js";
 app.get("/api/costs", () => view(s));
 app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
   "/api/costs",
@@ -235,6 +236,8 @@ app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
   },
 );
 app.get("/api/mermaid/status", () => summary(s));
+// Large Language Mermaid monitor: read-only, loopback API, no execution path.
+app.get("/api/llm/status", () => llmStatus());
 app.get("/api/mermaid/jobs", () =>
   s.db
     .prepare("SELECT body FROM mermaid_jobs ORDER BY start DESC LIMIT 20")
@@ -488,6 +491,9 @@ app.post<{ Body: { action: string; value?: string } }>(
         break;
       case "signal-source":
         runtime.setSignalSource(value);
+        break;
+      case "signal-override":
+        runtime.setSignalOverride(value);
         break;
       case "prepare-demo":
       case "arm-demo":
