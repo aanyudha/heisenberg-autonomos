@@ -78,3 +78,15 @@ Semua tes memakai data sintetis di folder sementara, dan koneksi jaringan selain
 ## Menu monitoring di dasbor
 
 Buka **Mermaid Logic → Large Language Mermaid** (`#/mermaid/llm`). Halaman ini hanya menampilkan: model aktif, arsitektur dan jumlah parameter, data latih, biaya evaluasi, kurva cross-entropy loss, tabel walk-forward/holdout dibanding boosting dan arah acak, alasan gerbang, serta sinyal shadow terbaru bila `serve` berjalan. Server aplikasi membaca manifest di `data/mermaid_py/models` dan memanggil `http://127.0.0.1:8765` (ubah dengan `LLM_PORT`) lewat `GET /api/llm/status`. Bila Python tidak berjalan, halaman menampilkan "API shadow tidak berjalan" dan aplikasi tetap normal. Tidak ada tombol yang mengubah trading, risiko, atau akun.
+
+## Belajar otomatis (sejak 2026-12-21)
+
+`serve` kini juga menjalankan siklus belajar di latar belakang, setiap menit:
+1. **Prediksi shadow**: setiap candle H1 baru yang tutup **setelah** batas data latih model ditebak dan dicatat di `data/mermaid_py/predictions.json`.
+2. **Penilaian**: begitu trade 6 candle-nya selesai, tebakan dinilai dengan triple-barrier dan biaya yang sama (label nyata, pip, benar/salah).
+3. **Latihan ulang otomatis**: bila model berumur ≥ 24 jam **dan** ada ≥ 24 candle H1 baru. Model lama tetap melayani sinyal selama latihan. Dengan PyTorch, latihan memakai separuh core CPU.
+4. Status terkini (menunggu / memprediksi / berlatih + persen / error) ditulis ke `data/mermaid_py/status.json`.
+
+Opsi: `--retrain-hours 24`, `--min-new-bars 24`, `--no-train` (hanya prediksi dan penilaian). Data histori H1 kini dibaca sampai 20.000 candle, jadi data latih ikut bertambah tiap minggu.
+
+Menu Large Language Mermaid menampilkan: **Mermaid sedang apa sekarang**, **Kapan Mermaid siap** (6 syarat gerbang beserta jaraknya, plus perkiraan paling cepat untuk syarat jumlah trade; syarat PF tidak diramal), **Tebakan shadow vs hasil nyata**, dan **Progres belajar per versi**.

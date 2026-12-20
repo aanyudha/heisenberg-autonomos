@@ -1,0 +1,403 @@
+import React from "react";
+import {
+  Section,
+  StatusBadge,
+  MetricCard,
+  EmptyState,
+  DataTable,
+} from "./ui.js";
+import { tr, utcTime } from "./utils.js";
+
+// Large Language Mermaid learning progress. Read-only views of the runner
+// status, per-version results, shadow predictions and gate distance.
+export type Activity = null | {
+  state?: string;
+  detail?: string;
+  progress?: number | null;
+  started?: number | null;
+  alive?: boolean;
+  heartbeat?: number;
+  nextTraining?: number;
+  newBars?: number;
+  minNewBars?: number;
+  retrainHours?: number;
+  autoTrain?: boolean;
+  waitReason?: string;
+  lastTraining?: null | {
+    model: string;
+    finished: number;
+    eligible: boolean;
+    reason: string;
+  };
+  lastError?: null | { at: number; message: string };
+};
+export type Readiness = null | {
+  eligible: boolean;
+  checks: {
+    key: string;
+    value: number | null;
+    target: number | null;
+    ok: boolean;
+  }[];
+  decisions: number;
+  extraDecisions: number | null;
+  weeks: number | null;
+};
+export type Version = {
+  id: string;
+  created: number;
+  h1: number | null;
+  decisions: number | null;
+  wfWins: number | null;
+  wfTrades: number | null;
+  holdoutPF: number | null;
+  holdoutTrades: number | null;
+  holdoutPrecision: number | null;
+  randomPrecision: number | null;
+  valLoss: number | null;
+  eligible: boolean;
+};
+export type Shadow = {
+  logged: number;
+  resolved: number;
+  pending: number;
+  accuracy: number | null;
+  trades: number;
+  precision: number | null;
+  randomPrecision: number | null;
+  pf: number | null;
+  pips: number;
+  recent: {
+    model: string;
+    decisionTime: number;
+    action: string;
+    probabilities: Record<string, number>;
+    outcome: null | {
+      status: string;
+      label?: string;
+      correct?: boolean;
+      pips?: number | null;
+    };
+  }[];
+};
+
+const n2 = (v: number | null | undefined) =>
+  v === null || v === undefined ? "—" : Number.isFinite(v) ? v.toFixed(2) : "∞";
+const pct = (v: number | null | undefined) =>
+  v === null || v === undefined ? "—" : (v * 100).toFixed(0) + "%";
+
+export function ActivityPanel({ a, en }: { a: Activity; en: boolean }) {
+  const t = (x: string, y: string) => tr(en, x, y);
+  if (!a || !a.alive)
+    return (
+      <Section
+        title={t("Mermaid sedang apa sekarang?", "What is Mermaid doing now?")}
+      >
+        <EmptyState
+          title={t("Mermaid tidak sedang berjalan", "Mermaid is not running")}
+          detail={t(
+            "Jalankan .venv-mermaid\\Scripts\\python.exe -m mermaid_py serve --source history lalu biarkan jendelanya terbuka. Ia akan memprediksi, menilai hasil dan berlatih ulang sendiri.",
+            "Run .venv-mermaid\\Scripts\\python.exe -m mermaid_py serve --source history and keep the window open. It predicts, scores outcomes and retrains on its own.",
+          )}
+        />
+        {a?.lastTraining && (
+          <p className="muted small">
+            {t("Latihan terakhir: ", "Last training: ")}
+            {a.lastTraining.model} · {utcTime(a.lastTraining.finished)}
+          </p>
+        )}
+      </Section>
+    );
+  const names: Record<
+    string,
+    [string, string, "info" | "success" | "danger" | "neutral"]
+  > = {
+    training: ["Sedang berlatih", "Training", "info"],
+    predicting: ["Sedang memprediksi", "Predicting", "info"],
+    idle: ["Menunggu candle baru", "Waiting for a new candle", "success"],
+    error: ["Error, akan dicoba lagi", "Error, will retry", "danger"],
+    starting: ["Memulai", "Starting", "neutral"],
+  };
+  const [idL, enL, tone] = names[a.state ?? ""] ?? [
+    a.state ?? "—",
+    a.state ?? "—",
+    "neutral",
+  ];
+  return (
+    <Section
+      title={t("Mermaid sedang apa sekarang?", "What is Mermaid doing now?")}
+      subtitle={t(
+        "Diperbarui setiap menit oleh proses serve.",
+        "Updated every minute by the serve process.",
+      )}
+      action={<StatusBadge tone={tone}>{en ? enL : idL}</StatusBadge>}
+    >
+      <p>{a.detail}</p>
+      {a.state === "training" && a.progress != null && (
+        <div className="llm-prob">
+          <span>{pct(a.progress)}</span>
+          <div className="llm-bar">
+            <div
+              className="llm-fill llm-buy"
+              style={{ width: (a.progress * 100).toFixed(1) + "%" }}
+            />
+          </div>
+          <span className="muted small">
+            {a.started ? utcTime(a.started).slice(11, 16) : ""}
+          </span>
+        </div>
+      )}
+      <div className="metric-grid">
+        <MetricCard
+          label={t("Latihan terakhir", "Last training")}
+          value={a.lastTraining ? a.lastTraining.model : "—"}
+          sub={a.lastTraining ? utcTime(a.lastTraining.finished) : undefined}
+        />
+        <MetricCard
+          label={t("Latihan ulang berikutnya", "Next retraining")}
+          value={
+            !a.autoTrain
+              ? t("Mati", "Off")
+              : a.nextTraining
+                ? utcTime(a.nextTraining).slice(0, 16)
+                : "—"
+          }
+          sub={t(
+            `paling cepat; butuh ${a.minNewBars ?? 24} candle H1 baru (sekarang ${a.newBars ?? 0})`,
+            `earliest; needs ${a.minNewBars ?? 24} new H1 candles (now ${a.newBars ?? 0})`,
+          )}
+        />
+      </div>
+      {a.waitReason && a.state === "idle" && (
+        <p className="muted small">
+          {t("Belum berlatih ulang karena ", "Not retraining yet: ")}
+          {a.waitReason}
+        </p>
+      )}
+      {a.lastError && (
+        <p className="banner banner-warning">
+          {utcTime(a.lastError.at)} · {a.lastError.message.split("\n").at(-2)}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+const checkText: Record<string, [string, string]> = {
+  wfPF: [
+    "Lipatan walk-forward dengan PF > 1",
+    "Walk-forward folds with PF > 1",
+  ],
+  holdoutPF: ["PF holdout di atas 1", "Holdout PF above 1"],
+  wfTrades: ["Jumlah trade walk-forward", "Walk-forward trades"],
+  holdoutTrades: ["Jumlah trade holdout", "Holdout trades"],
+  wfPrecision: [
+    "Lipatan dengan presisi di atas arah acak",
+    "Folds with precision above random",
+  ],
+  holdoutPrecision: [
+    "Presisi holdout di atas arah acak",
+    "Holdout precision above random",
+  ],
+};
+
+export function ReadinessPanel({ r, en }: { r: Readiness; en: boolean }) {
+  const t = (x: string, y: string) => tr(en, x, y);
+  if (!r) return null;
+  const done = r.checks.filter((c) => c.ok).length;
+  const fmt = (
+    c: Readiness extends null
+      ? never
+      : NonNullable<Readiness>["checks"][number],
+  ) =>
+    c.key === "holdoutPF"
+      ? `${n2(c.value)} / > 1`
+      : c.key === "holdoutPrecision"
+        ? `${pct(c.value)} / > ${pct(c.target)}`
+        : c.key === "wfPF" || c.key === "wfPrecision"
+          ? tr(
+              en,
+              `${c.value ?? 0} dari 4 (perlu ${c.target})`,
+              `${c.value ?? 0} of 4 (need ${c.target})`,
+            )
+          : `${c.value ?? "—"} / ${c.target ?? "—"}`;
+  return (
+    <Section
+      title={t("Kapan Mermaid siap?", "When will Mermaid be ready?")}
+      subtitle={t(
+        `${done} dari ${r.checks.length} syarat terpenuhi pada model saat ini.`,
+        `${done} of ${r.checks.length} conditions met by the current model.`,
+      )}
+      action={
+        <StatusBadge tone={r.eligible ? "success" : "warning"}>
+          {r.eligible
+            ? t("Siap (lolos uji)", "Ready (passed)")
+            : t("Belum siap", "Not ready")}
+        </StatusBadge>
+      }
+    >
+      <ul className="llm-checks">
+        {r.checks.map((c) => (
+          <li key={c.key} className={c.ok ? "ok" : "no"}>
+            <span>{c.ok ? "✓" : "✗"}</span>{" "}
+            {en ? checkText[c.key]?.[1] : checkText[c.key]?.[0]}{" "}
+            <strong>{fmt(c)}</strong>
+          </li>
+        ))}
+      </ul>
+      <p>
+        {r.weeks === null
+          ? t(
+              "Perkiraan waktu belum bisa dihitung: model belum menghasilkan trade di semua periode uji.",
+              "No time estimate yet: the model produced no trades in some test period.",
+            )
+          : r.extraDecisions === 0
+            ? t(
+                "Data sudah cukup untuk syarat jumlah trade.",
+                "There is already enough data for the trade-count conditions.",
+              )
+            : t(
+                `Syarat jumlah trade: dengan laju sinyal sekarang dibutuhkan sekitar ${r.extraDecisions} candle H1 lagi, ± ${r.weeks} minggu pasar (paling cepat).`,
+                `Trade-count conditions: at today's signal rate about ${r.extraDecisions} more H1 candles, ± ${r.weeks} market weeks (at best).`,
+              )}{" "}
+        {t(
+          "Syarat profit factor tidak bisa diramal: itu tergantung apakah pasar memang punya pola yang bisa dipelajari. Pantau tren PF holdout di tabel versi di bawah; bila terus naik mendekati 1, Mermaid sedang membaik.",
+          "The profit-factor conditions cannot be forecast: they depend on whether the market has a learnable pattern. Watch the holdout PF trend in the version table below; rising towards 1 means Mermaid is improving.",
+        )}
+      </p>
+    </Section>
+  );
+}
+
+export function VersionsPanel({ v, en }: { v: Version[]; en: boolean }) {
+  const t = (x: string, y: string) => tr(en, x, y);
+  if (!v.length) return null;
+  return (
+    <Section
+      title={t("Progres belajar per versi", "Learning progress by version")}
+      subtitle={t(
+        "Setiap latihan ulang membuat versi baru. Bandingkan baris dari atas (terbaru) ke bawah.",
+        "Each retraining creates a version. Compare rows from top (newest) down.",
+      )}
+    >
+      <DataTable
+        headers={[
+          t("Versi", "Version"),
+          t("Dilatih", "Trained"),
+          t("Data H1", "H1 data"),
+          t("Loss validasi", "Validation loss"),
+          "WF PF > 1",
+          "PF holdout",
+          t("Trade holdout", "Holdout trades"),
+          t("Presisi / acak", "Precision / random"),
+          t("Status", "Status"),
+        ]}
+        rows={[...v]
+          .reverse()
+          .map((x) => [
+            x.id,
+            utcTime(x.created).slice(0, 16),
+            x.h1 ?? "—",
+            x.valLoss === null ? "—" : x.valLoss.toFixed(3),
+            `${x.wfWins ?? "—"}/4`,
+            n2(x.holdoutPF),
+            x.holdoutTrades ?? "—",
+            `${pct(x.holdoutPrecision)} / ${pct(x.randomPrecision)}`,
+            x.eligible ? t("Lolos", "Passed") : t("Belum", "Not yet"),
+          ])}
+      />
+    </Section>
+  );
+}
+
+export function ShadowPanel({ s, en }: { s: Shadow | undefined; en: boolean }) {
+  const t = (x: string, y: string) => tr(en, x, y);
+  if (!s) return null;
+  return (
+    <Section
+      title={t(
+        "Tebakan shadow vs hasil nyata",
+        "Shadow guesses vs real outcome",
+      )}
+      subtitle={t(
+        "Setiap candle H1 baru (setelah data latih) ditebak, lalu dinilai saat trade 6 candle-nya selesai. Ini bukti di luar data latih.",
+        "Every new H1 candle after the training data is predicted, then scored when its six-candle trade ends. This is out-of-sample evidence.",
+      )}
+    >
+      {s.logged === 0 ? (
+        <EmptyState
+          title={t("Belum ada tebakan tercatat", "No guesses logged yet")}
+          detail={t(
+            "Tebakan pertama muncul setelah serve berjalan dan candle H1 baru tutup (pasar buka).",
+            "The first guess appears once serve runs and a new H1 candle closes (market open).",
+          )}
+        />
+      ) : (
+        <>
+          <div className="metric-grid">
+            <MetricCard
+              label={t("Tebakan", "Guesses")}
+              value={s.logged}
+              sub={t(
+                `${s.resolved} dinilai · ${s.pending} menunggu`,
+                `${s.resolved} scored · ${s.pending} pending`,
+              )}
+            />
+            <MetricCard
+              label={t("Tebakan kelas benar", "Correct class")}
+              value={pct(s.accuracy)}
+              sub="BUY / SELL / SKIP"
+            />
+            <MetricCard
+              label={t("Trade shadow", "Shadow trades")}
+              value={s.trades}
+              sub={`${t("presisi", "precision")} ${pct(s.precision)} · ${t("acak", "random")} ${pct(s.randomPrecision)}`}
+            />
+            <MetricCard
+              label="PF shadow"
+              value={n2(s.pf)}
+              sub={`${s.pips.toFixed(1)} pip`}
+              tone={
+                s.pf !== null && s.trades >= 30
+                  ? s.pf > 1
+                    ? "success"
+                    : "danger"
+                  : undefined
+              }
+            />
+          </div>
+          {s.trades < 30 && (
+            <p className="muted small">
+              {t(
+                `Baru ${s.trades} trade shadow; angka di atas belum bermakna sebelum sekitar 30 trade.`,
+                `Only ${s.trades} shadow trades; the figures are not meaningful before about 30 trades.`,
+              )}
+            </p>
+          )}
+          <DataTable
+            headers={[
+              t("Candle tutup", "Candle closed"),
+              t("Tebakan", "Guess"),
+              "BUY / SELL / SKIP",
+              t("Hasil nyata", "Actual"),
+              "Pip",
+            ]}
+            rows={s.recent.map((p) => [
+              utcTime(p.decisionTime).slice(0, 16),
+              p.action,
+              ["BUY", "SELL", "SKIP"]
+                .map((k) => pct(p.probabilities[k]))
+                .join(" / "),
+              !p.outcome
+                ? t("menunggu 6 candle", "waiting 6 candles")
+                : p.outcome.status !== "done"
+                  ? t("jeda sesi, tidak dinilai", "session gap, not scored")
+                  : `${p.outcome.label} ${p.outcome.correct ? "✓" : "✗"}`,
+              p.outcome?.pips == null ? "—" : p.outcome.pips.toFixed(1),
+            ])}
+          />
+        </>
+      )}
+    </Section>
+  );
+}

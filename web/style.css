@@ -2131,3 +2131,6 @@ html {
 .llm-buy { background: #16a34a; }
 .llm-sell { background: #dc2626; }
 .llm-skip { background: #64748b; }
+.llm-checks { list-style: none; padding: 0; display: grid; gap: 4px; }
+.llm-checks li.ok span { color: #16a34a; }
+.llm-checks li.no span { color: #dc2626; }

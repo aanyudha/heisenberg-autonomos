@@ -82,3 +82,125 @@ it("reads the manifest and the shadow signal with GET only", async () => {
   writeFileSync(join(dir, "latest.json"), JSON.stringify({ id: "../../x" }));
   expect((await llmStatus()).model).toBeNull();
 });
+
+it("reports runner activity, versions, shadow outcomes and an honest readiness", async () => {
+  const { llmActivity, llmVersions, llmShadow, llmReadiness, llmManifest } =
+    await import("../src/llm.js");
+  const base = join(root, "mermaid_py");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(base, "status.json"),
+    JSON.stringify({ state: "training", progress: 0.5, heartbeat: Date.now() }),
+  );
+  expect(llmActivity()).toMatchObject({ state: "training", alive: true });
+  writeFileSync(
+    join(base, "status.json"),
+    JSON.stringify({ state: "idle", heartbeat: Date.now() - 600000 }),
+  );
+  expect(llmActivity()?.alive).toBe(false);
+  const manifest = (id: string, created: number, hoTrades: number) => ({
+    id,
+    created,
+    data: { decisions: 4500, last: 1 },
+    gate: {
+      eligible: false,
+      wf_pf_wins: 1,
+      wf_trades: 80,
+      holdout_pf: 0.8,
+      holdout_trades: hoTrades,
+    },
+    final: { history: [{ val_loss: 1.2 }, { val_loss: 1.1 }] },
+    folds: {
+      wf1: {
+        test: 700,
+        transformer: { trades: 40, precision: 0.5, random_precision: 0.4 },
+      },
+      wf2: {
+        test: 700,
+        transformer: { trades: 40, precision: 0.3, random_precision: 0.4 },
+      },
+      holdout: {
+        test: 900,
+        transformer: {
+          trades: hoTrades,
+          precision: 0.6,
+          random_precision: 0.4,
+        },
+      },
+    },
+  });
+  writeFileSync(
+    join(dir, "aaaaaaaaaaa1.json"),
+    JSON.stringify(manifest("aaaaaaaaaaa1", 1, 9)),
+  );
+  writeFileSync(
+    join(dir, "aaaaaaaaaaa2.json"),
+    JSON.stringify(manifest("aaaaaaaaaaa2", 2, 0)),
+  );
+  const v = llmVersions();
+  expect(v.map((x) => x.id)).toEqual(
+    expect.arrayContaining(["aaaaaaaaaaa1", "aaaaaaaaaaa2"]),
+  );
+  expect(v.find((x) => x.id === "aaaaaaaaaaa1")?.valLoss).toBe(1.1);
+  writeFileSync(
+    join(dir, "latest.json"),
+    JSON.stringify({ id: "aaaaaaaaaaa1" }),
+  );
+  const r = llmReadiness(llmManifest());
+  expect(r?.eligible).toBe(false);
+  expect(r?.checks.find((c) => c.key === "holdoutTrades")).toMatchObject({
+    value: 9,
+    ok: false,
+  });
+  // 9 trades in 900 holdout bars: 30 / (0.01 * 0.2) = 15000 decisions needed.
+  expect(r?.extraDecisions).toBe(15000 - 4500);
+  writeFileSync(
+    join(dir, "latest.json"),
+    JSON.stringify({ id: "aaaaaaaaaaa2" }),
+  );
+  expect(llmReadiness(llmManifest())?.weeks).toBeNull();
+  writeFileSync(
+    join(base, "predictions.json"),
+    JSON.stringify([
+      {
+        decisionTime: 1,
+        action: "BUY",
+        probabilities: {},
+        outcome: {
+          status: "done",
+          label: "BUY",
+          correct: true,
+          pips: 10,
+          buyPips: 10,
+          sellPips: -6,
+        },
+      },
+      {
+        decisionTime: 2,
+        action: "SELL",
+        probabilities: {},
+        outcome: {
+          status: "done",
+          label: "BUY",
+          correct: false,
+          pips: -5,
+          buyPips: 8,
+          sellPips: -5,
+        },
+      },
+      { decisionTime: 3, action: "SKIP", probabilities: {}, outcome: null },
+    ]),
+  );
+  const sh = llmShadow();
+  expect(sh).toMatchObject({
+    logged: 3,
+    resolved: 2,
+    pending: 1,
+    trades: 2,
+    pf: 2,
+    pips: 5,
+  });
+  expect(sh.accuracy).toBe(0.5);
+  expect(sh.randomPrecision).toBe(0.5);
+  expect(sh.recent[0].decisionTime).toBe(3);
+});

@@ -53,6 +53,10 @@ def main(argv=None) -> int:
         if name == "serve":
             p.add_argument("--host", default="127.0.0.1")
             p.add_argument("--port", type=int, default=8765)
+            p.add_argument("--backend", default="torch" if nn_torch.available() else "numpy", choices=("numpy", "torch"))
+            p.add_argument("--retrain-hours", type=float, default=24.0)
+            p.add_argument("--min-new-bars", type=int, default=24)
+            p.add_argument("--no-train", action="store_true", help="hanya prediksi + penilaian, tanpa latihan ulang otomatis")
     a = ap.parse_args(argv)
     if a.cmd == "doctor":
         return doctor()
@@ -67,13 +71,19 @@ def main(argv=None) -> int:
         print(json.dumps(pipeline.signal(data.load(a.source, a.path)), indent=2))
         return 0
     from .api import Service, make_server
+    from .runner import Runner
     srv = make_server(Service(a.source, a.path), a.host, a.port)
-    print(f"Mermaid shadow API di http://{a.host}:{srv.server_address[1]} (GET /health /signal /model). Ctrl+C untuk berhenti.")
+    runner = Runner(a.source, a.path, a.retrain_hours, a.min_new_bars, a.backend, auto_train=not a.no_train)
+    runner.start()
+    print(f"Large Language Mermaid di http://{a.host}:{srv.server_address[1]} (GET /health /signal /model).")
+    print(f"Belajar otomatis: {'mati' if a.no_train else f'latihan ulang tiap {a.retrain_hours:g} jam bila ada {a.min_new_bars} candle H1 baru'}; "
+          "prediksi shadow dicatat dan dinilai. Ctrl+C untuk berhenti.")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        runner.stop()
         srv.server_close()
     return 0
 

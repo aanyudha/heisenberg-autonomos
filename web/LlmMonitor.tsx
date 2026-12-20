@@ -8,6 +8,16 @@ import {
   TechnicalDetails,
 } from "./ui.js";
 import { tr, utcTime } from "./utils.js";
+import {
+  ActivityPanel,
+  ReadinessPanel,
+  ShadowPanel,
+  VersionsPanel,
+  type Activity,
+  type Readiness,
+  type Shadow,
+  type Version,
+} from "./LlmProgress.js";
 
 // Large Language Mermaid (mermaid_py): monitoring only. No controls that
 // change trading, risk or account state.
@@ -43,6 +53,10 @@ type Status = {
   name: string;
   api: { online: boolean; port: number };
   checked: number;
+  activity?: Activity;
+  readiness?: Readiness;
+  versions?: Version[];
+  shadow?: Shadow;
   model: null | {
     id: string;
     created?: number;
@@ -246,6 +260,9 @@ export function LlmMonitor({ en }: { en: boolean }) {
         )}
       </Section>
 
+      <ActivityPanel a={s?.activity ?? null} en={en} />
+      <ReadinessPanel r={s?.readiness ?? null} en={en} />
+
       <Section
         title={tr(en, "Sinyal bayangan terbaru", "Latest shadow signal")}
         subtitle={tr(
@@ -309,6 +326,9 @@ export function LlmMonitor({ en }: { en: boolean }) {
           </>
         )}
       </Section>
+
+      <ShadowPanel s={s?.shadow} en={en} />
+      <VersionsPanel v={s?.versions ?? []} en={en} />
 
       {m && (
         <>

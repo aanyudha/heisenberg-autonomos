@@ -101,7 +101,8 @@ def load_history(path: Path | None = None, limits: dict | None = None) -> Frames
 
     Waktu mentah broker dinormalisasi sekali ke UTC: utc = raw - offsetMs."""
     path = Path(path or ROOT / "data" / "mermaid" / "history.db")
-    limits = limits or dict(D1=500, H4=1250, H1=4900, M30=8000, M15=16000, M5=59000)
+    # H1 tidak dibatasi 4900 seperti Mermaid bawaan: data latih ikut bertambah tiap minggu.
+    limits = limits or dict(D1=1500, H4=5000, H1=20000, M30=8000, M15=16000, M5=59000)
     con = _ro(path)
     try:
         con.execute("BEGIN")

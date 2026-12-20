@@ -2,13 +2,14 @@
 // Reads the latest model manifest from <root>/mermaid_py and the loopback-only
 // shadow API. Never sends orders, never changes risk or account state, and the
 // app keeps working when the Python server is not running.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "./config.js";
 
 const raw = process.env.LLM_PORT ?? "8765";
 const port = /^\d{4,5}$/.test(raw) && +raw <= 65535 ? +raw : 8765;
-const models = () => join(root, "mermaid_py", "models");
+const base = () => join(root, "mermaid_py");
+const models = () => join(base(), "models");
 
 type Json = Record<string, unknown>;
 
@@ -68,15 +69,221 @@ async function api(path: string, ms: number): Promise<Json | undefined> {
   }
 }
 
+type Metrics = {
+  trades?: number;
+  pf?: number | null;
+  precision?: number | null;
+  random_precision?: number | null;
+};
+type Gate = {
+  eligible?: boolean;
+  wf_pf_wins?: number;
+  wf_trades?: number;
+  holdout_pf?: number | null;
+  holdout_trades?: number;
+};
+
+// What the runner inside `serve` is doing now (idle, predicting, training).
+export function llmActivity() {
+  const st = readJson(join(base(), "status.json"), 200_000);
+  if (!st) return null;
+  const beat = Number(st.heartbeat ?? 0);
+  return {
+    ...st,
+    alive: Date.now() - beat < 180_000 && st.state !== "stopped",
+  };
+}
+
+// One row per trained version, oldest first: learning progress over time.
+export function llmVersions() {
+  let names: string[] = [];
+  try {
+    names = readdirSync(models()).filter((n) => /^[a-f0-9]{12}\.json$/.test(n));
+  } catch {
+    return [];
+  }
+  return names
+    .map((n) => readJson(join(models(), n)))
+    .filter((m): m is Json => !!m)
+    .map((m) => {
+      const g = (m.gate ?? {}) as Gate;
+      const folds = (m.folds ?? {}) as Record<string, Json>;
+      const ho = (folds.holdout?.transformer ?? {}) as Metrics;
+      const hist = ((m.final as Json | undefined)?.history ?? []) as {
+        val_loss: number;
+      }[];
+      const d = (m.data ?? {}) as Json;
+      return {
+        id: String(m.id),
+        created: Number(m.created),
+        backend: m.backend,
+        h1: d.h1 ?? null,
+        decisions: d.decisions ?? null,
+        dataEnd: d.last ?? null,
+        wfWins: g.wf_pf_wins ?? null,
+        wfTrades: g.wf_trades ?? null,
+        holdoutPF: g.holdout_pf ?? null,
+        holdoutTrades: g.holdout_trades ?? null,
+        holdoutPrecision: ho.precision ?? null,
+        randomPrecision: ho.random_precision ?? null,
+        valLoss: hist.length ? Math.min(...hist.map((h) => h.val_loss)) : null,
+        eligible: !!g.eligible,
+      };
+    })
+    .sort((a, b) => a.created - b.created)
+    .slice(-30);
+}
+
+type Prediction = {
+  model: string;
+  decisionTime: number;
+  action: "BUY" | "SELL" | "SKIP";
+  probabilities: Record<string, number>;
+  outcome: null | {
+    status: string;
+    label?: string;
+    correct?: boolean;
+    pips?: number | null;
+    buyPips?: number;
+    sellPips?: number;
+  };
+};
+
+// Shadow predictions against what really happened (six-bar trade).
+export function llmShadow() {
+  const raw = (() => {
+    try {
+      const f = join(base(), "predictions.json");
+      if (!existsSync(f) || statSync(f).size > 5_000_000) return [];
+      return JSON.parse(readFileSync(f, "utf8")) as Prediction[];
+    } catch {
+      return [];
+    }
+  })();
+  const done = raw.filter((p) => p.outcome?.status === "done");
+  const trades = done.filter((p) => p.action !== "SKIP");
+  const pnl = trades.map((p) => Number(p.outcome?.pips ?? 0));
+  const win = pnl.filter((x) => x > 0).reduce((a, b) => a + b, 0);
+  const loss = -pnl.filter((x) => x < 0).reduce((a, b) => a + b, 0);
+  const both = done.flatMap((p) => [
+    Number(p.outcome?.buyPips ?? 0),
+    Number(p.outcome?.sellPips ?? 0),
+  ]);
+  return {
+    logged: raw.length,
+    resolved: done.length,
+    pending: raw.filter((p) => !p.outcome).length,
+    skipped: raw.filter((p) => p.outcome && p.outcome.status !== "done").length,
+    accuracy: done.length
+      ? done.filter((p) => p.outcome?.correct).length / done.length
+      : null,
+    trades: trades.length,
+    precision: trades.length
+      ? pnl.filter((x) => x > 0).length / trades.length
+      : null,
+    randomPrecision: both.length
+      ? both.filter((x) => x > 0).length / both.length
+      : null,
+    pf: loss > 0 ? win / loss : null,
+    pips: pnl.reduce((a, b) => a + b, 0),
+    recent: raw.slice(-25).reverse(),
+  };
+}
+
+// How far the current model is from the gate, and an honest lower bound on
+// when the trade-count conditions can be met at today's signal rate. Profit
+// factor cannot be forecast: it is reported, never extrapolated.
+export function llmReadiness(m: ReturnType<typeof llmManifest>) {
+  if (!m) return null;
+  const g = (m.gate ?? {}) as Gate;
+  const folds = m.folds as {
+    name: string;
+    test?: number;
+    transformer?: Metrics;
+  }[];
+  const wf = folds.filter((f) => f.name.startsWith("wf"));
+  const ho = folds.find((f) => f.name === "holdout");
+  const wfTest = wf.reduce((a, f) => a + Number(f.test ?? 0), 0);
+  const wfRate = wfTest ? Number(g.wf_trades ?? 0) / wfTest : 0;
+  const hoRate = ho?.test ? Number(g.holdout_trades ?? 0) / ho.test : 0;
+  const n = Number((m.data as Json | undefined)?.decisions ?? 0);
+  const needed =
+    wfRate > 0 && hoRate > 0
+      ? Math.max(100 / (wfRate * 0.64), 30 / (hoRate * 0.2))
+      : null;
+  const extra = needed === null ? null : Math.max(0, Math.ceil(needed - n));
+  const majority = wf.length ? Math.floor(wf.length / 2) + 1 : 3;
+  const wfPrec = wf.filter(
+    (f) =>
+      f.transformer?.precision != null &&
+      f.transformer?.random_precision != null &&
+      f.transformer.precision > f.transformer.random_precision,
+  ).length;
+  const hoM = (ho?.transformer ?? {}) as Metrics;
+  return {
+    eligible: !!g.eligible,
+    checks: [
+      {
+        key: "wfPF",
+        value: g.wf_pf_wins ?? 0,
+        target: majority,
+        ok: (g.wf_pf_wins ?? 0) >= majority,
+      },
+      {
+        key: "holdoutPF",
+        value: g.holdout_pf ?? null,
+        target: 1,
+        ok: Number(g.holdout_pf) > 1,
+      },
+      {
+        key: "wfTrades",
+        value: g.wf_trades ?? 0,
+        target: 100,
+        ok: (g.wf_trades ?? 0) >= 100,
+      },
+      {
+        key: "holdoutTrades",
+        value: g.holdout_trades ?? 0,
+        target: 30,
+        ok: (g.holdout_trades ?? 0) >= 30,
+      },
+      {
+        key: "wfPrecision",
+        value: wfPrec,
+        target: majority,
+        ok: wfPrec >= majority,
+      },
+      {
+        key: "holdoutPrecision",
+        value: hoM.precision ?? null,
+        target: hoM.random_precision ?? null,
+        ok:
+          hoM.precision != null &&
+          hoM.random_precision != null &&
+          hoM.precision > hoM.random_precision,
+      },
+    ],
+    decisions: n,
+    extraDecisions: extra,
+    // About 120 H1 candles per trading week.
+    weeks: extra === null ? null : Math.ceil(extra / 120),
+  };
+}
+
 export async function llmStatus() {
   const health = await api("/health", 1500);
   const signal = health ? await api("/signal", 15000) : undefined;
+  const model = llmManifest() ?? null;
   return {
     name: "Large Language Mermaid",
     mode: "shadow",
     authority: "none",
     api: { online: !!health, port },
-    model: llmManifest() ?? null,
+    activity: llmActivity(),
+    model,
+    readiness: llmReadiness(model ?? undefined),
+    versions: llmVersions(),
+    shadow: llmShadow(),
     signal: signal ?? null,
     checked: Date.now(),
   };
