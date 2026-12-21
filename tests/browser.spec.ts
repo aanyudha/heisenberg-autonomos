@@ -829,9 +829,11 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
     body.autonomy.state = {
       state: open ? "MONITORING_POSITION" : "WAITING",
     };
-    body.autonomy.timeline = [
-      { id: 1, at: t - 500000, body: { state: "WAITING", reason: "signal" } },
-    ];
+    body.autonomy.decided = {
+      at: t - 500000,
+      state: "ENTRY_BLOCKED",
+      reason: "structure",
+    };
     body.autonomy.managed = open ? { id: 7, at: t - 60000 } : null;
     body.demo = open
       ? {
@@ -867,7 +869,11 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
     if (isOpen) {
       await expect(status.locator(".run-sl")).toContainText(/1[.,]06980/);
       await expect(status.locator(".run-tp")).toContainText("27");
-    } else await expect(status).toContainText("Menunggu candle H1 tutup");
+    } else {
+      await expect(status).toContainText("Menunggu candle H1 tutup");
+      await expect(status).toContainText("Tidak masuk: ruang harga ke TP");
+      await expect(status).toContainText("Ruang ke TP");
+    }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);

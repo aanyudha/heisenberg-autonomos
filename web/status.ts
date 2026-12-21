@@ -84,6 +84,10 @@ export function conditions(
 }
 
 export type Levels = {
+  // Pips to the H1 support (SELL) or resistance (BUY). TP must fit in it,
+  // unless price already broke through.
+  room?: number;
+  fits?: boolean;
   side: number;
   entry: number;
   stop: number;
@@ -119,7 +123,10 @@ export function estimate(
     entry + side * Math.max(needed, Math.min(room, setup.atr * 3)),
     side,
   );
-  return { side, entry, stop, target };
+  const fits =
+    Math.abs(target - entry) <= setup.atr * 5 &&
+    (room <= 0 || room + tick >= needed);
+  return { side, entry, stop, target, room: room / pip, fits };
 }
 
 export type Protection = Levels & {
@@ -160,6 +167,8 @@ export function protection(s: AppState): Protection | null {
       entry: plan.order.entry,
       stop: plan.order.stop,
       target: plan.order.target,
+      room: ((plan.order.barrier - plan.order.entry) * plan.side) / pip,
+      fits: plan.order.realistic,
       missing: false,
     };
   const views = s.workspace.analysis?.views,
@@ -178,19 +187,3 @@ export function protection(s: AppState): Protection | null {
   return e && { ...e, kind: "estimate", missing: false };
 }
 export const pips = (a: number, b: number) => Math.abs(a - b) / pip;
-
-export function lastDecision(s: AppState) {
-  const rows = s.autonomy.timeline as {
-    at: number;
-    body: { state?: string; reason?: string };
-  }[];
-  const row = rows.find(
-    (x) =>
-      ["ENTRY_BLOCKED", "ENTRY_SUBMITTED"].includes(x.body.state ?? "") ||
-      (x.body.state === "WAITING" &&
-        ["signal", "observer"].includes(x.body.reason ?? "")),
-  );
-  return row
-    ? { at: row.at, state: row.body.state!, reason: row.body.reason ?? "" }
-    : null;
-}

@@ -307,6 +307,20 @@ export class Runtime {
     }
     throw Error("Unavailable");
   }
+  private lastDecided() {
+    const row = this.s.db
+      .prepare(
+        `SELECT at, json_extract(body,'$.state') AS state,
+          json_extract(body,'$.reason') AS reason
+        FROM events WHERE kind='lifecycle' AND (
+          json_extract(body,'$.state') IN ('ENTRY_BLOCKED','ENTRY_SUBMITTED')
+          OR (json_extract(body,'$.state')='WAITING'
+            AND json_extract(body,'$.reason') IN ('signal','observer')))
+        ORDER BY id DESC LIMIT 1`,
+      )
+      .get() as { at: number; state: string; reason: string } | undefined;
+    return row ?? null;
+  }
   panel() {
     const p = this.prepared;
     const r = this.s.get<Review | null>("analysis", null);
@@ -348,6 +362,9 @@ export class Runtime {
           : null,
       state: this.s.get("lifecycle", { state: "IDLE", reason: "startup" }),
       timeline: this.s.recent("lifecycle", 12),
+      // Short quote gaps fill the timeline within minutes, so the last H1
+      // decision is read on its own. Display only.
+      decided: this.lastDecided(),
       outcomes: this.s.recent("post-trade", 15),
       unresolved:
         !!this.s.get("intent", null) || !!this.s.get("adjustment", null),

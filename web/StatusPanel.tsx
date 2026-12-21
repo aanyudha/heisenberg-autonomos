@@ -8,7 +8,6 @@ import {
   conditions,
   protection,
   pips,
-  lastDecision,
   type RunState,
   type Protection,
 } from "./status.js";
@@ -95,7 +94,10 @@ const reasons: Record<string, Pair> = {
     "signal found, but the demo was not running",
   ],
   visual: ["grafik MT5 belum cocok", "MT5 charts do not match"],
-  structure: ["ruang harga ke TP kurang", "not enough room to TP"],
+  structure: [
+    "ruang harga ke TP kurang (terlalu dekat support/resistance H1)",
+    "not enough room to TP (too close to H1 support/resistance)",
+  ],
   exposure: ["sudah ada posisi atau order", "a position or order exists"],
   limit: ["batas risiko tercapai", "risk limit reached"],
   cooldown: ["jeda setelah rugi", "pause after a loss"],
@@ -207,7 +209,15 @@ export function StatusPanel({
       "The H1 candle just closed. Checking it now.",
     ),
   };
-  const checks = h1 && m15 && s.connected ? conditions(h1, m15) : null;
+  const checks =
+    h1 && m15 && s.connected
+      ? [
+          ...conditions(h1, m15),
+          ...(p?.fits !== undefined ? [{ key: "room", ok: p.fits }] : []),
+        ]
+      : null;
+  const held = a.plan?.validation.reason;
+  const refused = p?.kind === "plan" && !a.plan?.validation.approved;
   const names: Record<string, string> = {
     trend: t(
       `Tren H1: ${dir(h1?.direction)}`,
@@ -220,14 +230,24 @@ export function StatusPanel({
     rsiH1: `RSI H1 ${number(h1?.rsi, 1)} ${h1?.direction === 1 ? "> 50" : h1?.direction === -1 ? "< 50" : ""}`,
     rsiM15: `RSI M15 ${number(m15?.rsi, 1)} ${h1?.direction === 1 ? "> 50" : h1?.direction === -1 ? "< 50" : ""}`,
     fresh: t("Harga belum jenuh", "Price not exhausted"),
+    room: !p
+      ? ""
+      : (p.room ?? 0) <= 0
+        ? t("Ruang ke TP: terbuka", "Room to TP: open")
+        : t(
+            `Ruang ke TP: ada ${number(p.room, 1)} pip, perlu ${number(pips(p.entry, p.target), 1)} pip`,
+            `Room to TP: ${number(p.room, 1)} pips available, ${number(pips(p.entry, p.target), 1)} needed`,
+          ),
   };
-  const last = lastDecision(s);
+  const last = a.decided;
   const kind =
     p &&
     {
       position: t("Terpasang di MT5", "Set on the MT5 position"),
       paper: t("Posisi simulasi", "Simulated position"),
-      plan: t("Rencana order", "Planned order"),
+      plan: refused
+        ? t("Rencana ditolak, tidak dikirim", "Plan refused, not sent")
+        : t("Rencana order", "Planned order"),
       estimate: t(
         `Perkiraan bila sinyal ${side(p.side)} muncul sekarang`,
         `Estimate if a ${side(p.side)} signal appeared now`,
@@ -351,6 +371,12 @@ export function StatusPanel({
                     </span>
                   </div>
                 </div>
+                {refused && held && (
+                  <p className="run-bad">
+                    {t("Alasan ditolak: ", "Refused because: ")}
+                    {reasons[held] ? pick(reasons[held]) : held}
+                  </p>
+                )}
                 {p.kind === "estimate" && (
                   <p className="muted small">
                     {t(
