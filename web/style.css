@@ -2323,15 +2323,33 @@ html {
 }
 .system-summary h3,
 .system-summary p,
-.system-summary ol {
+.system-summary ol,
+.system-summary ul {
   margin: 0;
 }
-.system-summary ol {
+.system-summary ol,
+.system-summary ul {
   padding-left: 1.6em;
 }
-.system-summary li[data-ok="true"] > span:first-of-type {
+.system-summary > div {
+  display: grid;
+  gap: 6px;
+}
+.system-summary small {
+  color: var(--neutral);
+}
+.system-summary .verdict {
+  white-space: nowrap;
+}
+.system-summary li[data-ok="true"] .verdict {
   color: #2fc98f;
 }
-.system-summary li[data-ok="false"] > span:first-of-type {
+.system-summary li[data-ok="false"] .verdict {
   color: var(--danger);
+}
+.system-summary li[data-ok="null"] .verdict {
+  color: var(--neutral);
+}
+.system-summary .chosen {
+  color: #2fc98f;
 }

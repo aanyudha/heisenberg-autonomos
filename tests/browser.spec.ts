@@ -891,7 +891,8 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
     resistance: 1.0692,
     series: [],
   });
-  let open = false;
+  let open = false,
+    unclear = false;
   await page.route("**/api/state", async (route) => {
     const res = await route.fetch(),
       body = await res.json(),
@@ -906,7 +907,12 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
       recoveries: 0,
     };
     body.workspace.analysis = {
-      views: [frame("H1", -1, 41), frame("M15", 1, 56)],
+      views: unclear
+        ? [
+            { ...frame("H1", 0, 51.8), fast: 1.06871, slow: 1.0697 },
+            { ...frame("M15", 1, 64.2), fast: 1.0687, slow: 1.0685 },
+          ]
+        : [frame("H1", -1, 41), frame("M15", 1, 56)],
       conflicts: [],
     };
     body.autonomy.session = { since: t - 600000 };
@@ -992,8 +998,53 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
   await expect(story).toContainText("support H1 hanya 16 pip di bawah harga");
   await expect(story).toContainText(/Saat ini [1-5] dari 6 syarat terpenuhi/);
   await expect(story).toContainText("Belum ada order.");
-  await expect(story.locator("li")).toHaveCount(6);
+  await expect(story.locator("ol li")).toHaveCount(6);
   await story.screenshot({ path: dir + "/summary-id.png" });
+  // Both panels must show the same verdicts, also without a clear H1 trend.
+  const same = async () => {
+    const top = await status.locator(".run-checks li").allInnerTexts();
+    const rows = await story
+      .locator("ol li")
+      .evaluateAll((els) =>
+        els.map((el) => [
+          el.querySelector(".verdict")!.textContent!.trim()[0],
+          el.querySelector("b")!.textContent,
+        ]),
+      );
+    expect(rows).toHaveLength(6);
+    rows.forEach(([sign, title], i) => {
+      expect(top[i].trim()[0]).toBe(sign);
+      expect(top[i]).toContain(title!);
+    });
+  };
+  await expect(same).toPass({ timeout: 10000 });
+  unclear = true;
+  await page.reload();
+  await expect(story).toContainText("Tren H1: belum jelas");
+  await expect(story).not.toContainText("Tren H1: turun");
+  await expect(same).toPass({ timeout: 10000 });
+  // The explained choice always equals the control above it.
+  const chosen = async () => {
+    for (const [part, control] of [
+      ["source", panel.locator("select").nth(0)],
+      ["protection", panel.locator("select").nth(1)],
+    ] as const) {
+      const on = story.locator(`[data-part=${part}] [data-on=true]`);
+      await expect(on).toHaveCount(1);
+      const text = await control.locator("option:checked").innerText();
+      await expect(on.locator("b")).toHaveText(text.trim());
+    }
+  };
+  await chosen();
+  await panel.screenshot({ path: dir + "/unclear-panel-id.png" });
+  await story.screenshot({ path: dir + "/unclear-id.png" });
+  await page.locator(".lang-button").click();
+  await expect(story).toContainText("H1 trend: unclear");
+  await expect(same).toPass({ timeout: 10000 });
+  await chosen();
+  await story.screenshot({ path: dir + "/unclear-en.png" });
+  await page.locator(".lang-button").click();
+  unclear = false;
   for (const [name, isOpen, width] of [
     ["waiting", false, 1366],
     ["position", true, 1366],

@@ -198,12 +198,19 @@ export function checklist(s: AppState) {
     known = p?.fits !== undefined ? p : null;
   return {
     side: h1.direction,
-    rsiH1: h1.rsi,
-    rsiM15: m15.rsi,
+    h1,
+    m15,
     room: known?.room ?? null,
     need: known ? pips(known.entry, known.target) : null,
     items: [
-      ...conditions(h1, m15),
+      // Without a clear H1 direction there is nothing to compare these with.
+      ...conditions(h1, m15).map(({ key, ok }) => ({
+        key,
+        ok:
+          !h1.direction && ["timing", "rsiH1", "rsiM15"].includes(key)
+            ? null
+            : ok,
+      })),
       { key: "room" as const, ok: known?.fits ?? null },
     ],
   };

@@ -7,6 +7,7 @@ import {
   protection,
   checklist,
 } from "../web/status.js";
+import { conditionLines } from "../web/conditions.js";
 import { today } from "../src/overview.js";
 import type { AppState } from "../web/types.js";
 import { align, alignedSignal, analyse, candidate } from "../src/analysis.js";
@@ -164,6 +165,12 @@ it("always lists six conditions and marks room unknown without a trend", () => {
   )!;
   expect(c.items).toHaveLength(6);
   expect(c.items.at(-1)).toEqual({ key: "room", ok: null });
+  expect(c.items.map((x) => x.ok).slice(0, 4)).toEqual([
+    false,
+    null,
+    null,
+    null,
+  ]);
   expect(checklist(base())!.items.at(-1)!.ok).not.toBeNull();
   expect(checklist(base({ connected: false }))).toBeNull();
 });
@@ -216,4 +223,27 @@ it("summarizes today's H1 verdicts, orders and result", () => {
     expect.objectContaining({ close: at(-1), mode: "demo", approved: true }),
   ]);
   expect(d).toMatchObject({ opened: 1, closed: 1, pnl: -12.5 });
+});
+
+it("explains an unclear H1 trend instead of naming a direction", () => {
+  // Live case 2026-12-21 17:44 WIB: averages point down, price is above.
+  const now = views.map((v) =>
+    v.key === "H1"
+      ? { ...v, direction: 0, rsi: 51.8, fast: 1.06871, slow: 1.0697 }
+      : v.key === "M15"
+        ? { ...v, direction: 1, rsi: 64.2 }
+        : v,
+  );
+  const state = base({
+    workspace: { analysis: { views: now, conflicts: [] } },
+  });
+  const en = conditionLines(state, true)!;
+  expect(en[0]).toMatchObject({ ok: false, title: "H1 trend: unclear" });
+  expect(en[0].note).toContain("neither BUY nor SELL");
+  expect(en[1].title).toBe("M15 agrees with H1: M15 up, H1 unclear");
+  expect(en.map((x) => x.title + x.note).join()).not.toMatch(/trend: down/);
+  const id = conditionLines(state, false)!;
+  expect(id[0].title).toBe("Tren H1: belum jelas");
+  expect(id[5].title).toBe("Ruang ke TP: belum bisa dihitung");
+  expect(conditionLines(base({ connected: false }), true)).toBeNull();
 });

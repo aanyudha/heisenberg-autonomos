@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
 import type { AppState } from "./types.js";
 import { BacktestCard } from "./BacktestCard.js";
+import { conditionLines, mark, markText } from "./conditions.js";
 import { price, number, money, clockTime, localTime } from "./utils.js";
 import {
   runState,
   doing,
   nextH1,
-  checklist,
   protection,
   pips,
   type RunState,
@@ -166,14 +166,6 @@ export function StatusPanel({
     next = nextH1(s),
     side = (n: number) => (n > 0 ? "BUY" : n < 0 ? "SELL" : "—");
   const active = run === "running" || run === "paper";
-  const h1 = s.workspace.analysis?.views.find((v) => v.key === "H1"),
-    m15 = s.workspace.analysis?.views.find((v) => v.key === "M15");
-  const dir = (n?: number) =>
-    n === 1
-      ? t("naik", "up")
-      : n === -1
-        ? t("turun", "down")
-        : t("belum jelas", "unclear");
   const nowText: Record<ReturnType<typeof doing>, string> = {
     position: t(
       "Menjaga posisi terbuka sampai kena SL atau TP. Tidak membuka posisi kedua.",
@@ -217,33 +209,9 @@ export function StatusPanel({
       "The H1 candle just closed. Checking it now.",
     ),
   };
-  const checks = checklist(s)?.items;
+  const checks = conditionLines(s, en);
   const held = a.plan?.validation.reason;
   const refused = p?.kind === "plan" && !a.plan?.validation.approved;
-  const names: Record<string, string> = {
-    trend: t(
-      `Tren H1: ${dir(h1?.direction)}`,
-      `H1 trend: ${dir(h1?.direction)}`,
-    ),
-    timing: t(
-      `M15 searah H1: M15 ${dir(m15?.direction)}`,
-      `M15 agrees with H1: M15 ${dir(m15?.direction)}`,
-    ),
-    rsiH1: `RSI H1 ${number(h1?.rsi, 1)} ${h1?.direction === 1 ? "> 50" : h1?.direction === -1 ? "< 50" : ""}`,
-    rsiM15: `RSI M15 ${number(m15?.rsi, 1)} ${h1?.direction === 1 ? "> 50" : h1?.direction === -1 ? "< 50" : ""}`,
-    fresh: t("Harga belum jenuh", "Price not exhausted"),
-    room: !p
-      ? t(
-          "Ruang ke TP: menunggu arah tren H1",
-          "Room to TP: waiting for an H1 trend",
-        )
-      : (p.room ?? 0) <= 0
-        ? t("Ruang ke TP: terbuka", "Room to TP: open")
-        : t(
-            `Ruang ke TP: ada ${number(p.room, 1)} pip, perlu ${number(pips(p.entry, p.target), 1)} pip`,
-            `Room to TP: ${number(p.room, 1)} pips available, ${number(pips(p.entry, p.target), 1)} needed`,
-          ),
-  };
   const last = a.decided;
   const kind =
     p &&
@@ -415,12 +383,13 @@ export function StatusPanel({
               </small>
               <ul>
                 {checks.map((x) => (
-                  <li key={x.key} className={x.ok ? "ok" : "no"}>
-                    <span aria-hidden="true">{x.ok ? "✓" : "✗"}</span>{" "}
-                    <span className="sr-only">
-                      {x.ok ? t("terpenuhi", "met") : t("belum", "not met")}
-                    </span>
-                    {names[x.key]}
+                  <li
+                    key={x.key}
+                    className={x.ok === null ? "wait" : x.ok ? "ok" : "no"}
+                  >
+                    <span aria-hidden="true">{mark(x.ok)}</span>{" "}
+                    <span className="sr-only">{markText(x.ok, en)}: </span>
+                    {x.title}
                   </li>
                 ))}
               </ul>

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import type { overview } from "../src/overview.js";
 import type { AppState } from "./types.js";
 import { heads, reasons } from "./StatusPanel.js";
+import { conditionLines, mark, markText } from "./conditions.js";
 import { runState, checklist, protection, pips } from "./status.js";
 import { tr, price, number, money, pct } from "./utils.js";
 
@@ -50,48 +51,32 @@ export function SystemSummary({
     source = a.signal.source,
     r = s.risk,
     name = (n: number) => (n > 0 ? "BUY" : "SELL");
-  const checks = checklist(s),
+  const checks = conditionLines(s, en),
     p = protection(s),
     held = !!a.managed || !!s.paper?.position;
-  const trend = checks ? (checks.side ?? 0) : 0;
-  // Without a clear H1 trend the SELL rules serve as the example.
-  const side = trend || -1,
-    up = side > 0;
-  const lines: Record<string, string> = {
-    trend: up
-      ? t("Tren H1 naik.", "The H1 trend is up.")
-      : t("Tren H1 turun.", "The H1 trend is down."),
-    timing: t("M15 searah dengan H1.", "M15 agrees with H1."),
-    rsiH1: `RSI H1 ${up ? ">" : "<"} 50`,
-    rsiM15: `RSI M15 ${up ? ">" : "<"} 50`,
-    fresh: t(
-      'Harga belum "exhausted" (belum terlalu jauh bergerak).',
-      'Price is not "exhausted" (has not moved too far yet).',
+  const trend = checklist(s)?.side ?? 0;
+  const met = checks?.filter((x) => x.ok).length ?? 0;
+  // The bare rules, for when there is no live verdict to show.
+  const rules = [
+    t(
+      "Tren H1 jelas: turun untuk SELL, naik untuk BUY.",
+      "A clear H1 trend: down for SELL, up for BUY.",
     ),
-    room: up
-      ? t(
-          "Ada cukup ruang ke TP sebelum menyentuh resistance H1",
-          "There is enough room to TP before H1 resistance",
-        )
-      : t(
-          "Ada cukup ruang ke TP sebelum menyentuh support H1",
-          "There is enough room to TP before H1 support",
-        ),
-  };
-  const detail = (key: string) => {
-    if (!checks) return "";
-    if (key === "rsiH1" || key === "rsiM15")
-      return t(" (sekarang ", " (now ") + number(checks[key], 1) + ")";
-    if (key === "room" && checks.room !== null && checks.need !== null)
-      return checks.room <= 0
-        ? t(" (level itu sudah terlewati)", " (that level is already broken)")
-        : t(
-            ` (ada ${number(checks.room, 1)} pip, perlu ${number(checks.need, 1)} pip)`,
-            ` (${number(checks.room, 1)} pips available, ${number(checks.need, 1)} needed)`,
-          );
-    return "";
-  };
-  const met = checks?.items.filter((x) => x.ok).length ?? 0;
+    t("M15 searah dengan H1.", "M15 goes the same way as H1."),
+    t(
+      "RSI H1 di bawah 50 untuk SELL, di atas 50 untuk BUY.",
+      "RSI H1 below 50 for SELL, above 50 for BUY.",
+    ),
+    t(
+      "RSI M15 di bawah 50 untuk SELL, di atas 50 untuk BUY.",
+      "RSI M15 below 50 for SELL, above 50 for BUY.",
+    ),
+    t("Harga belum bergerak terlalu jauh.", "Price has not moved too far."),
+    t(
+      "Ruang ke TP cukup sebelum support/resistance H1.",
+      "Enough room to TP before H1 support/resistance.",
+    ),
+  ];
   const why = (x: string | null) =>
     x && reasons[x]
       ? reasons[x][en ? 1 : 0]
@@ -145,6 +130,80 @@ export function SystemSummary({
     ),
     mermaid: t("sumber C, Mermaid menentukan", "source C, Mermaid decides"),
   }[source];
+  const open = a.signal.model.eligible;
+  const sources = [
+    {
+      key: "trend",
+      name: t("A · Strategi tren saja", "A · Trend strategy only"),
+      note: t(
+        "Order hanya mengikuti 6 syarat di atas. Mermaid tidak ikut memutuskan.",
+        "Orders follow only the 6 conditions above. Mermaid has no say.",
+      ),
+      locked: false,
+    },
+    {
+      key: "filter",
+      name: t("B · Tren + Mermaid harus sepakat", "B · Trend + Mermaid agree"),
+      note: t(
+        "6 syarat harus terpenuhi dan Mermaid memilih arah yang sama. Kalau berbeda, tidak ada order.",
+        "The 6 conditions must be met and Mermaid must choose the same direction. Otherwise there is no order.",
+      ),
+      locked: !open,
+    },
+    {
+      key: "mermaid",
+      name: t("C · Mermaid yang menentukan", "C · Mermaid decides"),
+      note: t(
+        "Mermaid sendiri yang memilih BUY, SELL, atau menunggu. 6 syarat tren tidak dipakai.",
+        "Mermaid alone chooses BUY, SELL or waiting. The 6 trend conditions are not used.",
+      ),
+      locked: !open,
+    },
+  ];
+  const protections = [
+    {
+      key: "fixed",
+      name: t("SL / TP tetap", "Fixed SL / TP"),
+      note: t(
+        "SL dan TP tidak digeser sejak order dibuka. Posisi ditutup saat harga menyentuh salah satunya.",
+        "SL and TP never move after the order opens. The position closes when price touches one of them.",
+      ),
+    },
+    {
+      key: "breakEven",
+      name: t("Impas saat 1R", "Break-even at 1R"),
+      note: t(
+        "Kalau untung sudah sebesar jarak SL awal (1R), SL dipindah ke harga masuk. Kalau harga berbalik, hasilnya sekitar impas sebelum biaya.",
+        "When profit equals the original SL distance (1R), SL moves to the entry price. If price turns back, the result is about zero before costs.",
+      ),
+    },
+    {
+      key: "trailing",
+      name: t("Trailing pada 1,5R", "Trailing at 1.5R"),
+      note: t(
+        "SL pindah ke harga masuk saat untung 1R. Mulai 1,5R, SL mengikuti harga dari belakang dengan jarak 1R untuk mengunci sebagian untung.",
+        "SL moves to the entry price at 1R profit. From 1.5R it follows price 1R behind, to lock in part of the profit.",
+      ),
+    },
+    {
+      key: "time",
+      name: t("Keluar otomatis menurut waktu", "Timed exit"),
+      note: t(
+        "Posisi ditutup setelah batas waktu: 3 menit di demo, 24 jam di simulasi. Di demo ini hanya cocok untuk uji coba, karena TP jarang tercapai dalam 3 menit.",
+        "The position closes after a time limit: 3 minutes on demo, 24 hours in simulation. On demo it only suits testing, because TP is rarely reached in 3 minutes.",
+      ),
+    },
+    {
+      key: "invalidation",
+      name: t("Keluar saat tren berbalik", "Exit on trend reversal"),
+      note: t(
+        "Posisi ditutup lebih awal kalau tren H1 berbalik arah. SL dan TP tetap terpasang.",
+        "The position closes early if the H1 trend turns the other way. SL and TP stay in place.",
+      ),
+    },
+  ];
+  const chosen = t("dipilih sekarang", "selected now");
+  const ownPolicy = a.managed?.policy ?? null;
   return (
     <section className="system-summary" data-side={trend}>
       <h3>
@@ -169,53 +228,73 @@ export function SystemSummary({
               "The Mermaid model you approved chooses BUY or SELL, not the trend conditions.",
             )
           : t(
-              `Posisi ${name(side)} hanya dibuka kalau 6 syarat terpenuhi semua:`,
-              `A ${name(side)} position opens only when all 6 conditions are met:`,
+              "Order hanya dibuka kalau 6 syarat ini terpenuhi semua:",
+              "An order opens only when all 6 conditions are met:",
             )}
       </p>
       {source !== "mermaid" && (
         <>
           <ol>
-            {(
-              ["trend", "timing", "rsiH1", "rsiM15", "fresh", "room"] as const
-            ).map((key) => {
-              const ok = checks?.items.find((x) => x.key === key)?.ok ?? null;
-              return (
-                <li key={key} data-ok={held || ok === null ? "" : String(ok)}>
-                  {lines[key]}
-                  {detail(key)}
-                  {key.startsWith("rsi") || key === "room" ? "." : ""}{" "}
-                  {!held && ok !== null && (
-                    <>
-                      <span aria-hidden="true">{ok ? "✓" : "✗"}</span>
-                      <span className="sr-only">
-                        {ok ? t("terpenuhi", "met") : t("belum", "not met")}
-                      </span>
-                    </>
-                  )}
-                </li>
-              );
-            })}
+            {checks && !held
+              ? checks.map((x) => (
+                  <li key={x.key} data-ok={String(x.ok)}>
+                    <b>{x.title}</b>{" "}
+                    <span className="verdict">
+                      {mark(x.ok)} {markText(x.ok, en)}
+                    </span>
+                    <br />
+                    <small>{x.note}</small>
+                  </li>
+                ))
+              : rules.map((x) => <li key={x}>{x}</li>)}
           </ol>
-          <p>
-            {t(
-              `Untuk ${name(-side)} berlaku kebalikannya.`,
-              `${name(-side)} uses the opposite conditions.`,
-            )}
-            {source === "filter" &&
-              t(
-                " Selain itu Mermaid harus memilih arah yang sama.",
-                " Mermaid must also choose the same direction.",
+          {source === "filter" && (
+            <p>
+              {t(
+                "Selain itu Mermaid harus memilih arah yang sama.",
+                "Mermaid must also choose the same direction.",
               )}
-            {checks &&
-              !trend &&
-              t(
-                " Saat ini tren H1 belum jelas, jadi belum ada arah.",
-                " The H1 trend is unclear now, so there is no direction yet.",
-              )}
-          </p>
+            </p>
+          )}
         </>
       )}
+      <div data-part="source">
+        <p>
+          <b>{t("Sumber sinyal (Signal source):", "Signal source:")}</b>{" "}
+          {t(
+            "siapa yang memutuskan kapan masuk dan arahnya.",
+            "who decides when to enter and in which direction.",
+          )}
+        </p>
+        <ul>
+          {sources.map((x) => (
+            <li key={x.key} data-on={x.key === source}>
+              <b>{x.name}</b>
+              {x.key === source && <span className="chosen"> ✓ {chosen}</span>}
+              {x.locked && (
+                <span>
+                  {" "}
+                  🔒{" "}
+                  {t(
+                    "terkunci, model Mermaid belum lolos uji",
+                    "locked, no Mermaid model has passed the test",
+                  )}
+                </span>
+              )}
+              <br />
+              <small>{x.note}</small>
+            </li>
+          ))}
+        </ul>
+        {a.signal.model.overridden && (
+          <p>
+            {t(
+              "B dan C dibuka manual oleh Anda. Modelnya belum lolos uji.",
+              "You unlocked B and C manually. The model has not passed the test.",
+            )}
+          </p>
+        )}
+      </div>
       <p>
         <b>SL/TP:</b>{" "}
         {t(
@@ -231,11 +310,58 @@ export function SystemSummary({
                     "Contoh saat ini (belum order): ",
                     "Example now (not an order): ",
                   )) + levels
-          : t(
-              "Contoh saat ini belum bisa dihitung.",
-              "No example is available right now.",
-            )}
+          : checks && !trend
+            ? t(
+                "Contoh belum bisa dihitung karena tren H1 belum jelas.",
+                "No example yet because the H1 trend is unclear.",
+              )
+            : t(
+                "Contoh saat ini belum bisa dihitung.",
+                "No example is available right now.",
+              )}
       </p>
+      <div data-part="protection">
+        <p>
+          <b>
+            {t(
+              "Perlindungan posisi (Position protection):",
+              "Position protection:",
+            )}
+          </b>{" "}
+          {t(
+            "apa yang dilakukan pada SL setelah posisi terbuka, dan kapan posisi ditutup.",
+            "what happens to SL after a position opens, and when the position closes.",
+          )}
+        </p>
+        <ul>
+          {protections.map((x) => (
+            <li key={x.key} data-on={x.key === a.policy}>
+              <b>{x.name}</b>
+              {x.key === a.policy && (
+                <span className="chosen"> ✓ {chosen}</span>
+              )}
+              <br />
+              <small>{x.note}</small>
+            </li>
+          ))}
+        </ul>
+        {ownPolicy && ownPolicy !== a.policy && (
+          <p>
+            {t(
+              `Posisi yang sedang terbuka tetap memakai: ${protections.find((x) => x.key === ownPolicy)?.name}.`,
+              `The open position keeps using: ${protections.find((x) => x.key === ownPolicy)?.name}.`,
+            )}
+          </p>
+        )}
+        <p>
+          <small>
+            {t(
+              "Semua pilihan tetap memasang SL dan TP di MT5 sejak awal, dan SL tidak pernah dijauhkan.",
+              "Every option sets SL and TP in MT5 from the start, and SL is never moved further away.",
+            )}
+          </small>
+        </p>
+      </div>
       <p>
         <b>{t("Manajemen risiko:", "Risk management:")}</b>{" "}
         {t(
