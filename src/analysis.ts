@@ -165,6 +165,17 @@ export function inspect(
     errors.push("Grafik MT5 belum terverifikasi");
   return errors;
 }
+// Same rule as stale_frame in python/mermaid (Section 60). Up to H1 the wall
+// clock decides. A longer frame misses a bar only if the market traded (an H1
+// bar opened) inside a window that had to close, so weekends are not stale.
+export function staleFrame(b: Bar[], ms: number, at: number, h1?: Bar[]) {
+  const closed = b.at(-1)![0] + ms;
+  if (ms <= 3600000 || !Array.isArray(h1)) return at - closed > ms + 60000;
+  const open = h1.find((x) => x[0] >= closed && x[0] < at)?.[0];
+  if (open === undefined) return false;
+  const due = closed + (Math.floor((open - closed) / ms) + 1) * ms;
+  return at > due + 60000;
+}
 export function collect(q: Snapshot) {
   validate(q);
   if (!q.frames || JSON.stringify(q.bars) !== JSON.stringify(q.frames.M5))
@@ -190,8 +201,7 @@ export function collect(q: Snapshot) {
       )
         throw Error("Invalid bars " + key);
     }
-    const lag = q.at - b.at(-1)![0];
-    if (lag > ms * 2 + 60000) throw Error("Stale frame " + key);
+    if (staleFrame(b, ms, q.at, q.frames.H1)) throw Error("Stale frame " + key);
   }
 }
 function line(b: Bar[], period: number) {

@@ -2134,3 +2134,125 @@ html {
 .llm-checks { list-style: none; padding: 0; display: grid; gap: 4px; }
 .llm-checks li.ok span { color: #16a34a; }
 .llm-checks li.no span { color: #dc2626; }
+
+/* Autonomous status panel */
+.run-status {
+  --tone: var(--neutral);
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 2px solid var(--tone);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.run-success {
+  --tone: #2fc98f;
+}
+.run-warning {
+  --tone: var(--warning);
+}
+.run-danger {
+  --tone: var(--danger);
+}
+.run-info {
+  --tone: var(--info);
+}
+.run-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.run-head > span:last-child {
+  flex: 1 1 240px;
+}
+.run-lamp {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.run-success .run-lamp {
+  animation: run-pulse 2s infinite;
+}
+@keyframes run-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-success .run-lamp {
+    animation: none;
+  }
+}
+.run-title {
+  font-size: 1.9rem;
+  line-height: 1.1;
+  color: var(--tone);
+}
+.run-rows,
+.run-prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+.run-rows > div,
+.run-prices > div {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.run-status small {
+  display: block;
+  color: var(--neutral);
+  font-size: 0.8rem;
+}
+.run-rows b {
+  display: block;
+  margin-top: 4px;
+}
+.run-levels {
+  display: grid;
+  gap: 8px;
+}
+.run-levels h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin: 0;
+  font-size: 1rem;
+}
+.run-tag {
+  color: var(--info);
+  font-size: 0.85rem;
+}
+.run-status .run-bad {
+  color: var(--danger);
+  font-weight: 700;
+}
+.run-prices b {
+  display: block;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.run-prices .run-sl {
+  border-left: 4px solid var(--danger);
+}
+.run-prices .run-tp {
+  border-left: 4px solid #2fc98f;
+}
+.run-checks ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.run-checks .ok > span:first-child {
+  color: #2fc98f;
+}
+.run-checks .no > span:first-child {
+  color: var(--danger);
+}

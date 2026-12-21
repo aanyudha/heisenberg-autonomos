@@ -1,4 +1,5 @@
 import { FeedHealth } from "./FeedHealth.js";
+import { StatusPanel } from "./StatusPanel.js";
 import React, { useEffect, useState } from "react";
 import type { AppState } from "./types.js";
 import { number, price, money, localTime, clockTime } from "./utils.js";
@@ -346,6 +347,7 @@ export function Autonomy({
           {s.mode.toUpperCase()} · {label(a.state.state, en)}
         </strong>
       </div>
+      {tab !== "execution" && <StatusPanel state={s} en={en} />}
       <LiveQuote state={s} en={en} />
       <FeedHealth state={s} en={en} />
       <div className="auto-grid">

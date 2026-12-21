@@ -791,6 +791,91 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
       ...fullDocument,
     });
   }
+  const status = panel.locator(".run-status");
+  await expect(status).toHaveAttribute("data-run", "stopped");
+  await expect(status).toContainText("STOPPED");
+  // Display-only synthetic states. No request changes the test server.
+  const hour = Math.floor(Date.now() / 3600000) * 3600000;
+  const frame = (key: string, direction: number, rsi: number) => ({
+    key,
+    at: key === "H1" ? hour - 3600000 : Date.now() - 900000,
+    direction,
+    rsi,
+    exhaustion: false,
+    atr: key === "H1" ? 0.0012 : 0.0005,
+    support: 1.0662,
+    resistance: 1.0692,
+    series: [],
+  });
+  let open = false;
+  await page.route("**/api/state", async (route) => {
+    const res = await route.fetch(),
+      body = await res.json(),
+      t = Date.now();
+    body.market = { at: t, bid: 1.0686, ask: 1.06864, closes: [] };
+    body.connected = true;
+    body.mode = "demo";
+    body.armed = true;
+    body.feed = {
+      last: { at: t, tickAt: t, heartbeatAt: t, reasons: [], verified: true },
+      consecutive: 0,
+      recoveries: 0,
+    };
+    body.workspace.analysis = {
+      views: [frame("H1", -1, 41), frame("M15", 1, 56)],
+      conflicts: [],
+    };
+    body.autonomy.session = { since: t - 600000 };
+    body.autonomy.state = {
+      state: open ? "MONITORING_POSITION" : "WAITING",
+    };
+    body.autonomy.timeline = [
+      { id: 1, at: t - 500000, body: { state: "WAITING", reason: "signal" } },
+    ];
+    body.autonomy.managed = open ? { id: 7, at: t - 60000 } : null;
+    body.demo = open
+      ? {
+          positions: 1,
+          pending: 0,
+          owned: 1,
+          tag: 7,
+          ticket: 1,
+          side: -1,
+          volume: 0.05,
+          entry: 1.0686,
+          stop: 1.0698,
+          target: 1.0659,
+        }
+      : { positions: 0, pending: 0 };
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.locator(".lang-button").click();
+  for (const [name, isOpen, width] of [
+    ["waiting", false, 1366],
+    ["position", true, 1366],
+    ["position-phone", true, 360],
+  ] as const) {
+    open = isOpen;
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    await expect(status).toHaveAttribute("data-run", "running");
+    await expect(status.locator(".run-title")).toHaveText("JALAN");
+    await expect(status.locator(".run-levels")).toHaveAttribute(
+      "data-kind",
+      isOpen ? "position" : "estimate",
+    );
+    if (isOpen) {
+      await expect(status.locator(".run-sl")).toContainText(/1[.,]06980/);
+      await expect(status.locator(".run-tp")).toContainText("27");
+    } else await expect(status).toContainText("Menunggu candle H1 tutup");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await status.screenshot({ path: dir + "/status-" + name + ".png" });
+  }
+  await page.unroute("**/api/state");
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.locator(".lang-button").click();
   const at = Date.now() - 7000;
   await page.route("**/api/state", async (route) => {
     const res = await route.fetch(),

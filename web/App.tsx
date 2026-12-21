@@ -247,6 +247,7 @@ export default function App() {
           ? sample.terminal
           : null,
     ...snapshot,
+    offline: !online,
     ...(!online || expired ? { connected: false, demo: null } : {}),
     reliability: {
       attempts: undefined,

@@ -85,6 +85,8 @@ export type AppState = {
   stateMs?: number;
   streamMs?: number;
   connected: boolean;
+  // Browser only: this tab lost the application stream.
+  offline?: boolean;
   ai: boolean;
   chat: boolean;
   events: EventRow[];

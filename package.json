@@ -14,7 +14,7 @@
     "dev": "npm run build && node --watch dist/server.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json",
     "lint": "eslint src web tests",
-    "test": "vitest run tests/autonomy.test.ts tests/costs.test.ts tests/unit.test.ts tests/workspace.test.ts tests/mermaid.test.ts tests/history.test.ts tests/failure.test.ts tests/owner-reset.test.ts tests/feed.test.ts tests/section60.test.ts tests/signal.test.ts tests/llm.test.ts",
+    "test": "vitest run tests/autonomy.test.ts tests/costs.test.ts tests/unit.test.ts tests/workspace.test.ts tests/mermaid.test.ts tests/history.test.ts tests/failure.test.ts tests/owner-reset.test.ts tests/feed.test.ts tests/section60.test.ts tests/signal.test.ts tests/llm.test.ts tests/status.test.ts",
     "feed:monitor": "tsx src/feed-monitor.ts",
     "owner:reset-password": "node --import tsx src/reset-cli.ts",
     "test:e2e": "playwright test",

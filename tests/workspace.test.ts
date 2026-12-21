@@ -6,7 +6,13 @@ import { initial } from "../src/engine.js";
 import { illustration, preview } from "../src/illustration.js";
 import { Cycle, review, stages } from "../src/workflow.js";
 import { template, frames, prepare, approved } from "../src/template.js";
-import { analyse, experience, collect, verifiedTime } from "../src/analysis.js";
+import {
+  analyse,
+  experience,
+  collect,
+  staleFrame,
+  verifiedTime,
+} from "../src/analysis.js";
 import { Demo, identity } from "../src/demo.js";
 const original = cfg.mode;
 it("checks signed tick age and broker bar provenance before planning", () => {
@@ -302,6 +308,37 @@ it("blocks missing, future and stale candles", () => {
   const missing = snap();
   delete missing.frames.M15;
   expect(() => collect(missing)).toThrow();
+});
+it("treats a weekend as closed market but still blocks a missing candle", () => {
+  const H = 3600000,
+    D = 24 * H,
+    bar = (at: number): [number, number, number, number, number] => [
+      at,
+      1,
+      1,
+      1,
+      1,
+    ];
+  // Broker-day axis: Friday 2026-12-18 and Monday 2026-12-21.
+  const fri = Date.UTC(2026, 11, 18),
+    mon = fri + 3 * D;
+  const hours = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => bar(from + i * H));
+  const monday = [...hours(fri, 24), ...hours(mon, 3)];
+  const at = mon + 3.9 * H;
+  expect(staleFrame([bar(fri)], D, at, monday)).toBe(false);
+  // Thursday as the latest daily bar means Friday is really missing.
+  expect(staleFrame([bar(fri - D)], D, at, monday)).toBe(true);
+  // Friday's daily bar expires once Monday had to close.
+  const tuesday = [...monday, ...hours(mon + 3 * H, 21)];
+  expect(staleFrame([bar(fri)], D, mon + D + 30000, tuesday)).toBe(false);
+  expect(staleFrame([bar(fri)], D, mon + D + 61000, tuesday)).toBe(true);
+  // H4 at the Monday open is current, and stale after its first window.
+  const h4 = [bar(fri + 20 * H)];
+  expect(staleFrame(h4, 4 * H, at, monday)).toBe(false);
+  expect(staleFrame(h4, 4 * H, mon + 4 * H + 61000, monday)).toBe(true);
+  // H1 and faster keep the wall-clock rule.
+  expect(staleFrame([bar(fri + 23 * H)], H, at, monday)).toBe(true);
 });
 it("vetoes a chart discrepancy and a stale indicator readback", () => {
   const s = db(),
