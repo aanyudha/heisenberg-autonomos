@@ -90,3 +90,7 @@ Buka **Mermaid Logic → Large Language Mermaid** (`#/mermaid/llm`). Halaman ini
 Opsi: `--retrain-hours 24`, `--min-new-bars 24`, `--no-train` (hanya prediksi dan penilaian). Data histori H1 kini dibaca sampai 20.000 candle, jadi data latih ikut bertambah tiap minggu.
 
 Menu Large Language Mermaid menampilkan: **Mermaid sedang apa sekarang**, **Kapan Mermaid siap** (6 syarat gerbang beserta jaraknya, plus perkiraan paling cepat untuk syarat jumlah trade; syarat PF tidak diramal), **Tebakan shadow vs hasil nyata**, dan **Progres belajar per versi**.
+
+### Candle terbaru
+
+`--source history` membaca `data/mermaid/history.db` lalu menyambungnya dengan `data/mermaid/observed.json`, yang diperbarui aplikasi setiap H1 tutup selama MT5 terverifikasi. Keduanya read-only dan dicocokkan lewat waktu mentah broker. Harga yang bertentangan (`CONFLICTING_CANDLE`) atau lubang tanpa candle bersama (`OBSERVED_GAP`) ditolak dan tampil sebagai error di monitor.

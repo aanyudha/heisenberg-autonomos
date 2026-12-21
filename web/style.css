@@ -2256,3 +2256,9 @@ html {
 .run-checks .no > span:first-child {
   color: var(--danger);
 }
+
+.backtest-monitor progress {
+  width: 100%;
+  height: 14px;
+  accent-color: #2fc98f;
+}

@@ -89,6 +89,56 @@ class Splits(unittest.TestCase):
             self.assertLess(s["test"].max(), 800)
         self.assertEqual(sp[-1]["test"][0], 800)
 
+class LiveCandles(unittest.TestCase):
+    """history.db berhenti di Jumat; observed.json membawa candle Senin."""
+
+    def build(self, tmp, change=None, start=0):
+        import json, os, sqlite3, time
+        from pathlib import Path
+        off = 7_200_000
+        fri = 1_797_552_000_000  # Jumat 2026-12-18 00:00 UTC
+        times = [fri + i * HOUR for i in range(10)] + [fri + 72 * HOUR + i * HOUR for i in range(3)]
+        rows = [[t, 1.1, 1.2, 1.0, 1.1 + i / 1e4, t + off] for i, t in enumerate(times)]
+        db = Path(tmp) / "history.db"
+        con = sqlite3.connect(db)
+        con.execute("CREATE TABLE bars(tf TEXT, raw INTEGER, o REAL, h REAL, l REAL, c REAL, PRIMARY KEY(tf, raw))")
+        con.execute("CREATE TABLE projection(id INTEGER PRIMARY KEY, offsetMs INTEGER)")
+        con.execute("INSERT INTO projection VALUES(1,?)", (off,))
+        con.executemany("INSERT INTO bars VALUES('H1',?,?,?,?,?)", [(r[5], *r[1:5]) for r in rows[:8]])
+        con.commit()
+        con.close()
+        seen = [list(r) for r in rows[start:]]
+        if change:
+            change(seen)
+        obs = Path(tmp) / "observed.json"
+        obs.write_text(json.dumps({"H1": seen}), encoding="utf-8")
+        old = time.time() - 60
+        os.utime(obs, (old, old))
+        return db, times
+
+    def test_appends_new_closed_candles_and_rejects_conflicts(self):
+        import tempfile
+        from mermaid_py import data
+        with tempfile.TemporaryDirectory() as tmp:
+            db, times = self.build(tmp)
+            h1 = data.load_history(db)["H1"]
+            self.assertEqual([int(t) for t in h1[:, 0]], times)
+            self.assertEqual(h1.shape[1], 5)
+        with tempfile.TemporaryDirectory() as tmp:
+            def bad(rows):
+                rows[2][4] = 1.15
+            db, _ = self.build(tmp, bad)
+            with self.assertRaisesRegex(ValueError, "CONFLICTING_CANDLE"):
+                data.load_history(db)
+        with tempfile.TemporaryDirectory() as tmp:
+            db, _ = self.build(tmp, start=9)
+            with self.assertRaisesRegex(ValueError, "OBSERVED_GAP"):
+                data.load_history(db)
+        with tempfile.TemporaryDirectory() as tmp:
+            db, times = self.build(tmp)
+            (db.parent / "observed.json").unlink()
+            self.assertEqual(len(data.load_history(db)["H1"]), 8)
+
 
 if __name__ == "__main__":
     unittest.main()

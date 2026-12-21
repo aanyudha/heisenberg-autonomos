@@ -791,6 +791,81 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
       ...fullDocument,
     });
   }
+  // Backtest monitor: synthetic progress, then the empty and finished views.
+  const stat = {
+    trades: 68,
+    perWeek: 1.94,
+    winRate: 26.5,
+    pf: 0.95,
+    avgR: -0.035,
+    totalR: -2.4,
+    maxDDR: 11.2,
+    maxDDpct: 5.5,
+    endUSD: 2941.35,
+    worstStreak: 8,
+  };
+  const t0 = Date.UTC(2026, 3, 20);
+  let finished = false;
+  await page.route("**/api/backtest/status", (route) =>
+    route.fulfill({
+      json: finished
+        ? {
+            status: { state: "done", stage: "done", progress: 1 },
+            result: {
+              created: t0,
+              from: t0,
+              to: t0 + 35 * 604800000,
+              weeks: 35,
+              costs: {
+                spread: 0.5,
+                commission: 0,
+                slippage: 0.1,
+                latency: 0.2,
+              },
+              summary: stat,
+              interval: { avgR: [-0.43, 0.39], pf: [0.5, 1.59] },
+              random: { avgR: 0.027, asGoodOrBetter: 0.64 },
+              average: { sl: 12.7, tp: 31.7, hours: 12.4 },
+              sides: { buy: stat, sell: stat },
+              periods: [0, 1, 2, 3].map((k) => ({
+                from: t0 + k * 5e9,
+                to: t0 + (k + 1) * 5e9,
+                ...stat,
+              })),
+              decisions: 3525,
+              funnel: { trend: 1171, room: 1036, timing: 800, entry: 68 },
+              limits: { halted: { at: t0, why: "streak" }, ...stat, trades: 3 },
+              variants: { noRoom: stat, spread02: stat, spread10: stat },
+              trades: [],
+            },
+          }
+        : {
+            status: {
+              state: "running",
+              stage: "main",
+              progress: 0.43,
+              at: t0,
+              live: stat,
+            },
+            result: null,
+          },
+    }),
+  );
+  await page.goto("/#/reports/backtesting");
+  const monitor = page.locator(".backtest-monitor");
+  await expect(monitor).toContainText("43%");
+  await expect(monitor).toContainText("Running");
+  await monitor.screenshot({ path: dir + "/backtest-running.png" });
+  finished = true;
+  await expect(monitor).toContainText("Finished");
+  await expect(monitor).toContainText("Not enough room to TP");
+  await monitor.screenshot({ path: dir + "/backtest-done.png" });
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await page.unroute("**/api/backtest/status");
+  await page.goto("/#/trading/autonomous");
   const status = panel.locator(".run-status");
   await expect(status).toHaveAttribute("data-run", "stopped");
   await expect(status).toContainText("STOPPED");

@@ -1,4 +1,5 @@
 import { fixed, translateStatus } from "../utils.js";
+import { BacktestMonitor } from "../BacktestMonitor.js";
 import React, { useEffect, useMemo, useState } from "react";
 import type { AppState, ReportSummary } from "../types.js";
 import {
@@ -210,6 +211,7 @@ export function ReportsPage({
     const events = state.events.filter((e) => e.kind === "experiment");
     return (
       <div className="page">
+        <BacktestMonitor en={en} />
         <Section
           title={tr(en, "Backtesting", "Backtesting")}
           subtitle={tr(

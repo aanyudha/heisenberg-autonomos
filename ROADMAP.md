@@ -109,3 +109,9 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] First read-only training on the owner history (model 8975efbefe9d): not eligible (PF > 1 in 1/4 folds, too few trades).
 - [x] PyTorch 2.16 CPU installed; read-only monitor Mermaid Logic → Large Language Mermaid (#/mermaid/llm) via GET /api/llm/status.
 - [ ] Owner: review the monitor live with `python -m mermaid_py serve` running; more history depth before any eligibility.
+
+## Backtest of strategy A · 21 December 2026
+
+- [x] `npm run backtest:trend`: separate read-only process that replays H1/M15 decisions with the live analyse, align, candidate and size functions, M5 exits (stop first), owner costs, progress and results under ignored data/backtests. Monitor in Laporan → Backtesting via GET /api/backtest/status. 4 synthetic tests plus the browser check.
+- [x] First run 2026-04-20 to 2026-12-21: 68 trades, PF 0.95, no evidence of an edge over a random side.
+- [ ] Owner: open the monitor after the next app restart; more history before judging the strategy.

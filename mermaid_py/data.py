@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from pathlib import Path
 
 import numpy as np
@@ -96,9 +97,60 @@ def _ro(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
 
 
-def load_history(path: Path | None = None, limits: dict | None = None) -> Frames:
-    """Histori EURUSD milik aplikasi (data/mermaid/history.db), read-only.
+_observed: dict = {}  # path -> (mtime_ns, rows)
 
+
+def read_observed(path: Path) -> dict:
+    """Candle H1 terbaru yang dicatat aplikasi tiap jam (observed.json), read-only.
+
+    Baris: [buka UTC, o, h, l, c, waktu mentah broker]. File hanya dibaca bila berubah,
+    dan tidak dalam 5 detik setelah ditulis, supaya tidak mengganggu aplikasi yang menulisnya."""
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    old = _observed.get(str(path))
+    if old and old[0] == st.st_mtime_ns:
+        return old[1]
+    if path.is_symlink() or st.st_size > 64 * 1024 * 1024 or 0 <= time.time() - st.st_mtime < 5:
+        return old[1] if old else {}
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return old[1] if old else {}
+    out = {}
+    for name, b in rows.items() if isinstance(rows, dict) else ():
+        if name in FRAMES and b:
+            b = np.asarray(b, dtype=float)
+            if b.ndim != 2 or b.shape[1] != 6:
+                raise ValueError("OBSERVED_SCHEMA")
+            check_frame(b[:, :5], FRAMES[name])
+            out[name] = b
+    _observed[str(path)] = (st.st_mtime_ns, out)
+    return out
+
+
+def join_observed(name: str, hist: np.ndarray, seen: np.ndarray) -> np.ndarray:
+    """Sambung histori dengan candle terbaru lewat waktu mentah broker (kolom 5).
+
+    Candle yang sama harus punya harga yang sama; bila bertentangan, tolak."""
+    _, i, j = np.intersect1d(hist[:, 5], seen[:, 5], return_indices=True)
+    if len(i) and not np.allclose(hist[i, 1:5], seen[j, 1:5], rtol=0, atol=1e-9):
+        raise ValueError("CONFLICTING_CANDLE " + name)
+    fresh = seen[seen[:, 5] > hist[-1, 5]]
+    if len(fresh) and not len(i):
+        # Tanpa candle bersama, bisa ada lubang di antara keduanya.
+        raise ValueError("OBSERVED_GAP " + name)
+    out = np.vstack([hist, fresh])
+    check_frame(out[:, :5], FRAMES[name])
+    return out
+
+
+def load_history(path: Path | None = None, limits: dict | None = None) -> Frames:
+    """Histori EURUSD milik aplikasi (history.db) + candle terbaru (observed.json), read-only.
+
+    history.db hanya bertambah saat sinkronisasi histori aplikasi berjalan (tidak dalam
+    TRADING_MODE=demo), sedangkan observed.json diperbarui setiap H1 tutup.
     Waktu mentah broker dinormalisasi sekali ke UTC: utc = raw - offsetMs."""
     path = Path(path or ROOT / "data" / "mermaid" / "history.db")
     # H1 tidak dibatasi 4900 seperti Mermaid bawaan: data latih ikut bertambah tiap minggu.
@@ -115,13 +167,15 @@ def load_history(path: Path | None = None, limits: dict | None = None) -> Frames
             rows = con.execute("SELECT raw,o,h,l,c FROM bars WHERE tf=? ORDER BY raw DESC LIMIT ?", (name, cap)).fetchall()
             if rows:
                 b = np.asarray(rows[::-1], dtype=float)
+                b = np.column_stack([b, b[:, 0]])
                 b[:, 0] -= offset
                 out[name] = b
     finally:
         con.close()
     if "H1" not in out:
         raise ValueError("NO_H1_HISTORY")
-    return out
+    seen = read_observed(path.with_name("observed.json"))
+    return {k: (join_observed(k, b, seen[k]) if k in seen else b)[-limits[k]:, :5] for k, b in out.items()}
 
 
 def load_costs(path: Path | None = None) -> Costs:

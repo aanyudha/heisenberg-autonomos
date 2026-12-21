@@ -184,6 +184,7 @@ import { view, save, observeCosts, historyResult } from "./cost-store.js";
 import type { Settings, HistoryEvidence } from "./costs.js";
 import type { Snapshot } from "./analysis.js";
 import { llmStatus } from "./llm.js";
+import { backtestStatus } from "./backtest.js";
 app.get("/api/costs", () => view(s));
 app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
   "/api/costs",
@@ -238,6 +239,8 @@ app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
 app.get("/api/mermaid/status", () => summary(s));
 // Large Language Mermaid monitor: read-only, loopback API, no execution path.
 app.get("/api/llm/status", () => llmStatus());
+// Read-only: results of a backtest that runs in its own process.
+app.get("/api/backtest/status", () => backtestStatus());
 app.get("/api/mermaid/jobs", () =>
   s.db
     .prepare("SELECT body FROM mermaid_jobs ORDER BY start DESC LIMIT 20")
