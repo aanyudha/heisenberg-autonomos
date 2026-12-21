@@ -6,7 +6,7 @@ import {
   runState,
   doing,
   nextH1,
-  conditions,
+  checklist,
   protection,
   pips,
   type RunState,
@@ -14,7 +14,10 @@ import {
 } from "./status.js";
 
 type Pair = [id: string, en: string];
-const heads: Record<RunState, { tone: string; title: Pair; note: Pair }> = {
+export const heads: Record<
+  RunState,
+  { tone: string; title: Pair; note: Pair }
+> = {
   running: {
     tone: "success",
     title: ["JALAN", "RUNNING"],
@@ -88,7 +91,7 @@ const heads: Record<RunState, { tone: string; title: Pair; note: Pair }> = {
     ],
   },
 };
-const reasons: Record<string, Pair> = {
+export const reasons: Record<string, Pair> = {
   signal: ["syarat strategi belum lengkap", "strategy conditions not met"],
   observer: [
     "ada sinyal, tetapi demo belum dijalankan",
@@ -214,13 +217,7 @@ export function StatusPanel({
       "The H1 candle just closed. Checking it now.",
     ),
   };
-  const checks =
-    h1 && m15 && s.connected
-      ? [
-          ...conditions(h1, m15),
-          ...(p?.fits !== undefined ? [{ key: "room", ok: p.fits }] : []),
-        ]
-      : null;
+  const checks = checklist(s)?.items;
   const held = a.plan?.validation.reason;
   const refused = p?.kind === "plan" && !a.plan?.validation.approved;
   const names: Record<string, string> = {
@@ -236,7 +233,10 @@ export function StatusPanel({
     rsiM15: `RSI M15 ${number(m15?.rsi, 1)} ${h1?.direction === 1 ? "> 50" : h1?.direction === -1 ? "< 50" : ""}`,
     fresh: t("Harga belum jenuh", "Price not exhausted"),
     room: !p
-      ? ""
+      ? t(
+          "Ruang ke TP: menunggu arah tren H1",
+          "Room to TP: waiting for an H1 trend",
+        )
       : (p.room ?? 0) <= 0
         ? t("Ruang ke TP: terbuka", "Room to TP: open")
         : t(

@@ -2123,17 +2123,53 @@ html {
 }
 
 /* Large Language Mermaid monitor */
-.llm-loss svg { width: 100%; max-width: 640px; height: auto; }
-.llm-probs { display: grid; gap: 8px; margin-top: 12px; max-width: 560px; }
-.llm-prob { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 8px; }
-.llm-bar { height: 12px; border-radius: 6px; background: rgba(127, 127, 127, 0.18); overflow: hidden; }
-.llm-fill { height: 100%; }
-.llm-buy { background: #16a34a; }
-.llm-sell { background: #dc2626; }
-.llm-skip { background: #64748b; }
-.llm-checks { list-style: none; padding: 0; display: grid; gap: 4px; }
-.llm-checks li.ok span { color: #16a34a; }
-.llm-checks li.no span { color: #dc2626; }
+.llm-loss svg {
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+}
+.llm-probs {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  max-width: 560px;
+}
+.llm-prob {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+}
+.llm-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.18);
+  overflow: hidden;
+}
+.llm-fill {
+  height: 100%;
+}
+.llm-buy {
+  background: #16a34a;
+}
+.llm-sell {
+  background: #dc2626;
+}
+.llm-skip {
+  background: #64748b;
+}
+.llm-checks {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.llm-checks li.ok span {
+  color: #16a34a;
+}
+.llm-checks li.no span {
+  color: #dc2626;
+}
 
 /* Autonomous status panel */
 .run-status {
@@ -2274,4 +2310,28 @@ html {
   border-left: 3px solid #f5b942;
   background: rgba(245, 185, 66, 0.12);
   color: #f5b942;
+}
+
+.system-summary {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #548fa055;
+  border-radius: var(--radius);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.system-summary h3,
+.system-summary p,
+.system-summary ol {
+  margin: 0;
+}
+.system-summary ol {
+  padding-left: 1.6em;
+}
+.system-summary li[data-ok="true"] > span:first-of-type {
+  color: #2fc98f;
+}
+.system-summary li[data-ok="false"] > span:first-of-type {
+  color: var(--danger);
 }

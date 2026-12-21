@@ -167,7 +167,7 @@ if (ml.enabled) {
   try {
     mermaid.history = new History(
       s,
-      new Bridge(),
+      new Bridge(true),
       refresh,
       () => mermaid.historyReady(),
       () => runtime.priority,
@@ -185,6 +185,7 @@ import type { Settings, HistoryEvidence } from "./costs.js";
 import type { Snapshot } from "./analysis.js";
 import { llmStatus } from "./llm.js";
 import { backtestStatus } from "./backtest.js";
+import { overview } from "./overview.js";
 import { startBacktest, stopBacktest } from "./backtest-run.js";
 app.get("/api/costs", () => view(s));
 app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
@@ -240,6 +241,8 @@ app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
 app.get("/api/mermaid/status", () => summary(s));
 // Large Language Mermaid monitor: read-only, loopback API, no execution path.
 app.get("/api/llm/status", () => llmStatus());
+// Read-only facts behind the system summary on the trading page.
+app.get("/api/overview", () => overview(s));
 // Read-only: results of a backtest that runs in its own process.
 app.get("/api/backtest/status", () => backtestStatus());
 app.post(

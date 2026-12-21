@@ -935,7 +935,65 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
       : { positions: 0, pending: 0 };
     await route.fulfill({ response: res, json: body });
   });
+  // The plain-language summary follows the running state and the language.
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({
+      json: {
+        today: {
+          from: hour - 36000000,
+          decisions: [
+            {
+              close: hour - 3600000,
+              mode: "demo",
+              side: -1,
+              signal: true,
+              approved: false,
+              reason: "structure",
+              entry: 1.068,
+              target: 1.0651,
+              barrier: 1.0664,
+            },
+            {
+              close: hour,
+              mode: "demo",
+              side: 0,
+              signal: false,
+              approved: false,
+              reason: "WAIT",
+              entry: null,
+              target: null,
+              barrier: null,
+            },
+          ],
+          opened: 0,
+          closed: 0,
+          pnl: null,
+        },
+        ai: { layers: 4, eligible: false, wins: 1, folds: 4, running: true },
+        backtest: { from: t0, to: t0, trades: 72, pf: 0.88, winRate: 25 },
+      },
+    }),
+  );
+  const story = panel.locator(".system-summary");
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.reload();
+  await expect(story).toContainText("EURUSD automated trading system");
+  await expect(story).toContainText("support was only 16 pips below price");
+  await expect(story).toContainText("TP needed 29 pips");
+  await expect(story).toContainText("PF > 1 in 1 of 4 walk-forward periods");
+  await expect(story).not.toContainText(/Sistem|Belum|syarat/);
+  await expect(page.locator(".system-summary + details summary")).toHaveText(
+    "Activity timeline",
+  );
+  await expect(story).toContainText("Status: RUNNING");
+  await story.screenshot({ path: dir + "/summary-en.png" });
   await page.locator(".lang-button").click();
+  await expect(story).toContainText("Sistem trading otomatis EURUSD");
+  await expect(story).toContainText("support H1 hanya 16 pip di bawah harga");
+  await expect(story).toContainText(/Saat ini [1-5] dari 6 syarat terpenuhi/);
+  await expect(story).toContainText("Belum ada order.");
+  await expect(story.locator("li")).toHaveCount(6);
+  await story.screenshot({ path: dir + "/summary-id.png" });
   for (const [name, isOpen, width] of [
     ["waiting", false, 1366],
     ["position", true, 1366],
@@ -951,6 +1009,7 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
       isOpen ? "position" : "estimate",
     );
     if (isOpen) {
+      await expect(story).toContainText("Posisi terbuka: SELL di 1,06860");
       await expect(status.locator(".run-sl")).toContainText(/1[.,]06980/);
       await expect(status.locator(".run-tp")).toContainText("27");
     } else {

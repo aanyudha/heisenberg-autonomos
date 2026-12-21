@@ -316,6 +316,10 @@ export class History {
         topUp: action === "history-sync",
       });
     }
+    // A retry can come days later. A sync that read nothing yet must reach
+    // the present, not the moment it first failed.
+    if (automatic && st.mode === "history-sync" && !st.pages)
+      st.to = Date.now();
     this.save({
       ...st,
       status: "running",

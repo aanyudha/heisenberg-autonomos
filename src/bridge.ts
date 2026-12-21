@@ -32,12 +32,16 @@ export class Bridge {
   busy = false;
   seq = 0;
   starts = 0;
+  // The history worker reads candles only. It never gets execution rights,
+  // also when the application itself runs in demo mode.
+  constructor(readonly ratesOnly = false) {}
   stop() {
     this.child?.kill();
     this.child = undefined;
   }
   historyOffset(s: Store) {
-    if (!cfg.mt5 || cfg.mode !== "observer") throw Error("NOT_CONNECTED");
+    if (!cfg.mt5 || !["observer", "demo"].includes(cfg.mode))
+      throw Error("NOT_CONNECTED");
     const inspection = s.get<
       (Snapshot["inspection"] & { reason?: string }) | null
     >("inspection", null);
@@ -71,6 +75,7 @@ export class Bridge {
     intent?: unknown,
   ): Promise<unknown> {
     if (
+      (this.ratesOnly && op !== "rates") ||
       (["demo", "protect", "exit"].includes(op) && cfg.mode !== "demo") ||
       (op === "costHistory" && cfg.mode !== "observer") ||
       this.busy ||
@@ -101,7 +106,8 @@ export class Bridge {
           {
             windowsHide: true,
             env: {
-              DEMO_EXECUTION: cfg.mode === "demo" ? "true" : "false",
+              DEMO_EXECUTION:
+                cfg.mode === "demo" && !this.ratesOnly ? "true" : "false",
               PATH,
               SystemRoot,
               TEMP,

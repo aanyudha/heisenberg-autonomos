@@ -186,4 +186,26 @@ export function protection(s: AppState): Protection | null {
   );
   return e && { ...e, kind: "estimate", missing: false };
 }
+
+// The six entry conditions as they stand now. null: cannot be judged yet, for
+// example room to TP without a clear H1 direction.
+export function checklist(s: AppState) {
+  const views = s.workspace.analysis?.views,
+    h1 = views?.find((v) => v.key === "H1"),
+    m15 = views?.find((v) => v.key === "M15");
+  if (!h1 || !m15 || !s.connected) return null;
+  const p = protection(s),
+    known = p?.fits !== undefined ? p : null;
+  return {
+    side: h1.direction,
+    rsiH1: h1.rsi,
+    rsiM15: m15.rsi,
+    room: known?.room ?? null,
+    need: known ? pips(known.entry, known.target) : null,
+    items: [
+      ...conditions(h1, m15),
+      { key: "room" as const, ok: known?.fits ?? null },
+    ],
+  };
+}
 export const pips = (a: number, b: number) => Math.abs(a - b) / pip;

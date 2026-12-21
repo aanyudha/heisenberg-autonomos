@@ -311,6 +311,56 @@ it("refuses conflicting duplicate candles without altering stored evidence", asy
   expect(h.db.prepare("SELECT MAX(c) FROM bars").pluck().get()).toBe(1.11);
 }, 15000);
 
+it("recovers a sync that failed days ago and reads up to the present", async () => {
+  const { s, h, bridge } = fixtures(),
+    now = Date.now(),
+    failed = now - 3 * 86400000;
+  s.set("ml:history", {
+    ...h.state(),
+    status: "error",
+    error: "NOT_CONNECTED",
+    hint: "x",
+    mode: "history-sync",
+    topUp: true,
+    pages: 0,
+    to: failed,
+    retries: 1,
+    retryAt: failed,
+  });
+  const ends: number[] = [];
+  vi.spyOn(bridge, "call").mockImplementation(async (op, intent) => {
+    expect(op).toBe("rates");
+    const { frame, from, to } = intent as {
+      frame: string;
+      from: number;
+      to: number;
+    };
+    ends.push(to);
+    return page(frame, from, to, now);
+  });
+  h.recover();
+  await vi.waitFor(() => expect(h.state().status).toBe("complete"), {
+    timeout: 60000,
+  });
+  expect(ends[0]).toBeGreaterThanOrEqual(now);
+  expect(h.state().error).toBeUndefined();
+  expect(h.state().retryAt).toBeUndefined();
+  expect(h.state().coverage!.M5.last).toBeGreaterThan(now - 600000);
+}, 60000);
+it("keeps every order path away from the history worker in demo mode", async () => {
+  const mode = cfg.mode;
+  try {
+    cfg.mode = "demo";
+    const worker = new Bridge(true);
+    for (const op of ["demo", "protect", "exit", "snapshot"] as const)
+      await expect(worker.call(op, {})).rejects.toThrow("Unavailable");
+    expect(worker.child).toBeUndefined();
+    expect(worker.starts).toBe(0);
+  } finally {
+    cfg.mode = mode;
+  }
+});
+
 it("resumes the failed window once after reconnect and honors pause", async () => {
   const { s, h, bridge } = fixtures();
   const call = vi

@@ -5,7 +5,9 @@ import {
   conditions,
   estimate,
   protection,
+  checklist,
 } from "../web/status.js";
+import { today } from "../src/overview.js";
 import type { AppState } from "../web/types.js";
 import { align, alignedSignal, analyse, candidate } from "../src/analysis.js";
 import { initial } from "../src/engine.js";
@@ -153,4 +155,65 @@ it("keeps the last H1 decision when quote gaps fill the timeline", () => {
     state: "ENTRY_BLOCKED",
     reason: "structure",
   });
+});
+
+it("always lists six conditions and marks room unknown without a trend", () => {
+  const flat = views.map((v) => ({ ...v, direction: 0 }));
+  const c = checklist(
+    base({ workspace: { analysis: { views: flat, conflicts: [] } } }),
+  )!;
+  expect(c.items).toHaveLength(6);
+  expect(c.items.at(-1)).toEqual({ key: "room", ok: null });
+  expect(checklist(base())!.items.at(-1)!.ok).not.toBeNull();
+  expect(checklist(base({ connected: false }))).toBeNull();
+});
+it("summarizes today's H1 verdicts, orders and result", () => {
+  const s = new Store(":memory:");
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  const at = (h: number, m = 0) => noon.getTime() + (h * 60 + m) * 60000;
+  const log = (when: number, kind: string, body: unknown) =>
+    s.db
+      .prepare("INSERT INTO events(at,kind,body) VALUES(?,?,?)")
+      .run(when, kind, JSON.stringify(body));
+  const plan = (mode: string, reason: string | null, order = true) => ({
+    mode,
+    plan: {
+      side: -1,
+      order: order ? { entry: 1.068, target: 1.0651, barrier: 1.0664 } : null,
+    },
+    validation: { approved: !reason, reason },
+  });
+  expect(today(s, at(3))).toMatchObject({
+    decisions: [],
+    opened: 0,
+    pnl: null,
+  });
+  log(at(-14), "trading-plan", plan("demo", "structure")); // yesterday
+  log(at(-2), "trading-plan", plan("demo", "structure"));
+  log(at(-2, 7), "trading-plan", plan("observer", null)); // after a restart
+  log(at(-1), "trading-plan", plan("observer", "WAIT", false));
+  log(at(-1, 5), "trading-plan", plan("demo", null));
+  log(at(0), "trading-plan", plan("paper", null));
+  log(at(-1, 5), "demo-intent", { id: 1, source: "quant" });
+  log(at(-1, 6), "demo-verified", { id: 1 });
+  log(at(0), "demo-intent", { id: 2, source: "technical" });
+  log(at(0), "demo-verified", { id: 2 });
+  log(at(1), "demo-close", { id: 1, pnl: -12.5 });
+  const d = today(s, at(3));
+  expect(d.decisions).toEqual([
+    {
+      close: at(-2),
+      mode: "demo",
+      side: -1,
+      signal: true,
+      approved: false,
+      reason: "structure",
+      entry: 1.068,
+      target: 1.0651,
+      barrier: 1.0664,
+    },
+    expect.objectContaining({ close: at(-1), mode: "demo", approved: true }),
+  ]);
+  expect(d).toMatchObject({ opened: 1, closed: 1, pnl: -12.5 });
 });

@@ -1,5 +1,6 @@
 import { FeedHealth } from "./FeedHealth.js";
 import { StatusPanel } from "./StatusPanel.js";
+import { SystemSummary } from "./SystemSummary.js";
 import React, { useEffect, useState } from "react";
 import type { AppState } from "./types.js";
 import { number, price, money, localTime, clockTime } from "./utils.js";
@@ -740,6 +741,7 @@ export function Autonomy({
               })}
         </>
       )}
+      {tab === "autonomous" && <SystemSummary state={s} en={en} />}
       <details open={!!tab}>
         <summary>{t("Activity timeline", "Urutan aktivitas")}</summary>
         {a.timeline.map((x) => (

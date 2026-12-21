@@ -131,6 +131,19 @@ it("uses only the verified session clock for history", () => {
     s.set("inspection", later(q).inspection);
     vi.spyOn(Date, "now").mockReturnValue(q.at + 1000);
     expect(r.bridge.historyOffset(s)).toBe(20700000);
+    const mode = cfg.mode;
+    try {
+      // The pinned demo session may read history; paper has no terminal.
+      cfg.mode = "demo";
+      expect(r.bridge.historyOffset(s)).toBe(20700000);
+      s.set("inspection", { ...later(q).inspection, classification: "real" });
+      expect(() => r.bridge.historyOffset(s)).toThrow("ACCOUNT_CHANGED");
+      s.set("inspection", later(q).inspection);
+      cfg.mode = "paper";
+      expect(() => r.bridge.historyOffset(s)).toThrow("NOT_CONNECTED");
+    } finally {
+      cfg.mode = mode;
+    }
     s.set("inspection", q.inspection);
     vi.spyOn(Date, "now").mockReturnValue(q.at + 10001);
     expect(() => r.bridge.historyOffset(s)).toThrow("NO_CLOCK");
