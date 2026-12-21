@@ -307,6 +307,13 @@ export function llmLessons() {
     layers: ((m.config as Json | undefined)?.model as Json | undefined)
       ?.n_layers,
     gate: m.gate as { eligible: boolean; reasons: string[] },
+    insights: (m.insights ?? []) as {
+      group: "side" | "room" | "spread";
+      key: string;
+      signals: number;
+      pf: number | null;
+      win: number | null;
+    }[],
     folds: Object.entries(folds).map(([name, f]) => ({
       name,
       start: f.start,

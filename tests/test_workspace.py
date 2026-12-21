@@ -29,7 +29,8 @@ class WorkspaceTests(unittest.TestCase):
         sdk.positions_get.return_value = sdk.orders_get.return_value = ()
         sdk.symbol_info.return_value = Mock(filling_mode=1, trade_exemode=2, digits=5)
         sdk.symbol_info_tick.return_value = Mock(ask=1.1001, bid=1.1, time=now//1000, time_msc=now)
-        sdk.order_calc_profit.side_effect = lambda kind, sym, qty, price, end: (end-price)*qty*100000
+        sdk.ORDER_TYPE_BUY, sdk.ORDER_TYPE_SELL = 0, 1
+        sdk.order_calc_profit.side_effect = lambda kind, sym, qty, price, end: (end-price)*(1-2*kind)*qty*100000
         sdk.order_calc_margin.return_value = 100
         sdk.order_check.return_value.retcode = 0
         sdk.order_send.return_value.retcode = 10009
@@ -56,6 +57,22 @@ class WorkspaceTests(unittest.TestCase):
             sdk.account_info.side_effect = None
             self.assertEqual(bridge.submit('EURUSD',order,self.t,True)['retcode'],10009)
             sdk.order_send.assert_called_once()
+
+            # Exactly 2R after costs passes at any price; one tick less never does.
+            tick = sdk.symbol_info_tick.return_value
+            sent = sdk.order_send.call_count
+            for k in range(60):
+                bid = round(1.06+k*.00037, 5)
+                q.update(bid=bid, ask=round(bid+.0001, 5))
+                tick.bid, tick.ask = q['bid'], q['ask']
+                for side in (1, -1):
+                    entry = q['ask'] if side == 1 else q['bid']
+                    for short in (1, 0):
+                        plan = dict(order, side=side, entry=entry, volume=.07, stop=round(entry-side*.001, 5),
+                                    target=round(entry+side*(227-short)*.00001, 5))
+                        result = bridge.submit('EURUSD', plan, self.t, True)
+                        self.assertEqual('unsent' in result, bool(short), (bid, side, short))
+            self.assertEqual(sdk.order_send.call_count, sent+120)
 
     def test_owner_only_protection_and_close(self):
         intent = dict(id=121, side=1, entry=1.1, volume=.1, ticket=123, identifier=44,

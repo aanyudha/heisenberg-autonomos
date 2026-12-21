@@ -102,6 +102,10 @@ const reasons: Record<string, Pair> = {
   exposure: ["sudah ada posisi atau order", "a position or order exists"],
   limit: ["batas risiko tercapai", "risk limit reached"],
   cooldown: ["jeda setelah rugi", "pause after a loss"],
+  reward: [
+    "TP terlalu dekat dibanding SL (R/R di bawah 2 setelah biaya)",
+    "TP too close compared with SL (R/R below 2 after costs)",
+  ],
   duplicate: ["H1 ini sudah dievaluasi", "this H1 was already evaluated"],
   costs: ["data biaya belum lengkap", "cost data incomplete"],
   permission: ["Algo Trading MT5 mati", "MT5 Algo Trading is off"],

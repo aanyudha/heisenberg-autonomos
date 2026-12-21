@@ -244,7 +244,9 @@ export function size(
                 ? "cooldown"
                 : distance <= 0 || distance < q.distance + q.ask - q.bid
                   ? "stop"
-                  : reward < loss * risk.rr
+                  : // TP sits exactly on the minimum. Ignore float residue only:
+                    // one tick is 1 USD per lot, far above this margin.
+                    reward < loss * risk.rr - 1e-6
                     ? "reward"
                     : budget <= 0
                       ? "limit"

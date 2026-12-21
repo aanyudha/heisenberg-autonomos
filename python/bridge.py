@@ -294,7 +294,8 @@ def execute(symbol, intent, template, native):
     loss = -mt.order_calc_profit(kind, symbol, qty, price, sl)+cost
     reward = mt.order_calc_profit(kind, symbol, qty, price, tp)-cost
     margin = mt.order_calc_margin(kind, symbol, qty, price)
-    if not (0 < loss <= min(intent['budget'], .005*d['equity']) and reward >= intent['rr']*loss and 0 < margin <= d['free']/2):
+    # The TP sits exactly on the minimum R/R. Forgive float residue, never a tick.
+    if not (0 < loss <= min(intent['budget'], .005*d['equity']) and reward >= intent['rr']*loss-1e-6 and 0 < margin <= d['free']/2):
         raise ValueError()
     order = dict(action=mt.TRADE_ACTION_DEAL, symbol=symbol, volume=float(qty),
                  type=kind, price=price, sl=round(sl, info.digits), tp=round(tp, info.digits),

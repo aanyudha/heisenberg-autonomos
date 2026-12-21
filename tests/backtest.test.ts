@@ -78,6 +78,8 @@ it("collects every signal, also the refused ones, as lessons", () => {
   for (const t of taken.filter((x) => x.exit !== "END")) {
     const x = s.find((y) => y.at === t.at)!;
     expect(x.room).toBe(true);
+    // Price is beyond the H1 level, or the room covers at least 2R.
+    expect(x.roomPips <= 0 || x.roomPips >= 2 * x.slPips).toBe(true);
     expect(x.pips).toBeCloseTo(t.pips, 9);
   }
 });

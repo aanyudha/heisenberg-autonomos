@@ -218,6 +218,9 @@ it("summarises the strategy A lessons without an authority field", async () => {
       data: { signals: 400, wins: 100, room: 40, first: 1, last: 2 },
       config: { model: { n_layers: 4 } },
       gate: { eligible: false, reasons: ["x"] },
+      insights: [
+        { group: "room", key: "enough", signals: 40, pf: 1.1, win: 0.3 },
+      ],
       folds: {
         wf1: {
           start: 1,
@@ -236,6 +239,7 @@ it("summarises the strategy A lessons without an authority field", async () => {
   );
   expect(llmLessons()).toMatchObject({
     layers: 4,
+    insights: [{ group: "room", key: "enough", pf: 1.1 }],
     folds: [{ name: "wf1", taken: 20, signals: 80, pf: 0.5, allPf: 0.9 }],
     later: { signals: 2, taken: 1, pips: 20, allPips: 10 },
   });

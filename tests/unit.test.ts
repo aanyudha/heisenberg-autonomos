@@ -235,6 +235,35 @@ it("rejects minimum, margin, duplicate, stale, wide spread and invalid protectio
   expect(size(fixture(), initial(), 1, 2, 3, now).reason).toBe("stop");
   expect(size(fixture(), initial(), 1, 1, 1.103, now).reason).toBe("reward");
 });
+it("accepts a target exactly on 2R and refuses one tick less", () => {
+  const q = { ...fixture(), costFloor: 9 };
+  const tick = q.tick,
+    check = (bid: number, side: number, sl: number, short: number) => {
+      const p = { ...q, bid, ask: bid + 0.00003 },
+        entry = side === 1 ? p.ask : p.bid,
+        snap = (x: number) => Math.round(x / tick) * tick;
+      // Costs of 9 ticks on both sides: the reward must cover 2 x (SL + 9) + 9.
+      const tp = 2 * (sl + 9) + 9 - short;
+      return size(
+        p,
+        initial(),
+        side,
+        snap(entry - side * sl * tick),
+        snap(entry + side * tp * tick),
+        now,
+      ).reason;
+    };
+  // The live refusals of 2026-12-21 at 12:01 and 15:00 WIB.
+  expect(check(1.06787, -1, 139, 0)).toBeNull();
+  expect(check(1.06753, -1, 126, 0)).toBeNull();
+  for (let k = 0; k < 400; k++)
+    for (const side of [1, -1]) {
+      const bid = Math.round(106000 + k * 7) / 100000,
+        sl = 60 + (k % 190);
+      expect(check(bid, side, sl, 0)).toBeNull();
+      expect(check(bid, side, sl, 1)).toBe("reward");
+    }
+});
 it("paper entry, no widening, exit, no duplicate", () => {
   const a = initial(),
     q = fixture();

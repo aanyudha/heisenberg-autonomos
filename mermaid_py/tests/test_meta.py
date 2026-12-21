@@ -18,6 +18,7 @@ def rows(h1, step=3, seed=5):
         at = h1[i, 0] + HOUR
         win = rng.random() < 0.3
         out.append(dict(at=at, side=int(rng.choice((1, -1))), room=bool(rng.random() < 0.2), slPips=12.0, tpPips=30.0,
+                        roomPips=float(rng.uniform(-5, 60)), backPips=20.0,
                         exitAt=at + 5 * HOUR, exit="TP" if win else "SL", pips=29.2 if win else -12.8))
     return out
 
@@ -39,7 +40,8 @@ class Lessons(unittest.TestCase):
         self.tmp.cleanup()
 
     def write(self, r):
-        self.path.write_text(json.dumps(dict(version=1, strategy="trend", costs={}, signals=r)), encoding="utf-8")
+        self.path.write_text(json.dumps(dict(version=1, strategy="trend", costs={"spread": 0.5}, signals=r,
+                                             spreads=[dict(spread=1.0, signals=[dict(x, pips=x["pips"] - 0.5) for x in r])])), encoding="utf-8")
 
     def test_uses_only_closed_candles_and_mirrors_sell(self):
         from mermaid_py import meta
@@ -53,7 +55,7 @@ class Lessons(unittest.TestCase):
         later = {n: b.copy() for n, b in self.frames.items()}
         later["H1"][ds["idx"][k] + 1:, 1:5] *= 1.01
         other = meta.dataset(later, s, CFG)
-        sc = meta.Scaler(np.zeros(25), np.ones(25))
+        sc = meta.Scaler(np.zeros(21 + len(meta.TRADE)), np.ones(21 + len(meta.TRADE)))
         r = np.arange(k + 1)
         np.testing.assert_array_equal(meta._inputs(ds, r, sc, 32), meta._inputs(other, r, sc, 32))
         i = meta.features.NAMES.index("ret1")
@@ -77,9 +79,31 @@ class Lessons(unittest.TestCase):
             self.assertTrue(all(p["at"] > m["data"]["lastExit"] for p in seen))
         self.assertEqual(store.load(folder=meta.FOLDER)[3]["id"], m["id"])
 
+    def test_room_and_spread_lessons(self):
+        from mermaid_py import meta
+        r = self.rows[:3]
+        r[0].update(roomPips=12.0, room=False)
+        r[1].update(roomPips=45.0, room=True)
+        r[2].update(roomPips=-3.0, room=True)
+        self.write(r)
+        s = meta.read_signals()
+        ds = meta.dataset(self.frames, s, CFG)
+        col = {n: ds["trade"][:, k] for k, n in enumerate(meta.TRADE)}
+        np.testing.assert_allclose(col["room_ratio"], [0.4, 1.5, 2])
+        np.testing.assert_allclose(col["room_open"], [0, 0, 1])
+        np.testing.assert_allclose(col["spread_sl"], 0.5 / 12)
+        pool = meta.merge([ds, meta.dataset(self.frames, s["cases"][0], CFG)])
+        self.assertTrue((np.diff(pool["at"]) >= 0).all())
+        self.assertEqual(len(pool["y"]), 6)
+        got = {(x["group"], x["key"]): x["signals"] for x in meta.insights(s)}
+        self.assertEqual([got["room", k] for k in ("under50", "under100", "enough", "open")], [1, 0, 1, 1])
+        self.assertEqual([got["spread", k] for k in ("0.5", "1")], [3, 3])
+
     def test_rejects_bad_files(self):
         from mermaid_py import meta
         self.assertIsNone(meta.read_signals())
+        self.write([{k: v for k, v in self.rows[0].items() if k != "roomPips"}])
+        self.assertIsNone(meta.read_signals())  # file dari backtest versi lama
         bad = [dict(self.rows[0], exitAt=0)]
         self.write(bad)
         with self.assertRaises(ValueError):

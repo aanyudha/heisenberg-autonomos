@@ -5,6 +5,11 @@ Contoh latihnya adalah setiap sinyal A di histori beserta hasil akhirnya setelah
 termasuk sinyal yang ditolak demo karena ruang ke TP kurang (kolom room). Sumbernya
 data/backtests/signals.json yang ditulis backtest aplikasi.
 
+Pelajaran tambahan: berapa ruang ke support/resistance H1 dibanding yang dibutuhkan TP,
+arah BUY/SELL, dan spread. Histori tidak mencatat spread, jadi setiap sinyal latih juga
+diputar ulang dengan spread lain (0,2 dan 1,0 pip) supaya model belajar pengaruhnya.
+Ujian hanya memakai biaya pemilik.
+
 Arsitekturnya sama (4 layer); jumlah layer sengaja tidak ditambah karena datanya sedikit.
 Pembagian waktu, purge dan gerbang sama dengan model utama; pembandingnya adalah
 mengambil SEMUA sinyal. Mode shadow: tidak ada jalur order.
@@ -32,7 +37,8 @@ MIN_SIGNALS = 300
 FLIP = [features.NAMES.index(n) for n in
         ("ret1", "ret6", "body", "rsi", "ema20_dist", "ema50_dist", "d1_trend", "d1_ret5", "m5_mom")]
 UP, LOW = features.NAMES.index("upper_wick"), features.NAMES.index("lower_wick")
-TRADE = ("sl_atr", "tp_sl", "room", "side")
+TRADE = ("sl_atr", "tp_sl", "room", "side", "room_ratio", "room_atr", "room_open", "back_atr", "spread_sl")
+FIELDS = ("at", "side", "room", "roomPips", "backPips", "slPips", "tpPips", "exitAt", "pips")
 
 
 def signals_path() -> Path:
@@ -47,13 +53,22 @@ def read_signals(path: Path | None = None) -> dict | None:
     if raw.get("version") != 1 or raw.get("strategy") != "trend":
         raise ValueError("SIGNAL_SCHEMA")
     rows = raw["signals"]
-    s = {k: np.array([r[k] for r in rows], dtype=float) for k in ("at", "side", "room", "slPips", "tpPips", "exitAt", "pips")}
+    if any("roomPips" not in r for r in rows[:1]):
+        return None  # ditulis backtest versi lama: tunggu backtest berikutnya
+    s = _columns(rows, float((raw.get("costs") or {}).get("spread", 0.5)))
+    s["fingerprint"] = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()[:16]
+    s["costs"] = raw.get("costs")
+    s["cases"] = [_columns(c["signals"], float(c["spread"])) for c in raw.get("spreads", ())]
+    return s
+
+
+def _columns(rows: list, spread: float) -> dict:
+    s = {k: np.array([r[k] for r in rows], dtype=float) for k in FIELDS}
     n = len(rows)
+    s["spread"] = np.full(n, spread)
     if n and (not all(np.isfinite(v).all() for v in s.values()) or not np.isin(s["side"], (1, -1)).all()
               or (np.diff(s["at"]) <= 0).any() or (s["exitAt"] <= s["at"]).any() or (s["slPips"] <= 0).any()):
         raise ValueError("SIGNAL_VALUES")
-    s["fingerprint"] = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()[:16]
-    s["costs"] = raw.get("costs")
     return s
 
 
@@ -68,9 +83,37 @@ def dataset(frames: dict, s: dict, cfg: Config) -> dict:
     mirror = X.copy()
     mirror[:, FLIP] *= -1
     mirror[:, [UP, LOW]] = X[:, [LOW, UP]]
-    trade = np.column_stack([s["slPips"] * 1e-4 / np.maximum(atr[i], 1e-10), s["tpPips"] / s["slPips"], s["room"], s["side"]])
+    pip_atr = np.maximum(atr[i], 1e-10) * 1e4
+    is_open = s["roomPips"] <= 0  # harga sudah melewati level H1: tidak ada penghalang di depan
+    trade = np.column_stack([
+        s["slPips"] / pip_atr, s["tpPips"] / s["slPips"], s["room"], s["side"],
+        np.where(is_open, 2, np.clip(s["roomPips"] / s["tpPips"], 0, 2)),
+        np.where(is_open, 5, np.clip(s["roomPips"] / pip_atr, 0, 5)), is_open,
+        np.clip(s["backPips"] / pip_atr, -5, 10), s["spread"] / s["slPips"]])
     return dict(X=X, mirror=mirror, trade=trade, idx=i, at=s["at"], end=s["exitAt"], side=s["side"],
                 room=s["room"] > 0, pips=s["pips"], y=(s["pips"] > 0).astype(int))
+
+
+def merge(parts: list[dict]) -> dict:
+    """Gabung kasus biaya untuk LATIHAN, urut waktu supaya ekor validasi tetap kronologis."""
+    keys = ("trade", "idx", "at", "end", "side", "room", "pips", "y")
+    out = {k: np.concatenate([p[k] for p in parts]) for k in keys}
+    order = np.argsort(out["at"], kind="stable")
+    return dict({k: v[order] for k, v in out.items()}, X=parts[0]["X"], mirror=parts[0]["mirror"])
+
+
+def insights(s: dict) -> list[dict]:
+    """Ringkasan pelajaran yang dilihat model, setiap sinyal dinilai sendiri setelah biaya."""
+    ratio, is_open, p = s["roomPips"] / s["tpPips"], s["roomPips"] <= 0, s["pips"]
+
+    def row(group, key, x):
+        return dict(group=group, key=key, signals=int(len(x)), pf=_pf(x), win=float((x > 0).mean()) if len(x) else None)
+    out = [row("side", "BUY", p[s["side"] > 0]), row("side", "SELL", p[s["side"] < 0]),
+           row("room", "under50", p[~is_open & (ratio < 0.5)]),
+           row("room", "under100", p[~is_open & (ratio >= 0.5) & (s["room"] == 0)]),
+           row("room", "enough", p[~is_open & (s["room"] > 0)]), row("room", "open", p[is_open])]
+    cases = sorted((c for c in [s] + s["cases"] if len(c["pips"])), key=lambda c: c["spread"][0])
+    return out + [row("spread", f"{c['spread'][0]:g}", c["pips"]) for c in cases]
 
 
 def _inputs(ds: dict, rows: np.ndarray, scaler: Scaler, T: int) -> np.ndarray:
@@ -106,16 +149,16 @@ def score(take: np.ndarray, pips: np.ndarray) -> dict:
                 random_precision=float((pips > 0).mean()) if len(pips) else None, random_pf=_pf(pips))
 
 
-def _boost(ds, tr, te, scaler, T, seed):
+def _boost(pool, ds, tr, te, scaler, T, seed):
     try:
         from sklearn.ensemble import HistGradientBoostingClassifier
     except ImportError:
         return None
-    flat = lambda r: _inputs(ds, r, scaler, T)[:, -1, :]  # noqa: E731
+    flat = lambda d, r: _inputs(d, r, scaler, T)[:, -1, :]  # noqa: E731
     clf = HistGradientBoostingClassifier(max_iter=100, learning_rate=0.05, max_leaf_nodes=7, l2_regularization=1.0,
                                          class_weight="balanced", random_state=seed)
-    clf.fit(flat(tr), ds["y"][tr])
-    return clf.predict_proba(flat(te))[:, list(clf.classes_).index(1)] >= THRESHOLD
+    clf.fit(flat(pool, tr), pool["y"][tr])
+    return clf.predict_proba(flat(ds, te))[:, list(clf.classes_).index(1)] >= THRESHOLD
 
 
 def train(frames: dict, s: dict | None = None, cfg: Config | None = None, backend: str = "numpy", log=print) -> dict:
@@ -125,20 +168,23 @@ def train(frames: dict, s: dict | None = None, cfg: Config | None = None, backen
     if s is None:
         raise FileNotFoundError("NO_SIGNALS")
     ds = dataset(frames, s, cfg)
+    pool = merge([ds] + [dataset(frames, c, cfg) for c in s["cases"]])
     n, T = len(ds["y"]), cfg.model.seq_len
     if n < MIN_SIGNALS or len(np.unique(ds["y"])) < 2:
         raise ValueError("TOO_FEW_SIGNALS")
     log(f"[meta] {n} sinyal strategi A, {ds['y'].mean():.0%} untung, {int(ds['room'].sum())} lolos syarat ruang ke TP")
     folds = {}
     for k, sp in enumerate(evaluate.splits(n, ds["end"], ds["at"], cfg.eval.folds, cfg.eval.holdout)):
-        tr, te = sp["train"], sp["test"]
-        scaler = _scaler(ds, tr)
-        m = fit(_inputs(ds, tr, scaler, T), ds["y"][tr], cfg, backend, seed_offset=200 + k)
+        te = sp["test"]
+        # Semua kasus biaya dari sinyal yang selesai sebelum periode uji mulai.
+        tr = np.flatnonzero((pool["end"] < ds["at"][te[0]]) & (pool["at"] < ds["at"][te[0]]))
+        scaler = _scaler(pool, tr)
+        m = fit(_inputs(pool, tr, scaler, T), pool["y"][tr], cfg, backend, seed_offset=200 + k)
         take = predict_proba(m["params"], _inputs(ds, te, scaler, T), cfg.model)[:, 1] >= THRESHOLD
         row = dict(transformer=score(take, ds["pips"][te]), demo=score(take[ds["room"][te]], ds["pips"][te][ds["room"][te]]),
-                   train=int(len(tr)), test=int(len(te)), epochs=len(m["history"]),
+                   train=int(len(sp["train"])), test=int(len(te)), epochs=len(m["history"]),
                    start=int(ds["at"][te[0]]), end=int(ds["at"][te[-1]]))
-        b = _boost(ds, tr, te, scaler, T, cfg.train.seed)
+        b = _boost(pool, ds, tr, te, scaler, T, cfg.train.seed)
         if b is not None:
             row["boosting"] = score(b, ds["pips"][te])
         folds[sp["name"]] = row
@@ -147,15 +193,15 @@ def train(frames: dict, s: dict | None = None, cfg: Config | None = None, backen
             f"ambil semua PF {evaluate.fmt(r['random_pf'])}")
     verdict = evaluate.gate(folds, cfg)
     verdict["reasons"] = [r.replace("arah acak", "mengambil semua sinyal") for r in verdict["reasons"]]
-    rows = np.arange(n)
-    scaler = _scaler(ds, rows)
-    final = fit(_inputs(ds, rows, scaler, T), ds["y"], cfg, backend, seed_offset=299)
+    rows = np.arange(len(pool["y"]))
+    scaler = _scaler(pool, rows)
+    final = fit(_inputs(pool, rows, scaler, T), pool["y"], cfg, backend, seed_offset=299)
     m = store.save(final["params"], scaler, dict(
         version=1, kind="mermaid_py.meta", backend=backend, config=cfg.to_dict(), threshold=THRESHOLD,
         features=list(features.NAMES) + list(TRADE), parameters=count(final["params"]),
         data=dict(fingerprint=s["fingerprint"], signals=n, wins=int(ds["y"].sum()), room=int(ds["room"].sum()),
                   first=int(ds["at"][0]), last=int(ds["at"][-1]), lastExit=int(ds["end"].max())),
-        costs=s["costs"], folds=folds, gate=verdict, final=dict(history=final["history"], seconds=final["seconds"]),
+        costs=s["costs"], insights=insights(s), folds=folds, gate=verdict, final=dict(history=final["history"], seconds=final["seconds"]),
     ), FOLDER)
     log(f"[meta] model {m['id']} disimpan. Layak dipakai: {'YA' if verdict['eligible'] else 'TIDAK'}")
     return m

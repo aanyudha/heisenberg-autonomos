@@ -405,6 +405,27 @@ export function ShadowPanel({ s, en }: { s: Shadow | undefined; en: boolean }) {
 
 export type Lessons = ReturnType<typeof llmLessons>;
 
+function lessonName(x: { group: string; key: string }, en: boolean) {
+  if (x.group === "side") return tr(en, "Arah ", "Side ") + x.key;
+  if (x.group === "spread") return `Spread ${x.key} pip`;
+  const rooms: Record<string, [string, string]> = {
+    under50: [
+      "Ruang ke TP kurang dari setengah kebutuhan",
+      "Room to TP under half of what is needed",
+    ],
+    under100: [
+      "Ruang ke TP setengah sampai hampir cukup",
+      "Room to TP from half to nearly enough",
+    ],
+    enough: ["Ruang ke TP cukup", "Enough room to TP"],
+    open: [
+      "Sudah menembus support/resistance H1",
+      "Already beyond H1 support/resistance",
+    ],
+  };
+  return rooms[x.key]?.[en ? 1 : 0] ?? x.key;
+}
+
 export function LessonsPanel({ l, en }: { l: Lessons; en: boolean }) {
   const t = (x: string, y: string) => tr(en, x, y);
   const title = t(
@@ -465,6 +486,26 @@ export function LessonsPanel({ l, en }: { l: Lessons; en: boolean }) {
           }
         />
       </div>
+      {l.insights.length > 0 && (
+        <DataTable
+          caption={t(
+            "Yang dipelajari: semua sinyal, dinilai satu per satu setelah biaya",
+            "What it studied: every signal, judged one by one after costs",
+          )}
+          headers={[
+            t("Pelajaran", "Lesson"),
+            t("Sinyal", "Signals"),
+            t("Untung", "Profitable"),
+            "PF",
+          ]}
+          rows={l.insights.map((x) => [
+            lessonName(x, en),
+            x.signals,
+            pct(x.win),
+            n2(x.pf),
+          ])}
+        />
+      )}
       <DataTable
         caption={t(
           "Ujian pada periode yang tidak dilihat saat belajar, setelah biaya",

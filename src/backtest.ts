@@ -99,6 +99,9 @@ export type Signal = {
   at: number;
   side: number;
   room: boolean;
+  // Pips to the H1 level ahead (0 or less: already beyond it) and behind.
+  roomPips: number;
+  backPips: number;
   slPips: number;
   tpPips: number;
   exitAt: number;
@@ -234,6 +237,10 @@ export function run(
         at: now,
         side,
         room: realistic,
+        roomPips:
+          (((side === 1 ? s.resistance : s.support) - z.entry) * side) / PIP,
+        backPips:
+          ((z.entry - (side === 1 ? s.support : s.resistance)) * side) / PIP,
         slPips: Math.abs(z.entry - stop) / PIP,
         tpPips: Math.abs(target - z.entry) / PIP,
         exitAt,
@@ -515,6 +522,13 @@ export function backtest(
       created: result.created,
       costs: result.costs,
       signals: alone({ every: true }).signals,
+      // The same signals at other spreads. History has no recorded spread.
+      spreads: [0.2, 1]
+        .filter((x) => x !== costs.spread)
+        .map((spread) => ({
+          spread,
+          signals: alone({ every: true }, { spread }).signals,
+        })),
     });
     write("latest.json", result);
     report({
