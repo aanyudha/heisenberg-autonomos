@@ -8,6 +8,8 @@ import { Bridge, FeedError } from "../src/bridge.js";
 import { cadence, period } from "../src/feed.js";
 import { monitor } from "../src/feed-monitor.js";
 import { snap, later } from "./feed-fixture.js";
+import { mt5Health } from "../src/health.js";
+import { friendlyError } from "../web/utils.js";
 import { mkdtempSync, rmSync } from "node:fs";
 
 const original = cfg.mt5;
@@ -133,6 +135,53 @@ it("keeps broker, clock, chart, session, worker and heartbeat signals distinct",
     clock: false,
     reasons: ["CLOCK_DRIFT"],
   });
+});
+it("clears a stale broker disconnect when only the computer clock is wrong", async () => {
+  const { q, s, call, poll } = fixture();
+  const state = () =>
+    s.get<Record<string, unknown>>("inspection", {} as Record<string, unknown>);
+  await poll(q);
+  call.mockRejectedValueOnce(Error("TERMINAL_REQUIRED"));
+  await r.poll();
+  expect(state()).toMatchObject({ connected: false, terminal: false });
+  call.mockRejectedValueOnce(new FeedError("CLOCK_DRIFT", true, q.at, true));
+  await r.poll();
+  expect(state()).toMatchObject({
+    connected: true,
+    terminal: true,
+    identity: true,
+    reason: "CLOCK_DRIFT",
+  });
+  const h = mt5Health({
+    inspection: state(),
+    feed: r.feed.status(),
+    clockRecovery: s.get("clockRecovery", null),
+    control: "running",
+    analysis: null,
+    now: Date.now(),
+  } as unknown as Parameters<typeof mt5Health>[0]);
+  expect(h.components.brokerAuthentication.state).toBe("ok");
+  expect(h.components.clockSynchronization).toMatchObject({
+    state: "failed",
+    reason: "CLOCK_DRIFT",
+  });
+  // The wrong clock still blocks entries.
+  expect(s.get("clockBlocked", false)).toBe(true);
+  expect(r.connected).toBe(false);
+  // An unverified account never turns into a connected one.
+  s.set("inspection", { connected: false, terminal: false });
+  call.mockRejectedValueOnce(new FeedError("CLOCK_DRIFT", true, q.at, true));
+  await r.poll();
+  expect(state().connected).toBeUndefined();
+  call.mockRejectedValueOnce(Error("NOT_CONNECTED"));
+  await r.poll();
+  expect(state().connected).toBe(false);
+});
+it("names the computer clock and the Windows fix in both languages", () => {
+  expect(friendlyError("CLOCK_DRIFT", false).what).toContain("Jam laptop");
+  expect(friendlyError("CLOCK_DRIFT", false).next).toContain("Sync now");
+  expect(friendlyError("CLOCK_DRIFT", true).what).toContain("Computer clock");
+  expect(friendlyError("CLOCK_DRIFT", true).next).toContain("Sync now");
 });
 it("serializes slow polls, retries busy workers and ignores results after emergency stop", async () => {
   const { q, call } = fixture();

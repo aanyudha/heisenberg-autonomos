@@ -357,23 +357,29 @@ export function friendlyError(code: string | undefined | null, en: boolean) {
                     "Periksa layanan lokal. Sambungan dicoba ulang.",
                     "Check the local service. Reconnection is automatic.",
                   )
-                : known === "TERMINAL_REQUIRED"
+                : known === "CLOCK_DRIFT"
                   ? tr(
                       en,
-                      "Periksa jalur dan jumlah terminal MT5.",
-                      "Check the MT5 path and running terminal count.",
+                      "Buka Settings Windows, Time & language, Date & time, lalu tekan Sync now. Aplikasi memeriksa ulang sendiri dalam sekitar satu menit.",
+                      "Open Windows Settings, Time & language, Date & time, then press Sync now. The app rechecks by itself within about a minute.",
                     )
-                  : known === "STALE" || known === "SESSION"
+                  : known === "TERMINAL_REQUIRED"
                     ? tr(
                         en,
-                        "Tunggu sesi aktif dan tick baru.",
-                        "Wait for an open session and fresh tick.",
+                        "Periksa jalur dan jumlah terminal MT5.",
+                        "Check the MT5 path and running terminal count.",
                       )
-                    : tr(
-                        en,
-                        "Periksa diagnostik lokal, jam dan HAObserver.",
-                        "Check local diagnostics, clock and HAObserver.",
-                      );
+                    : known === "STALE" || known === "SESSION"
+                      ? tr(
+                          en,
+                          "Tunggu sesi aktif dan tick baru.",
+                          "Wait for an open session and fresh tick.",
+                        )
+                      : tr(
+                          en,
+                          "Periksa diagnostik lokal, jam dan HAObserver.",
+                          "Check local diagnostics, clock and HAObserver.",
+                        );
     return {
       what: label(known, en),
       why: label(known, en),

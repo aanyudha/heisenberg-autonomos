@@ -65,7 +65,10 @@ export const messages: Record<string, [string, string]> = {
     "Respons HAObserver tidak tersedia.",
     "HAObserver heartbeat missing.",
   ],
-  CLOCK_DRIFT: ["Jam pasar tidak sinkron.", "Market clock drift detected."],
+  CLOCK_DRIFT: [
+    "Jam laptop tidak cocok dengan jam MT5.",
+    "Computer clock does not match the MT5 clock.",
+  ],
   FUTURE: [
     "Waktu harga mendahului jam lokal.",
     "Quote timestamp is in the future.",

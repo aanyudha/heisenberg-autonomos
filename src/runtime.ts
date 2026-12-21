@@ -1190,6 +1190,14 @@ export class Runtime {
         const nextInspection: Record<string, unknown> = inspected?.inspection
           ? { ...inspected.inspection, observedAt: Date.now() }
           : { ...(previous ?? {}) };
+        // The worker re-verified the terminal and its broker link before it
+        // rejected the market evidence. Clear an older disconnected flag, but
+        // never claim a connection whose account identity was not recorded.
+        if (signal?.connected === true) {
+          nextInspection.terminal = true;
+          nextInspection.connected =
+            nextInspection.identity === true ? true : undefined;
+        }
         // Connection failures change only their own component. Market
         // evidence failures must not erase a healthy account or terminal.
         if (reasons.includes("NOT_CONNECTED")) nextInspection.connected = false;

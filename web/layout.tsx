@@ -811,7 +811,10 @@ export function GlobalHeader({
     ? h.components.terminalConnectivity.state === "ok"
     : !!state.terminalAvailable;
   const tickOk = h ? h.components.tickFreshness.state === "ok" : brokerOk;
-  const healthy = online && brokerOk && terminalOk && tickOk;
+  const clockWrong =
+    h?.components.clockSynchronization.state === "failed" &&
+    h.components.clockSynchronization.reason === "CLOCK_DRIFT";
+  const healthy = online && brokerOk && terminalOk && tickOk && !clockWrong;
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -863,13 +866,19 @@ export function GlobalHeader({
             {healthy
               ? tr(en, "Terhubung", "Connected")
               : online
-                ? !brokerOk && state.brokerConnected === false
-                  ? tr(en, "Broker terputus", "Broker disconnected")
-                  : brokerOk && !terminalOk
-                    ? tr(en, "Terminal tidak tersedia", "Terminal unavailable")
-                    : brokerOk && !tickOk
-                      ? tr(en, "Tick tidak terkini", "Tick not current")
-                      : tr(en, "Menunggu MT5", "Waiting for MT5")
+                ? clockWrong
+                  ? tr(en, "Jam laptop tidak cocok", "Computer clock mismatch")
+                  : !brokerOk && state.brokerConnected === false
+                    ? tr(en, "Broker terputus", "Broker disconnected")
+                    : brokerOk && !terminalOk
+                      ? tr(
+                          en,
+                          "Terminal tidak tersedia",
+                          "Terminal unavailable",
+                        )
+                      : brokerOk && !tickOk
+                        ? tr(en, "Tick tidak terkini", "Tick not current")
+                        : tr(en, "Menunggu MT5", "Waiting for MT5")
                 : tr(en, "Layanan lokal putus", "Local service offline")}
           </StatusBadge>
         </div>
@@ -878,11 +887,13 @@ export function GlobalHeader({
             ? tr(en, "Lokal terputus", "Local offline")
             : healthy
               ? "MT5 • " + tr(en, "Aktif", "Online")
-              : !brokerOk && state.brokerConnected === false
-                ? "MT5 • " + tr(en, "Terputus", "Offline")
-                : brokerOk
-                  ? "MT5 • " + tr(en, "Sebagian", "Partial")
-                  : "MT5 • —"}
+              : clockWrong
+                ? "MT5 • " + tr(en, "Cek jam", "Check clock")
+                : !brokerOk && state.brokerConnected === false
+                  ? "MT5 • " + tr(en, "Terputus", "Offline")
+                  : brokerOk
+                    ? "MT5 • " + tr(en, "Sebagian", "Partial")
+                    : "MT5 • —"}
         </span>
         <SafetyControls state={state} en={en} act={act} />
         <button
