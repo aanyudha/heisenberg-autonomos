@@ -185,6 +185,7 @@ import type { Settings, HistoryEvidence } from "./costs.js";
 import type { Snapshot } from "./analysis.js";
 import { llmStatus } from "./llm.js";
 import { backtestStatus } from "./backtest.js";
+import { startBacktest, stopBacktest } from "./backtest-run.js";
 app.get("/api/costs", () => view(s));
 app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
   "/api/costs",
@@ -241,6 +242,14 @@ app.get("/api/mermaid/status", () => summary(s));
 app.get("/api/llm/status", () => llmStatus());
 // Read-only: results of a backtest that runs in its own process.
 app.get("/api/backtest/status", () => backtestStatus());
+app.post(
+  "/api/backtest/run",
+  { config: { rateLimit: { max: 10, timeWindow: 60000 } } },
+  (_, res) =>
+    startBacktest()
+      ? res.code(202).send({ ok: true })
+      : res.code(409).send({ error: "Backtest already running" }),
+);
 app.get("/api/mermaid/jobs", () =>
   s.db
     .prepare("SELECT body FROM mermaid_jobs ORDER BY start DESC LIMIT 20")
@@ -570,6 +579,7 @@ app.post<{ Body: { action: string; value?: string } }>(
 await app.listen({ host: "127.0.0.1", port: cfg.port });
 runtime.start();
 async function shutdown() {
+  stopBacktest();
   runtime.stop();
   mermaid.stop();
   await runtime.maintenance;

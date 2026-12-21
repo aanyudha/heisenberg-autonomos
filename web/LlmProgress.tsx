@@ -1,3 +1,4 @@
+import type { llmLessons } from "../src/llm.js";
 import React from "react";
 import {
   Section,
@@ -398,6 +399,105 @@ export function ShadowPanel({ s, en }: { s: Shadow | undefined; en: boolean }) {
           />
         </>
       )}
+    </Section>
+  );
+}
+
+export type Lessons = ReturnType<typeof llmLessons>;
+
+export function LessonsPanel({ l, en }: { l: Lessons; en: boolean }) {
+  const t = (x: string, y: string) => tr(en, x, y);
+  const title = t(
+    "Pelajaran dari backtest strategi A",
+    "Lessons from the strategy A backtest",
+  );
+  if (!l)
+    return (
+      <Section title={title}>
+        <EmptyState
+          title={t("Belum ada pelajaran", "No lessons yet")}
+          detail={t(
+            "Jalankan backtest di Laporan, Backtesting. Mermaid mempelajari hasilnya sendiri saat proses serve berjalan.",
+            "Run the backtest in Reports, Backtesting. Mermaid studies the result by itself while serve is running.",
+          )}
+        />
+      </Section>
+    );
+  return (
+    <Section
+      title={title}
+      subtitle={t(
+        "Mermaid belajar sinyal strategi A mana yang layak diambil dan mana yang sebaiknya dilewati. Hanya bayangan, tidak memengaruhi order.",
+        "Mermaid learns which strategy A signals are worth taking and which to skip. Shadow only, no effect on orders.",
+      )}
+      action={
+        <StatusBadge tone={l.gate.eligible ? "success" : "warning"}>
+          {l.gate.eligible
+            ? t("Lolos ujian (tetap bayangan)", "Passed (still shadow)")
+            : t("Belum lolos ujian", "Not passed yet")}
+        </StatusBadge>
+      }
+    >
+      <div className="metric-grid">
+        <MetricCard
+          label={t("Sinyal dipelajari", "Signals studied")}
+          value={l.data.signals.toLocaleString()}
+          sub={
+            pct(l.data.wins / l.data.signals) +
+            t(" berakhir untung", " ended in profit")
+          }
+        />
+        <MetricCard
+          label={t("Model", "Model")}
+          value={`${l.layers ?? "—"} layer`}
+          sub={utcTime(l.created)}
+        />
+        <MetricCard
+          label={t("Diuji pada sinyal baru", "Tested on new signals")}
+          value={String(l.later.signals)}
+          sub={
+            l.later.signals
+              ? t(
+                  `diambil ${l.later.taken}: ${l.later.pips.toFixed(1)} pip, semua: ${l.later.allPips.toFixed(1)} pip`,
+                  `took ${l.later.taken}: ${l.later.pips.toFixed(1)} pips, all: ${l.later.allPips.toFixed(1)} pips`,
+                )
+              : t("menunggu sinyal berikutnya", "waiting for the next signals")
+          }
+        />
+      </div>
+      <DataTable
+        caption={t(
+          "Ujian pada periode yang tidak dilihat saat belajar, setelah biaya",
+          "Tests on periods not seen while learning, after costs",
+        )}
+        headers={[
+          t("Ujian", "Test"),
+          t("Periode", "Period"),
+          t("Diambil", "Taken"),
+          t("PF pilihan Mermaid", "PF of Mermaid's picks"),
+          t("PF bila semua diambil", "PF taking all"),
+        ]}
+        rows={l.folds.map((f) => [
+          f.name,
+          `${utcTime(f.start).slice(0, 10)} – ${utcTime(f.end).slice(0, 10)}`,
+          `${f.taken} / ${f.signals}`,
+          n2(f.pf),
+          n2(f.allPf),
+        ])}
+      />
+      {!l.gate.eligible && (
+        <ul>
+          {l.gate.reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small">
+        {t(
+          "Sinyal yang berurutan sering berasal dari pergerakan harga yang sama, jadi jumlah pelajaran yang benar-benar berbeda lebih sedikit.",
+          "Consecutive signals often come from the same price move, so there are fewer truly different lessons.",
+        )}
+      </p>
     </Section>
   );
 }

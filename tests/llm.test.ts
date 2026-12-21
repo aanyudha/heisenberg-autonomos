@@ -204,3 +204,39 @@ it("reports runner activity, versions, shadow outcomes and an honest readiness",
   expect(sh.randomPrecision).toBe(0.5);
   expect(sh.recent[0].decisionTime).toBe(3);
 });
+
+it("summarises the strategy A lessons without an authority field", async () => {
+  const { llmLessons } = await import("../src/llm.js");
+  const meta = join(root, "mermaid_py", "meta");
+  expect(llmLessons()).toBeNull();
+  mkdirSync(meta, { recursive: true });
+  writeFileSync(join(meta, "latest.json"), '{"id":"abcdef012345"}');
+  writeFileSync(
+    join(meta, "abcdef012345.json"),
+    JSON.stringify({
+      created: 1,
+      data: { signals: 400, wins: 100, room: 40, first: 1, last: 2 },
+      config: { model: { n_layers: 4 } },
+      gate: { eligible: false, reasons: ["x"] },
+      folds: {
+        wf1: {
+          start: 1,
+          end: 2,
+          transformer: { signals: 80, trades: 20, pf: 0.5, random_pf: 0.9 },
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(root, "mermaid_py", "meta-predictions.json"),
+    JSON.stringify([
+      { take: true, pips: 20 },
+      { take: false, pips: -10 },
+    ]),
+  );
+  expect(llmLessons()).toMatchObject({
+    layers: 4,
+    folds: [{ name: "wf1", taken: 20, signals: 80, pf: 0.5, allPf: 0.9 }],
+    later: { signals: 2, taken: 1, pips: 20, allPips: 10 },
+  });
+});

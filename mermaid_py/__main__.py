@@ -3,6 +3,7 @@
     python -m mermaid_py doctor
     python -m mermaid_py train   --source synthetic|history|import [--path F] [--backend numpy|torch] [--epochs N]
     python -m mermaid_py signal  --source history
+    python -m mermaid_py meta    --source history   (pelajaran dari backtest strategi A)
     python -m mermaid_py serve   --source history [--port 8765]
 """
 from __future__ import annotations
@@ -13,7 +14,7 @@ import platform
 import sys
 from dataclasses import replace
 
-from . import data, nn_torch, pipeline
+from . import data, meta, nn_torch, pipeline
 from .config import ROOT, Config, data_dir
 from .nn_numpy import count, init_params
 from .features import NAMES
@@ -43,10 +44,12 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="mermaid_py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor")
-    for name in ("train", "signal", "serve"):
+    for name in ("train", "signal", "serve", "meta"):
         p = sub.add_parser(name)
         p.add_argument("--source", default="history", choices=("synthetic", "history", "import"))
         p.add_argument("--path")
+        if name == "meta":
+            p.add_argument("--backend", default="torch" if nn_torch.available() else "numpy", choices=("numpy", "torch"))
         if name == "train":
             p.add_argument("--backend", default="torch" if nn_torch.available() else "numpy", choices=("numpy", "torch"))
             p.add_argument("--epochs", type=int)
@@ -66,6 +69,10 @@ def main(argv=None) -> int:
             cfg = replace(cfg, train=replace(cfg.train, epochs=a.epochs))
         m = pipeline.train(a.source, a.path, cfg, a.backend)
         print(json.dumps(dict(id=m["id"], gate=m["gate"], boosting_gate=m["boosting_gate"]), indent=2))
+        return 0
+    if a.cmd == "meta":
+        m = meta.train(data.load(a.source, a.path), backend=a.backend)
+        print(json.dumps(dict(id=m["id"], gate=m["gate"]), indent=2))
         return 0
     if a.cmd == "signal":
         print(json.dumps(pipeline.signal(data.load(a.source, a.path)), indent=2))

@@ -10,6 +10,8 @@ import {
 import { tr, utcTime } from "./utils.js";
 import {
   ActivityPanel,
+  LessonsPanel,
+  type Lessons,
   ReadinessPanel,
   ShadowPanel,
   VersionsPanel,
@@ -57,6 +59,7 @@ type Status = {
   readiness?: Readiness;
   versions?: Version[];
   shadow?: Shadow;
+  lessons?: Lessons;
   model: null | {
     id: string;
     created?: number;
@@ -262,6 +265,7 @@ export function LlmMonitor({ en }: { en: boolean }) {
 
       <ActivityPanel a={s?.activity ?? null} en={en} />
       <ReadinessPanel r={s?.readiness ?? null} en={en} />
+      <LessonsPanel l={s?.lessons ?? null} en={en} />
 
       <Section
         title={tr(en, "Sinyal bayangan terbaru", "Latest shadow signal")}

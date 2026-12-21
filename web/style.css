@@ -2262,3 +2262,16 @@ html {
   height: 14px;
   accent-color: #2fc98f;
 }
+.run-report {
+  display: grid;
+  gap: 8px;
+}
+.run-report p {
+  margin: 0;
+}
+.run-status .run-warn {
+  padding: 8px 12px;
+  border-left: 3px solid #f5b942;
+  background: rgba(245, 185, 66, 0.12);
+  color: #f5b942;
+}

@@ -115,3 +115,6 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] `npm run backtest:trend`: separate read-only process that replays H1/M15 decisions with the live analyse, align, candidate and size functions, M5 exits (stop first), owner costs, progress and results under ignored data/backtests. Monitor in Laporan → Backtesting via GET /api/backtest/status. 4 synthetic tests plus the browser check.
 - [x] First run 2026-04-20 to 2026-12-21: 68 trades, PF 0.95, no evidence of an edge over a random side.
 - [ ] Owner: open the monitor after the next app restart; more history before judging the strategy.
+
+- [x] Run the strategy A backtest from Laporan → Backtesting, information-only report card on the autonomous panel, and shadow lessons for Large Language Mermaid (`mermaid_py/meta.py`, 4 layers kept). First lessons model not eligible.
+- [ ] Owner: restart the app and `serve`, then review forward results on signals newer than the lessons model.

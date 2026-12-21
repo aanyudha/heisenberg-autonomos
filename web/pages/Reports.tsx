@@ -208,21 +208,31 @@ export function ReportsPage({
   );
 
   if (sub === "backtesting") {
-    const events = state.events.filter((e) => e.kind === "experiment");
+    // Newest run of each source only: repeated runs of one snapshot are equal.
+    const events = state.events
+      .filter((e) => e.kind === "experiment")
+      .filter(
+        (e, i, all) =>
+          all.findIndex((x) => x.body.source === e.body.source) === i,
+      );
     return (
       <div className="page">
         <BacktestMonitor en={en} />
         <Section
-          title={tr(en, "Backtesting", "Backtesting")}
+          title={tr(
+            en,
+            "Tes lama: 4 rumus sederhana di M5",
+            "Older test: 4 simple M5 formulas",
+          )}
           subtitle={tr(
             en,
-            "Simulasi historis dan eksperimen sintetis. Hasil sintetis selalu dilabeli dan tidak dicampur dengan hasil broker.",
-            "Historical simulation and synthetic experiments. Synthetic results are always labeled and never mixed with broker results.",
+            "Bukan strategi yang dipakai demo. Hanya memakai sekitar 2 hari candle M5 terakhir dan modal simulasi 10.000 USD, jadi angkanya tidak bisa dibandingkan dengan backtest di atas.",
+            "Not the strategy the demo uses. It covers only about the last 2 days of M5 candles with 10,000 USD of simulated capital, so its figures cannot be compared with the backtest above.",
           )}
         >
           <div className="inline-actions">
             <button type="button" onClick={() => void act("backtest")}>
-              {tr(en, "Backtest M5", "Backtest M5")}
+              {tr(en, "Jalankan tes lama M5", "Run the older M5 test")}
             </button>
             <button type="button" onClick={() => void act("synthetic")}>
               {tr(en, "Simulasi sintetis", "Synthetic replay")}
@@ -231,8 +241,8 @@ export function ReportsPage({
           <StatusBadge tone="warning">
             {tr(
               en,
-              "Simulasi · bukan hasil nyata",
-              "Simulation · not real results",
+              "Tes berbeda · bukan strategi demo",
+              "Different test · not the demo strategy",
             )}
           </StatusBadge>
           {events.length === 0 ? (
@@ -254,7 +264,10 @@ export function ReportsPage({
               return (
                 <article key={event.id}>
                   <h3>
-                    {String(event.body.source ?? "—")} · {localTime(event.at)}
+                    {event.body.source === "synthetic"
+                      ? tr(en, "Data buatan", "Synthetic data")
+                      : tr(en, "Candle M5 terakhir", "Latest M5 candles")}{" "}
+                    · {localTime(event.at)}
                   </h3>
                   <p>
                     {tr(en, "Hasil periode uji", "Test period results")} ·{" "}

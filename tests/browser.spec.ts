@@ -295,6 +295,7 @@ test("Mermaid observer · synthetic lifecycle", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByText("Belum ada model")).toBeVisible();
   await expect(page.getByText("API shadow tidak berjalan")).toBeVisible();
+  await expect(page.getByText("Belum ada pelajaran")).toBeVisible();
   await page.screenshot({
     path: "data/browser-" + process.env.HA_RUN_ID + "/llm-monitor.png",
     fullPage: true,
@@ -853,6 +854,7 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
   );
   await page.goto("/#/reports/backtesting");
   const monitor = page.locator(".backtest-monitor");
+  await expect(monitor.getByRole("button")).toBeDisabled();
   await expect(monitor).toContainText("43%");
   await expect(monitor).toContainText("Running");
   await monitor.screenshot({ path: dir + "/backtest-running.png" });
@@ -861,6 +863,13 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
   await expect(monitor).toContainText("Not enough room to TP");
   await monitor.screenshot({ path: dir + "/backtest-done.png" });
   await page.setViewportSize({ width: 360, height: 800 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await page.goto("/#/trading/autonomous");
+  const report = page.locator(".run-report");
+  await expect(report).toContainText("0.95");
+  await expect(report).toContainText("below 1");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);

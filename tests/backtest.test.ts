@@ -1,7 +1,8 @@
 import { it, expect, beforeAll } from "vitest";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { backtest, backtestStatus, run } from "../src/backtest.js";
+import { startBacktest } from "../src/backtest-run.js";
 import { root } from "../src/config.js";
 import type { Bar } from "../src/engine.js";
 
@@ -69,6 +70,17 @@ it("holds one position at a time and charges costs on both outcomes", () => {
     }
   }
 });
+it("collects every signal, also the refused ones, as lessons", () => {
+  const s = run(data, { ...options, room: true, every: true }).signals;
+  const taken = run(data, { ...options, room: true }).trades;
+  expect(s.length).toBeGreaterThan(taken.length);
+  expect(s.some((x) => !x.room)).toBe(true);
+  for (const t of taken.filter((x) => x.exit !== "END")) {
+    const x = s.find((y) => y.at === t.at)!;
+    expect(x.room).toBe(true);
+    expect(x.pips).toBeCloseTo(t.pips, 9);
+  }
+});
 it("stops for good at three straight losses when limits are kept", () => {
   const r = run(data, { ...options, limits: true });
   if (r.halted?.why === "streak")
@@ -92,4 +104,28 @@ it("publishes progress and a result, and reports a dead run", () => {
     state: "error",
     error: "INTERRUPTED",
   });
+});
+
+it("runs one child at a time without provider settings", async () => {
+  const dir = join(root, "backtests"),
+    entry = join(dir, "child.mjs");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    entry,
+    `import { writeFileSync } from "node:fs";
+     writeFileSync(${JSON.stringify(join(dir, "env.json"))}, JSON.stringify(Object.keys(process.env)));
+     setTimeout(() => process.exit(1), 300);`,
+  );
+  process.env.SYNTHETIC_SECRET = "x";
+  expect(startBacktest(entry)).toBe(true);
+  expect(startBacktest(entry)).toBe(false);
+  expect(backtestStatus().status?.state).toBe("running");
+  // A child that dies is reported at once instead of staying at 0%.
+  await expect
+    .poll(() => backtestStatus().status?.state, { timeout: 10000 })
+    .toBe("error");
+  delete process.env.SYNTHETIC_SECRET;
+  expect(readFileSync(join(dir, "env.json"), "utf8")).not.toContain(
+    "SYNTHETIC_SECRET",
+  );
 });

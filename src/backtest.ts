@@ -37,6 +37,7 @@ type Costs = {
   swapShort: number;
 };
 export function load() {
+  if (!existsSync(join(ml.data, "history.db"))) throw Error("NO_HISTORY");
   const db = new Database(join(ml.data, "history.db"), { readonly: true });
   const offset = db
     .prepare("SELECT offsetMs FROM projection WHERE id=1")
@@ -92,10 +93,23 @@ export type Trade = {
   usd: number;
   volume: number;
 };
+// One strategy A signal and how it ended after costs. "room" tells whether the
+// demo's sixth condition passed, so refused signals are lessons too.
+export type Signal = {
+  at: number;
+  side: number;
+  room: boolean;
+  slPips: number;
+  tpPips: number;
+  exitAt: number;
+  exit: "SL" | "TP";
+  pips: number;
+};
 export type Options = {
   costs: Costs;
   limits: boolean; // keep the permanent stops (3 losses, 5% drawdown)
   room: boolean; // keep the room-to-TP filter
+  every?: boolean; // judge each signal on its own, as Mermaid's lessons
 };
 type Data = { M5: Bar[]; M15: Bar[]; H1: Bar[] };
 export function run(
@@ -138,6 +152,7 @@ export function run(
     c.commission / 10 -
     (side === 1 ? c.swapLong : c.swapShort) * hours;
   const trades: Trade[] = [],
+    signals: Signal[] = [],
     log: Record<string, unknown>[] = [],
     funnel: Record<string, number> = {},
     sole: Record<string, number> = {},
@@ -207,6 +222,26 @@ export function run(
     const eligible = alignedSignal(s, t) !== 0;
     if (eligible !== !bad.some((k) => k !== "room"))
       throw Error("condition mismatch");
+    if (o.every) {
+      if (!eligible || !plan.order) continue;
+      const { stop, target, realistic } = plan.order,
+        z = size(q, initial(3005.12), side, stop, target, now);
+      if (z.reason) continue;
+      const x = exitOf(i, side, stop, target);
+      if (x.exit === "END") continue;
+      const exitAt = d.M5[x.i][0] + M5;
+      signals.push({
+        at: now,
+        side,
+        room: realistic,
+        slPips: Math.abs(z.entry - stop) / PIP,
+        tpPips: Math.abs(target - z.entry) / PIP,
+        exitAt,
+        exit: x.exit,
+        pips: net(side, z.entry, x.price, (exitAt - now) / H1),
+      });
+      continue;
+    }
     if (first === "room" && !o.room) first = "";
     if (!first && plan.order) {
       const { stop, target } = plan.order,
@@ -257,6 +292,7 @@ export function run(
   }
   return {
     trades,
+    signals,
     funnel,
     sole,
     fails,
@@ -361,6 +397,7 @@ type Progress = {
   live?: ReturnType<typeof stats>;
   error?: string;
 };
+export const publish = (p: Progress) => write("status.json", p);
 export function backtest(
   notify: (p: Progress) => void = () => {},
   source: { data: Data; costs: Costs } | null = null,
@@ -471,6 +508,14 @@ export function backtest(
       variants: { noRoom, spread02: cheap, spread10: dear },
       trades: T.slice(-500),
     };
+    // Every signal, also the refused ones, for Large Language Mermaid.
+    write("signals.json", {
+      version: 1,
+      strategy: "trend",
+      created: result.created,
+      costs: result.costs,
+      signals: alone({ every: true }).signals,
+    });
     write("latest.json", result);
     report({
       state: "done",

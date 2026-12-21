@@ -12,19 +12,19 @@ import numpy as np
 from .config import data_dir
 
 
-def models_dir() -> Path:
-    d = data_dir() / "models"
+def models_dir(folder: str = "models") -> Path:
+    d = data_dir() / folder
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
-def save(params: dict, scaler, manifest: dict) -> dict:
+def save(params: dict, scaler, manifest: dict, folder: str = "models") -> dict:
     buf = io.BytesIO()
     np.savez(buf, **{f"p:{k}": v for k, v in params.items()}, **{"s:mean": scaler.mean, "s:std": scaler.std})
     blob = buf.getvalue()
     sha = hashlib.sha256(blob).hexdigest()
     mid = sha[:12]
-    d = models_dir()
+    d = models_dir(folder)
     (d / f"{mid}.npz").write_bytes(blob)
     manifest = dict(manifest, id=mid, sha256=sha, created=int(time.time() * 1000))
     (d / f"{mid}.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -32,8 +32,8 @@ def save(params: dict, scaler, manifest: dict) -> dict:
     return manifest
 
 
-def load(mid: str | None = None) -> tuple[dict, np.ndarray, np.ndarray, dict]:
-    d = models_dir()
+def load(mid: str | None = None, folder: str = "models") -> tuple[dict, np.ndarray, np.ndarray, dict]:
+    d = models_dir(folder)
     if mid is None:
         latest = d / "latest.json"
         if not latest.is_file():

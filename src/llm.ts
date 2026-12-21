@@ -270,6 +270,62 @@ export function llmReadiness(m: ReturnType<typeof llmManifest>) {
   };
 }
 
+// Lessons from the strategy A backtest: which trend signals look worth taking.
+export function llmLessons() {
+  const dir = join(base(), "meta");
+  const id = readJson(join(dir, "latest.json"), 1024)?.id;
+  if (typeof id !== "string" || !/^[a-f0-9]{12}$/.test(id)) return null;
+  const m = readJson(join(dir, id + ".json"));
+  if (!m) return null;
+  const later = (() => {
+    try {
+      const f = join(base(), "meta-predictions.json");
+      if (!existsSync(f) || statSync(f).size > 5_000_000) return [];
+      return JSON.parse(readFileSync(f, "utf8")) as {
+        take: boolean;
+        pips: number;
+      }[];
+    } catch {
+      return [];
+    }
+  })();
+  const taken = later.filter((p) => p.take);
+  const folds = (m.folds ?? {}) as Record<
+    string,
+    { start: number; end: number; transformer: Metrics & { signals: number } }
+  >;
+  return {
+    id,
+    created: Number(m.created),
+    data: m.data as {
+      signals: number;
+      wins: number;
+      room: number;
+      first: number;
+      last: number;
+    },
+    layers: ((m.config as Json | undefined)?.model as Json | undefined)
+      ?.n_layers,
+    gate: m.gate as { eligible: boolean; reasons: string[] },
+    folds: Object.entries(folds).map(([name, f]) => ({
+      name,
+      start: f.start,
+      end: f.end,
+      signals: f.transformer.signals,
+      taken: f.transformer.trades ?? 0,
+      pf: f.transformer.pf ?? null,
+      allPf: (f.transformer as { random_pf?: number | null }).random_pf ?? null,
+    })),
+    // Signals that appeared only after the judging version was trained.
+    later: {
+      signals: later.length,
+      taken: taken.length,
+      pips: taken.reduce((a, p) => a + p.pips, 0),
+      allPips: later.reduce((a, p) => a + p.pips, 0),
+    },
+  };
+}
+
 export async function llmStatus() {
   const health = await api("/health", 1500);
   const signal = health ? await api("/signal", 15000) : undefined;
@@ -284,6 +340,7 @@ export async function llmStatus() {
     readiness: llmReadiness(model ?? undefined),
     versions: llmVersions(),
     shadow: llmShadow(),
+    lessons: llmLessons(),
     signal: signal ?? null,
     checked: Date.now(),
   };

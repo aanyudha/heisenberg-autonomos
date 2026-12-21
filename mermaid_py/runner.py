@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import data, features, labels, pipeline, store
+from . import data, features, labels, meta, pipeline, store
 from .config import CLASSES, HOUR, Config, Costs, LabelConfig, data_dir
 
 STAGES = ["wf1", "wf2", "wf3", "wf4", "holdout", "final"]
@@ -175,6 +175,32 @@ class Runner:
         self.set(lastTraining=dict(model=m["id"], started=started, finished=int(time.time() * 1000),
                                    eligible=m["gate"]["eligible"], reason=why), progress=None)
 
+    # ---------- pelajaran dari backtest strategi A ----------
+    def learn_signals(self, frames: dict) -> bool:
+        """Latih model meta bila backtest membawa sinyal baru; nilai model lama lebih dulu."""
+        s = meta.read_signals()
+        if s is None or len(s["at"]) < meta.MIN_SIGNALS:
+            return False
+        try:
+            old = store.load(folder=meta.FOLDER)[3]
+        except FileNotFoundError:
+            old = None
+        if old:
+            if old["data"]["fingerprint"] == s["fingerprint"]:
+                return False
+            path = data_dir() / "meta-predictions.json"
+            seen = _read(path, [])
+            known = {(p["model"], p["at"]) for p in seen}
+            new = [p for p in meta.judge(frames, s) if (p["model"], p["at"]) not in known]
+            if new:
+                _write(path, (seen + new)[-MAX_PREDICTIONS:])
+            if time.time() * 1000 - old["created"] < self.retrain_hours * HOUR:
+                return False
+        self.set(state="training", detail="belajar dari sinyal backtest strategi A", progress=None,
+                 started=int(time.time() * 1000))
+        meta.train(frames, s, backend=self.backend, log=lambda line: self.set(detail=line))
+        return True
+
     # ---------- siklus ----------
     def step(self) -> None:
         frames = data.load(self.source, self.path)
@@ -193,6 +219,11 @@ class Runner:
                 self.predict_new(frames, store.load()[3])
             else:
                 self.set(waitReason=why)
+            try:
+                self.learn_signals(frames)
+                self.set(metaError=None)
+            except Exception as e:  # noqa: BLE001 - model utama tetap jalan
+                self.set(metaError=str(e)[:200])
         self.set(state="idle", detail="menunggu candle H1 berikutnya", progress=None)
 
     def loop(self) -> None:

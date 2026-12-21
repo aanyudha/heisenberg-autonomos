@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { backtestStatus } from "../src/backtest.js";
 import {
   Section,
@@ -9,45 +9,62 @@ import {
 } from "./ui.js";
 import { tr, fixed, localTime, clockTime } from "./utils.js";
 
-// Read-only view of `npm run backtest:trend`, which runs in its own process.
+// Runs and shows the strategy A backtest, which has its own process.
 type View = ReturnType<typeof backtestStatus>;
 type Stats = NonNullable<View["result"]>["summary"];
 const n = (v: number | null | undefined, d = 2) =>
   v === null || v === undefined ? "—" : fixed(v === 0 ? 0 : v, d);
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const command = "npm run backtest:trend";
 
 export function BacktestMonitor({ en }: { en: boolean }) {
   const t = (id: string, eng: string) => tr(en, id, eng);
   const [view, setView] = useState<View | null>(null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let done = false,
-      timer: number | undefined;
-    async function poll() {
-      let next = 3000;
-      try {
-        const res = await fetch("/api/backtest/status");
-        if (!res.ok) throw Error();
-        const body = (await res.json()) as View;
-        if (body.status?.state === "running") next = 500;
-        if (!done) {
-          setView(body);
-          setFailed(false);
-        }
-      } catch {
-        if (!done) setFailed(true);
-      }
-      if (!done) timer = window.setTimeout(poll, next);
+  const [starting, setStarting] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const alive = useRef(true);
+  const poll = useCallback(async () => {
+    window.clearTimeout(timer.current);
+    let next = 3000;
+    try {
+      const res = await fetch("/api/backtest/status");
+      if (!res.ok) throw Error();
+      const body = (await res.json()) as View;
+      if (body.status?.state === "running") next = 500;
+      if (!alive.current) return;
+      setView(body);
+      setFailed(false);
+    } catch {
+      if (!alive.current) return;
+      setFailed(true);
     }
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void poll(), next);
+  }, []);
+  useEffect(() => {
+    alive.current = true;
     void poll();
     return () => {
-      done = true;
-      window.clearTimeout(timer);
+      alive.current = false;
+      window.clearTimeout(timer.current);
     };
-  }, []);
+  }, [poll]);
+  async function start() {
+    setStarting(true);
+    setRefused(false);
+    try {
+      const res = await fetch("/api/backtest/run", { method: "POST" });
+      if (!res.ok && res.status !== 409) throw Error();
+    } catch {
+      setRefused(true);
+    }
+    await poll();
+    setStarting(false);
+  }
   const s = view?.status,
     r = view?.result;
+  const busy = starting || s?.state === "running";
   const stages = {
     load: t("Membaca data histori", "Reading history"),
     main: t(
@@ -114,10 +131,15 @@ export function BacktestMonitor({ en }: { en: boolean }) {
             <p className="warn">
               {s.error === "INTERRUPTED"
                 ? t(
-                    "Proses berhenti sebelum selesai. Jalankan lagi.",
-                    "The process stopped early. Run it again.",
+                    "Proses berhenti sebelum selesai. Tekan tombol untuk mengulang.",
+                    "The process stopped early. Press the button to run it again.",
                   )
-                : s.error}
+                : s.error === "NO_HISTORY"
+                  ? t(
+                      "Data histori belum ada. Unduh dulu di Mermaid Logic, Data & Indikator.",
+                      "No price history yet. Download it first in Mermaid Logic, Data & Indicators.",
+                    )
+                  : s.error}
             </p>
           ) : (
             <p>
@@ -135,21 +157,44 @@ export function BacktestMonitor({ en }: { en: boolean }) {
           )}
         </div>
       )}
-      <p className="muted small">
-        {t(
-          "Jalankan dari jendela PowerShell lain: ",
-          "Run from another PowerShell window: ",
-        )}
-        <code>{command}</code>
-      </p>
-      {!r ? (
-        <EmptyState
-          title={t("Belum ada hasil backtest", "No backtest result yet")}
-          detail={t(
-            "Jalankan perintah di atas. Kemajuannya muncul di sini.",
-            "Run the command above. Its progress appears here.",
+      <div className="inline-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          onClick={() => void start()}
+        >
+          {busy
+            ? t("Backtest sedang berjalan…", "Backtest running…")
+            : r
+              ? t("Jalankan ulang backtest", "Run the backtest again")
+              : t("Jalankan backtest", "Run the backtest")}
+        </button>
+        <span className="muted small">
+          {t(
+            "Aman dijalankan saat demo aktif. Selesai dalam beberapa detik.",
+            "Safe while the demo is running. Takes a few seconds.",
           )}
-        />
+        </span>
+      </div>
+      {refused && (
+        <p className="warn">
+          {t(
+            "Backtest gagal dimulai. Coba lagi.",
+            "The backtest did not start. Try again.",
+          )}
+        </p>
+      )}
+      {!r ? (
+        s?.state === "running" ? null : (
+          <EmptyState
+            title={t("Belum ada hasil backtest", "No backtest result yet")}
+            detail={t(
+              "Tekan tombol di atas. Kemajuan dan hasilnya muncul di sini.",
+              "Press the button above. Progress and results appear here.",
+            )}
+          />
+        )
       ) : (
         <>
           <p>

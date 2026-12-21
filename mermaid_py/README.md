@@ -94,3 +94,7 @@ Menu Large Language Mermaid menampilkan: **Mermaid sedang apa sekarang**, **Kapa
 ### Candle terbaru
 
 `--source history` membaca `data/mermaid/history.db` lalu menyambungnya dengan `data/mermaid/observed.json`, yang diperbarui aplikasi setiap H1 tutup selama MT5 terverifikasi. Keduanya read-only dan dicocokkan lewat waktu mentah broker. Harga yang bertentangan (`CONFLICTING_CANDLE`) atau lubang tanpa candle bersama (`OBSERVED_GAP`) ditolak dan tampil sebagai error di monitor.
+
+## Pelajaran dari backtest strategi A
+
+Backtest di **Laporan → Backtesting** menulis setiap sinyal strategi A beserta hasilnya setelah biaya ke `data/backtests/signals.json`. `meta.py` belajar sinyal mana yang layak diambil: 4 layer yang sama, pembagian waktu dan gerbang yang sama, dibandingkan dengan mengambil semua sinyal. Modelnya disimpan terpisah di `data/mermaid_py/meta`. `serve` menilai dulu sinyal yang lebih baru dari model, lalu berlatih ulang paling cepat setiap 24 jam bila ada sinyal baru. Hanya shadow, tanpa jalur order. Latihan manual: `python -m mermaid_py meta --source history`.

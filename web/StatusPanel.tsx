@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { AppState } from "./types.js";
+import { BacktestCard } from "./BacktestCard.js";
 import { price, number, money, clockTime, localTime } from "./utils.js";
 import {
   runState,
@@ -421,6 +422,7 @@ export function StatusPanel({
               </ul>
             </div>
           )}
+          <BacktestCard en={en} />
         </>
       )}
     </div>
