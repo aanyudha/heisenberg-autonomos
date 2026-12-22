@@ -4,6 +4,7 @@
     python -m mermaid_py train   --source synthetic|history|import [--path F] [--backend numpy|torch] [--epochs N]
     python -m mermaid_py signal  --source history
     python -m mermaid_py meta    --source history   (pelajaran dari backtest strategi A)
+    python -m mermaid_py learn   --source history   (satu putaran latihan lengkap, dipakai tombol di web)
     python -m mermaid_py serve   --source history [--port 8765]
 """
 from __future__ import annotations
@@ -44,11 +45,11 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="mermaid_py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor")
-    for name in ("train", "signal", "serve", "meta"):
+    for name in ("train", "signal", "serve", "meta", "learn"):
         p = sub.add_parser(name)
         p.add_argument("--source", default="history", choices=("synthetic", "history", "import"))
         p.add_argument("--path")
-        if name == "meta":
+        if name in ("meta", "learn"):
             p.add_argument("--backend", default="torch" if nn_torch.available() else "numpy", choices=("numpy", "torch"))
         if name == "train":
             p.add_argument("--backend", default="torch" if nn_torch.available() else "numpy", choices=("numpy", "torch"))
@@ -77,6 +78,9 @@ def main(argv=None) -> int:
     if a.cmd == "signal":
         print(json.dumps(pipeline.signal(data.load(a.source, a.path)), indent=2))
         return 0
+    if a.cmd == "learn":
+        from .runner import Runner
+        return Runner(a.source, a.path, backend=a.backend, status_file="learn.json").once()
     from .api import Service, make_server
     from .runner import Runner
     srv = make_server(Service(a.source, a.path), a.host, a.port)

@@ -15,6 +15,15 @@ const hhmm = (ms: number, en: boolean) =>
     minute: "2-digit",
   });
 
+const dayTime = (ms: number, en: boolean) =>
+  new Date(ms).toLocaleString(en ? "en-GB" : "id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
 const short = (x: number) => number(x, x % 1 ? 1 : 0);
 
 // The whole system in plain sentences. Every number comes from the running
@@ -418,6 +427,29 @@ export function SystemSummary({
                 `a small neural network (${o.ai.layers ?? "—"}-layer transformer) that predicts BUY/SELL/SKIP. For now it only watches (shadow)${o.ai.running ? "" : ", and its learning program is not running"}. Test result: PF > 1 in ${o.ai.wins ?? "—"} of ${o.ai.folds} walk-forward periods, ${o.ai.eligible ? "passed, but it still sends no orders." : "not passed, so it is not used for orders."}`,
               )}
       </p>
+      {o?.news && (
+        <p data-part="news">
+          <b>{t("Berita besar:", "Big news:")}</b>{" "}
+          {o.news.near
+            ? t(
+                `sekarang dekat dengan ${o.news.near.name} (${o.news.near.currency}) pukul ${hhmm(o.news.near.at, en)}, harga bisa bergerak tajam. `,
+                `${o.news.near.name} (${o.news.near.currency}) at ${hhmm(o.news.near.at, en)} is close, price can move sharply. `,
+              )
+            : o.news.next
+              ? t(
+                  `berikutnya ${o.news.next.name} (${o.news.next.currency}), ${dayTime(o.news.next.at, en)}. `,
+                  `next is ${o.news.next.name} (${o.news.next.currency}), ${dayTime(o.news.next.at, en)}. `,
+                )
+              : t(
+                  "tidak ada jadwal dalam dua minggu ke depan. ",
+                  "nothing scheduled in the next two weeks. ",
+                )}
+          {t(
+            "Hanya informasi: demo tidak menahan entri karena berita.",
+            "Information only: the demo does not hold entries because of news.",
+          )}
+        </p>
+      )}
       {o?.backtest && source === "trend" && (
         <p>
           <b>{t("Backtest strategi A:", "Strategy A backtest:")}</b>{" "}

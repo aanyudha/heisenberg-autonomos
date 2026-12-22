@@ -11,6 +11,8 @@ import { tr, utcTime } from "./utils.js";
 import {
   ActivityPanel,
   LessonsPanel,
+  LearnPanel,
+  type Learn,
   type Lessons,
   ReadinessPanel,
   ShadowPanel,
@@ -60,6 +62,7 @@ type Status = {
   versions?: Version[];
   shadow?: Shadow;
   lessons?: Lessons;
+  learn?: Learn;
   model: null | {
     id: string;
     created?: number;
@@ -163,6 +166,7 @@ function LossChart({ loss, en }: { loss: Loss[]; en: boolean }) {
 export function LlmMonitor({ en }: { en: boolean }) {
   const [s, set] = useState<Status>();
   const [error, fail] = useState(false);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let live = true;
     const load = () =>
@@ -181,7 +185,7 @@ export function LlmMonitor({ en }: { en: boolean }) {
       live = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [turn]);
   const m = s?.model,
     sig = s?.signal,
     gate = m?.gate;
@@ -264,6 +268,11 @@ export function LlmMonitor({ en }: { en: boolean }) {
       </Section>
 
       <ActivityPanel a={s?.activity ?? null} en={en} />
+      <LearnPanel
+        l={s?.learn ?? null}
+        en={en}
+        reload={() => setTurn((x) => x + 1)}
+      />
       <ReadinessPanel r={s?.readiness ?? null} en={en} />
       <LessonsPanel l={s?.lessons ?? null} en={en} />
 

@@ -3,6 +3,7 @@
 import type { Store } from "./store.js";
 import { llmActivity, llmManifest } from "./llm.js";
 import { backtestStatus } from "./backtest.js";
+import { newsStatus } from "./news.js";
 
 const HOUR = 3600000;
 export type HourDecision = {
@@ -95,7 +96,8 @@ export function overview(s: Store, now = Date.now()) {
         }
       | undefined,
     act = llmActivity(),
-    b = backtestStatus(now).result;
+    b = backtestStatus(now).result,
+    news = newsStatus(now);
   return {
     today: today(s, now),
     ai: m
@@ -114,6 +116,14 @@ export function overview(s: Store, now = Date.now()) {
           trades: b.summary.trades,
           pf: b.summary.pf,
           winRate: b.summary.winRate,
+        }
+      : null,
+    // Schedule only. No order decision reads this.
+    news: news.available
+      ? {
+          minutes: news.minutes,
+          near: news.near,
+          next: news.next.find((e) => e.tier === "high" && e.at > now) ?? null,
         }
       : null,
   };

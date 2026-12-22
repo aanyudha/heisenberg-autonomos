@@ -29,7 +29,7 @@ from .config import HOUR, ROOT, Config
 from .nn_numpy import count, predict_proba
 from .train import Scaler, fit, sequences
 
-FOLDER = "meta"
+FOLDER = "meta-v2"
 CLASSES = ("LEWATI", "AMBIL")
 THRESHOLD = 0.5   # tetap, tidak dituning pada data uji
 MIN_SIGNALS = 300
@@ -102,7 +102,7 @@ def merge(parts: list[dict]) -> dict:
     return dict({k: v[order] for k, v in out.items()}, X=parts[0]["X"], mirror=parts[0]["mirror"])
 
 
-def insights(s: dict) -> list[dict]:
+def insights(s: dict, events=None) -> list[dict]:
     """Ringkasan pelajaran yang dilihat model, setiap sinyal dinilai sendiri setelah biaya."""
     ratio, is_open, p = s["roomPips"] / s["tpPips"], s["roomPips"] <= 0, s["pips"]
 
@@ -112,6 +112,10 @@ def insights(s: dict) -> list[dict]:
            row("room", "under50", p[~is_open & (ratio < 0.5)]),
            row("room", "under100", p[~is_open & (ratio >= 0.5) & (s["room"] == 0)]),
            row("room", "enough", p[~is_open & (s["room"] > 0)]), row("room", "open", p[is_open])]
+    if events is not None and (events[:, 1] == 1).any():
+        big = events[events[:, 1] == 1, 0]
+        near = np.array([np.abs(big - t).min() <= HOUR / 2 for t in s["at"]], dtype=bool)
+        out += [row("news", "near", p[near]), row("news", "far", p[~near])]
     cases = sorted((c for c in [s] + s["cases"] if len(c["pips"])), key=lambda c: c["spread"][0])
     return out + [row("spread", f"{c['spread'][0]:g}", c["pips"]) for c in cases]
 
@@ -201,7 +205,7 @@ def train(frames: dict, s: dict | None = None, cfg: Config | None = None, backen
         features=list(features.NAMES) + list(TRADE), parameters=count(final["params"]),
         data=dict(fingerprint=s["fingerprint"], signals=n, wins=int(ds["y"].sum()), room=int(ds["room"].sum()),
                   first=int(ds["at"][0]), last=int(ds["at"][-1]), lastExit=int(ds["end"].max())),
-        costs=s["costs"], insights=insights(s), folds=folds, gate=verdict, final=dict(history=final["history"], seconds=final["seconds"]),
+        costs=s["costs"], insights=insights(s, frames.get("news")), folds=folds, gate=verdict, final=dict(history=final["history"], seconds=final["seconds"]),
     ), FOLDER)
     log(f"[meta] model {m['id']} disimpan. Layak dipakai: {'YA' if verdict['eligible'] else 'TIDAK'}")
     return m

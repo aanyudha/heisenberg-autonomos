@@ -1,4 +1,4 @@
-import type { llmLessons } from "../src/llm.js";
+import type { llmLearn, llmLessons } from "../src/llm.js";
 import React from "react";
 import {
   Section,
@@ -7,7 +7,7 @@ import {
   EmptyState,
   DataTable,
 } from "./ui.js";
-import { tr, utcTime } from "./utils.js";
+import { tr, utcTime, localTime } from "./utils.js";
 
 // Large Language Mermaid learning progress. Read-only views of the runner
 // status, per-version results, shadow predictions and gate distance.
@@ -404,10 +404,112 @@ export function ShadowPanel({ s, en }: { s: Shadow | undefined; en: boolean }) {
 }
 
 export type Lessons = ReturnType<typeof llmLessons>;
+export type Learn = ReturnType<typeof llmLearn>;
+
+// Starts one full training round. Shadow only: a new version never gets order
+// authority from here.
+export function LearnPanel({
+  l,
+  en,
+  reload,
+}: {
+  l: Learn;
+  en: boolean;
+  reload: () => void;
+}) {
+  const t = (x: string, y: string) => tr(en, x, y);
+  const [note, setNote] = React.useState<"" | "sent" | "busy" | "failed">("");
+  const busy = !!l && l.state !== "done" && l.state !== "error";
+  async function start() {
+    setNote("sent");
+    try {
+      const res = await fetch("/api/llm/learn", { method: "POST" });
+      setNote(res.ok ? "" : res.status === 409 ? "busy" : "failed");
+    } catch {
+      setNote("failed");
+    }
+    reload();
+  }
+  return (
+    <Section
+      title={t("Latih Mermaid sekarang", "Train Mermaid now")}
+      subtitle={t(
+        "Satu putaran lengkap: semua histori harga, sinyal backtest strategi A, dan jadwal berita. Hanya bayangan, tidak memengaruhi order.",
+        "One full round: all price history, strategy A backtest signals and the news schedule. Shadow only, no effect on orders.",
+      )}
+      className="llm-learn"
+    >
+      <div className="inline-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || note === "sent"}
+          onClick={() => void start()}
+        >
+          {busy
+            ? t("Sedang berlatih…", "Training…")
+            : t("Mulai latihan", "Start training")}
+        </button>
+        <span className="muted small">
+          {t(
+            "Bisa makan waktu beberapa jam. Demo tetap berjalan, laptop akan lebih sibuk.",
+            "This can take hours. The demo keeps running, the laptop will be busier.",
+          )}
+        </span>
+      </div>
+      {busy && (
+        <div role="status">
+          <p>
+            {l.detail || t("Memulai", "Starting")} ·{" "}
+            {Math.floor((l.progress ?? 0) * 100)}%
+          </p>
+          <progress
+            max={1}
+            value={l.progress ?? 0}
+            aria-label={t("Kemajuan latihan", "Training progress")}
+          />
+        </div>
+      )}
+      {l?.state === "done" && (
+        <p>
+          {t("Latihan terakhir selesai: ", "Last round finished: ")}
+          {localTime(l.heartbeat)}
+        </p>
+      )}
+      {l?.state === "error" && (
+        <p className="warn">
+          {l.detail === "INTERRUPTED"
+            ? t(
+                "Latihan berhenti sebelum selesai. Tekan tombol untuk mengulang.",
+                "Training stopped early. Press the button to run it again.",
+              )
+            : t("Latihan gagal: ", "Training failed: ") + l.detail}
+        </p>
+      )}
+      {note === "busy" && (
+        <p className="warn">
+          {t(
+            "Mermaid sudah sedang berlatih. Tunggu sampai selesai.",
+            "Mermaid is already training. Wait until it finishes.",
+          )}
+        </p>
+      )}
+      {note === "failed" && (
+        <p className="warn">
+          {t("Latihan gagal dimulai.", "Training did not start.")}
+        </p>
+      )}
+    </Section>
+  );
+}
 
 function lessonName(x: { group: string; key: string }, en: boolean) {
   if (x.group === "side") return tr(en, "Arah ", "Side ") + x.key;
   if (x.group === "spread") return `Spread ${x.key} pip`;
+  if (x.group === "news")
+    return x.key === "near"
+      ? tr(en, "±30 menit dari berita besar", "±30 min of big news")
+      : tr(en, "Jauh dari berita besar", "Away from big news");
   const rooms: Record<string, [string, string]> = {
     under50: [
       "Ruang ke TP kurang dari setengah kebutuhan",

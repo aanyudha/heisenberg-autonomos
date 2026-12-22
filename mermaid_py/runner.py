@@ -53,7 +53,9 @@ def predictions_path() -> Path:
 
 class Runner:
     def __init__(self, source: str, path: str | None = None, retrain_hours: float = 24.0,
-                 min_new_bars: int = 24, backend: str = "numpy", interval: float = 60.0, auto_train: bool = True):
+                 min_new_bars: int = 24, backend: str = "numpy", interval: float = 60.0, auto_train: bool = True,
+                 status_file: str = "status.json"):
+        self.status_file = status_file
         self.source, self.path = source, path
         self.retrain_hours, self.min_new_bars = retrain_hours, min_new_bars
         self.backend, self.interval, self.auto_train = backend, interval, auto_train
@@ -68,7 +70,7 @@ class Runner:
         with self._lock:
             self.status.update(kw)
             self.status["heartbeat"] = int(time.time() * 1000)
-            _write(status_path(), self.status)
+            _write(data_dir() / self.status_file, self.status)
 
     # ---------- prediksi ----------
     def predict_new(self, frames: dict, manifest: dict) -> int:
@@ -176,7 +178,7 @@ class Runner:
                                    eligible=m["gate"]["eligible"], reason=why), progress=None)
 
     # ---------- pelajaran dari backtest strategi A ----------
-    def learn_signals(self, frames: dict) -> bool:
+    def learn_signals(self, frames: dict, force: bool = False) -> bool:
         """Latih model meta bila backtest membawa sinyal baru; nilai model lama lebih dulu."""
         s = meta.read_signals()
         if s is None or len(s["at"]) < meta.MIN_SIGNALS:
@@ -186,7 +188,7 @@ class Runner:
         except FileNotFoundError:
             old = None
         if old:
-            if old["data"]["fingerprint"] == s["fingerprint"]:
+            if old["data"]["fingerprint"] == s["fingerprint"] and not force:
                 return False
             path = data_dir() / "meta-predictions.json"
             seen = _read(path, [])
@@ -194,12 +196,24 @@ class Runner:
             new = [p for p in meta.judge(frames, s) if (p["model"], p["at"]) not in known]
             if new:
                 _write(path, (seen + new)[-MAX_PREDICTIONS:])
-            if time.time() * 1000 - old["created"] < self.retrain_hours * HOUR:
+            if time.time() * 1000 - old["created"] < self.retrain_hours * HOUR and not force:
                 return False
         self.set(state="training", detail="belajar dari sinyal backtest strategi A", progress=None,
                  started=int(time.time() * 1000))
         meta.train(frames, s, backend=self.backend, log=lambda line: self.set(detail=line))
         return True
+
+    def once(self) -> int:
+        """Satu putaran latihan yang dimulai dari web, dalam proses sendiri."""
+        try:
+            frames = data.load(self.source, self.path)
+            self.train(frames, "dimulai dari web")
+            self.learn_signals(frames, force=True)
+            self.set(state="done", detail="latihan selesai", progress=1.0)
+            return 0
+        except Exception as e:  # noqa: BLE001 - alasan harus terlihat di web
+            self.set(state="error", detail=str(e)[:300], progress=None)
+            return 1
 
     # ---------- siklus ----------
     def step(self) -> None:

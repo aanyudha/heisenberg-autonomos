@@ -159,6 +159,22 @@ it("reports runner activity, versions, shadow outcomes and an honest readiness",
     JSON.stringify({ id: "aaaaaaaaaaa2" }),
   );
   expect(llmReadiness(llmManifest())?.weeks).toBeNull();
+  // Versions trained with the news schedule are newer and win.
+  const v2 = join(base, "models-v2");
+  mkdirSync(v2, { recursive: true });
+  writeFileSync(
+    join(v2, "bbbbbbbbbbb1.json"),
+    JSON.stringify(manifest("bbbbbbbbbbb1", 3, 9)),
+  );
+  writeFileSync(
+    join(v2, "latest.json"),
+    JSON.stringify({ id: "bbbbbbbbbbb1" }),
+  );
+  expect(llmManifest()?.id).toBe("bbbbbbbbbbb1");
+  expect(llmVersions().map((x) => x.id)).toEqual(
+    expect.arrayContaining(["aaaaaaaaaaa1", "bbbbbbbbbbb1"]),
+  );
+  rmSync(v2, { recursive: true });
   writeFileSync(
     join(base, "predictions.json"),
     JSON.stringify([

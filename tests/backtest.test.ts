@@ -1,7 +1,8 @@
 import { it, expect, beforeAll } from "vitest";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import Database from "better-sqlite3";
 import { join } from "node:path";
-import { backtest, backtestStatus, run } from "../src/backtest.js";
+import { backtest, backtestStatus, extend, run } from "../src/backtest.js";
 import { startBacktest } from "../src/backtest-run.js";
 import { root } from "../src/config.js";
 import type { Bar } from "../src/engine.js";
@@ -130,4 +131,52 @@ it("runs one child at a time without provider settings", async () => {
   expect(readFileSync(join(dir, "env.json"), "utf8")).not.toContain(
     "SYNTHETIC_SECRET",
   );
+});
+
+it("skips entries near a release and reports the comparison", () => {
+  const base = run(data, options).trades,
+    hit = base[3];
+  const news = [
+    {
+      at: hit.at + 600000,
+      currency: "USD" as const,
+      name: "NFP",
+      tier: "high" as const,
+    },
+  ];
+  const kept = run(data, { ...options, news }).trades;
+  expect(kept.some((x) => x.at === hit.at)).toBe(false);
+  expect(kept.slice(0, 3)).toEqual(base.slice(0, 3));
+  const r = backtest(() => {}, { data, costs, news });
+  expect(r.news).toMatchObject({ minutes: 30, releases: 1 });
+  expect(r.news!.near.signals + r.news!.far.signals).toBeGreaterThan(0);
+  expect(backtest(() => {}, { data, costs }).news).toBeNull();
+});
+it("adds older bars and judges exits on M15 before M5 starts", () => {
+  const file = join(root, "history_long_test.db");
+  rmSync(file, { force: true });
+  const db = new Database(file);
+  db.exec(
+    "CREATE TABLE bars(tf TEXT, raw INTEGER, o REAL, h REAL, l REAL, c REAL)",
+  );
+  const add = db.prepare("INSERT INTO bars VALUES('M15',?,?,?,?,?)");
+  db.transaction(() => {
+    for (const b of data.M15) add.run(b[0] + 2 * H1, ...b.slice(1));
+  })();
+  db.close();
+  const cut = data.H1[Math.floor(data.H1.length / 2)][0];
+  const later = (b: Bar[]) => b.filter((x) => x[0] >= cut);
+  const d = extend(
+    { M5: later(data.M5), M15: later(data.M15), H1: later(data.H1) },
+    (raw) => raw - 2 * H1,
+    file,
+  );
+  expect(d.H1).toEqual(data.H1);
+  expect(d.M15).toEqual(data.M15);
+  expect(d.M5[d.coarse!][0]).toBe(cut);
+  expect(d.coarse).toBe(data.M15.filter((b) => b[0] < cut).length);
+  const t = run(d, options).trades;
+  expect(t[0].at).toBeLessThan(cut);
+  expect(t.every((x) => x.exitAt > x.at)).toBe(true);
+  rmSync(file, { force: true });
 });

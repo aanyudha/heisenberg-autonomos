@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import news
 from .config import DAY, HOUR, MINUTE
 
 WARMUP = 60
@@ -18,7 +19,7 @@ NAMES = (
     "hour_sin", "hour_cos", "asia", "london", "newyork",
     "d1_trend", "d1_ret5", "d1_ok",
     "m5_vol", "m5_mom", "m5_ok",
-)
+) + news.NAMES
 
 
 def indicators(b: np.ndarray) -> np.ndarray:
@@ -96,6 +97,18 @@ def h1_features(frames: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
             X[i, 18] = rets.std() * np.sqrt(12) / (a[i] / c[i]) if len(rets) > 1 else 0
             X[i, 19] = (seg[-1] - seg[max(0, len(seg) - 4)]) / a[i]
             X[i, 20] = 1
+    elif (m15 := frames.get("M15")) is not None and len(m15) > 4:
+        # Histori M5 hanya setahun lebih; M15 tersedia sejak 2022, jadi artinya sama di semua tahun.
+        close_t = m15[:, 0] + 15 * MINUTE
+        hi = np.searchsorted(close_t, decision, side="right")
+        lo = np.searchsorted(close_t, decision - HOUR, side="right")
+        for i in np.flatnonzero(hi - lo >= 3):
+            seg = m15[lo[i]: hi[i]]
+            X[i, 18] = np.log(seg[:, 4] / seg[:, 1]).std() * 2 / (a[i] / c[i])
+            X[i, 19] = (seg[-1, 4] - seg[-1, 1]) / a[i]
+            X[i, 20] = 1
+
+    X[:, 21:] = news.features(decision, frames.get("news"))
 
     valid = np.arange(n) >= WARMUP
     return X, atr, valid

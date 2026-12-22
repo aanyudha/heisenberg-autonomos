@@ -273,8 +273,51 @@ export function BacktestMonitor({ en }: { en: boolean }) {
               ),
               row("Spread 0.2 pip", r.variants.spread02),
               row("Spread 1.0 pip", r.variants.spread10),
+              ...(r.news
+                ? [
+                    row(
+                      t(
+                        `Tanpa entri ±${r.news.minutes} menit berita besar`,
+                        `No entries ±${r.news.minutes} min of big news`,
+                      ),
+                      r.news.high,
+                    ),
+                    row(
+                      t(
+                        "Tanpa entri di berita besar dan sedang",
+                        "No entries near big or medium news",
+                      ),
+                      r.news.all,
+                    ),
+                  ]
+                : []),
             ]}
           />
+          {r.news && (
+            <div data-part="news">
+              <p>
+                <b>{t("Uji filter berita: ", "News filter test: ")}</b>
+                {t(
+                  `ada ${r.news.releases} jadwal berita besar di periode ini. PF ${n(r.summary.pf)} tanpa filter dan ${n(r.news.high.pf)} dengan filter. Dari semua sinyal yang dinilai satu per satu, ${r.news.near.signals} muncul dekat berita besar (PF ${n(r.news.near.pf)}) dan ${r.news.far.signals} tidak (PF ${n(r.news.far.pf)}).`,
+                  `there were ${r.news.releases} big scheduled releases in this period. PF ${n(r.summary.pf)} without the filter and ${n(r.news.high.pf)} with it. Judging every signal one by one, ${r.news.near.signals} came near big news (PF ${n(r.news.near.pf)}) and ${r.news.far.signals} did not (PF ${n(r.news.far.pf)}).`,
+                )}
+              </p>
+              <p className="muted small">
+                {t(
+                  "Filter berita tidak dipasang di demo. Spread saat berita tidak tercatat di histori, jadi pelebaran spread belum ikut dihitung.",
+                  "The demo has no news filter. Spreads during news were not recorded, so wider spreads are not included here.",
+                )}
+              </p>
+            </div>
+          )}
+          {r.m5From && (
+            <p className="muted small">
+              {t(
+                `Sebelum ${day(r.m5From)} SL dan TP dinilai dengan candle M15, sesudahnya M5.`,
+                `Before ${day(r.m5From)} SL and TP are judged on M15 candles, after that on M5.`,
+              )}
+            </p>
+          )}
           <DataTable
             caption={t(
               `Apa yang menahan entri (${r.decisions} pemeriksaan per jam)`,

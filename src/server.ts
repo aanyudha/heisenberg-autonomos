@@ -187,6 +187,8 @@ import { llmStatus } from "./llm.js";
 import { backtestStatus } from "./backtest.js";
 import { overview } from "./overview.js";
 import { startBacktest, stopBacktest } from "./backtest-run.js";
+import { startLearning, stopLearning } from "./llm-run.js";
+import { newsStatus, refresh as refreshNews } from "./news.js";
 app.get("/api/costs", () => view(s));
 app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
   "/api/costs",
@@ -252,6 +254,24 @@ app.post(
     startBacktest()
       ? res.code(202).send({ ok: true })
       : res.code(409).send({ error: "Backtest already running" }),
+);
+// The economic calendar is information only. It never holds or sends orders.
+app.get("/api/news", () => newsStatus());
+app.post(
+  "/api/news/refresh",
+  { config: { rateLimit: { max: 4, timeWindow: 60000 } } },
+  async () => {
+    await refreshNews();
+    return newsStatus();
+  },
+);
+app.post(
+  "/api/llm/learn",
+  { config: { rateLimit: { max: 10, timeWindow: 60000 } } },
+  (_, res) =>
+    startLearning()
+      ? res.code(202).send({ ok: true })
+      : res.code(409).send({ error: "Training already running" }),
 );
 app.get("/api/mermaid/jobs", () =>
   s.db
@@ -581,7 +601,14 @@ app.post<{ Body: { action: string; value?: string } }>(
 );
 await app.listen({ host: "127.0.0.1", port: cfg.port });
 runtime.start();
+const newsTimer =
+  process.env.HA_TEST === "1"
+    ? undefined
+    : setInterval(() => void refreshNews(), 6 * 3600000);
+if (newsTimer) void refreshNews();
 async function shutdown() {
+  clearInterval(newsTimer);
+  stopLearning();
   stopBacktest();
   runtime.stop();
   mermaid.stop();

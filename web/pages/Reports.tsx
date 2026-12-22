@@ -1,5 +1,6 @@
 import { fixed, translateStatus } from "../utils.js";
 import { BacktestMonitor } from "../BacktestMonitor.js";
+import { NewsPanel } from "../NewsPanel.js";
 import React, { useEffect, useMemo, useState } from "react";
 import type { AppState, ReportSummary } from "../types.js";
 import {
@@ -218,6 +219,7 @@ export function ReportsPage({
     return (
       <div className="page">
         <BacktestMonitor en={en} />
+        <NewsPanel en={en} />
         <Section
           title={tr(
             en,

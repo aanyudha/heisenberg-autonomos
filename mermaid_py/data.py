@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import news
 from .config import DAY, FRAMES, HOUR, MINUTE, ROOT, Costs
 
 Frames = dict  # str -> np.ndarray (n, 5)
@@ -141,9 +142,35 @@ def join_observed(name: str, hist: np.ndarray, seen: np.ndarray) -> np.ndarray:
     if len(fresh) and not len(i):
         # Tanpa candle bersama, bisa ada lubang di antara keduanya.
         raise ValueError("OBSERVED_GAP " + name)
-    out = np.vstack([hist, fresh])
-    check_frame(out[:, :5], FRAMES[name])
-    return out
+    return np.vstack([hist, fresh])
+
+
+def older_bars(path: Path, frames: dict) -> dict:
+    """Histori lama dari broker yang sama (history_long.db, sekali unduh): H1 dan D1 dirangkai dari M15.
+
+    Semua waktu di sini waktu mentah broker (kolom 5)."""
+    if not path.is_file():
+        return frames
+    con = _ro(path)
+    try:
+        def bars(tf, before):
+            rows = con.execute("SELECT raw,o,h,l,c FROM bars WHERE tf=? AND raw<? ORDER BY raw", (tf, before)).fetchall()
+            return np.asarray(rows, dtype=float).reshape(-1, 5)
+        m15 = bars("M15", 9e15)
+        out = dict(frames)
+        for tf, ms in (("H1", HOUR), ("D1", DAY)):
+            if tf in frames and len(m15) > 1:
+                first = frames[tf][0, 5]
+                old = aggregate(m15, ms)[1:]  # bucket pertama bisa tidak lengkap
+                old = old[old[:, 0] < first]
+                out[tf] = np.vstack([np.column_stack([old, old[:, 0]]), frames[tf]])
+        for tf in ("M5", "M15"):
+            if tf in frames:
+                old = bars(tf, frames[tf][0, 5])
+                out[tf] = np.vstack([np.column_stack([old, old[:, 0]]), frames[tf]])
+        return out
+    finally:
+        con.close()
 
 
 def load_history(path: Path | None = None, limits: dict | None = None) -> Frames:
@@ -154,7 +181,7 @@ def load_history(path: Path | None = None, limits: dict | None = None) -> Frames
     Waktu mentah broker dinormalisasi sekali ke UTC: utc = raw - offsetMs."""
     path = Path(path or ROOT / "data" / "mermaid" / "history.db")
     # H1 tidak dibatasi 4900 seperti Mermaid bawaan: data latih ikut bertambah tiap minggu.
-    limits = limits or dict(D1=1500, H4=5000, H1=20000, M30=8000, M15=16000, M5=59000)
+    limits = limits or dict(D1=1500, H4=5000, H1=40000, M30=8000, M15=160000)
     con = _ro(path)
     try:
         con.execute("BEGIN")
@@ -175,7 +202,22 @@ def load_history(path: Path | None = None, limits: dict | None = None) -> Frames
     if "H1" not in out:
         raise ValueError("NO_H1_HISTORY")
     seen = read_observed(path.with_name("observed.json"))
-    return {k: (join_observed(k, b, seen[k]) if k in seen else b)[-limits[k]:, :5] for k, b in out.items()}
+    out = {k: join_observed(k, b, seen[k]) if k in seen else b for k, b in out.items()}
+    # Jam broker berubah saat musim panas. Offset sesi yang tetap hanya dipakai bila
+    # broker tidak mengikuti pola UTC+2/UTC+3.
+    if news.broker_offset(out["H1"][-1:, 0])[0] == offset:
+        out = older_bars(path.with_name("history_long.db"), out)
+        for b in out.values():
+            b[:, 0] = news.broker_to_utc(b[:, 5])
+    result = {}
+    for k, b in out.items():
+        # Jarak antarbar diperiksa pada waktu broker, yang tidak berubah saat ganti musim.
+        check_frame(np.column_stack([b[:, 5], b[:, 1:5]]), FRAMES[k])
+        result[k] = b[-limits[k]:, :5]
+    events = news.load(path.parent.parent / "news" / "calendar.json")
+    if events is not None:
+        result["news"] = events
+    return result
 
 
 def load_costs(path: Path | None = None) -> Costs:

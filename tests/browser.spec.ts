@@ -837,6 +837,15 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
               funnel: { trend: 1171, room: 1036, timing: 800, entry: 68 },
               limits: { halted: { at: t0, why: "streak" }, ...stat, trades: 3 },
               variants: { noRoom: stat, spread02: stat, spread10: stat },
+              news: {
+                minutes: 30,
+                releases: 38,
+                high: { ...stat, trades: 67, pf: 0.96 },
+                all: { ...stat, trades: 64, pf: 0.97 },
+                near: { signals: 14, pf: 1.12, winRate: 35.1 },
+                far: { signals: 1310, pf: 0.87, winRate: 29.3 },
+              },
+              m5From: t0 + 6e9,
               trades: [],
             },
           }
@@ -852,6 +861,21 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
           },
     }),
   );
+  await page.route("**/api/news", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        checked: t0,
+        error: null,
+        minutes: 30,
+        near: null,
+        next: [
+          { at: t0 + 864e5, currency: "USD", name: "NFP", tier: "high" },
+          { at: t0 + 9e7, currency: "USD", name: "GDP", tier: "medium" },
+        ],
+      },
+    }),
+  );
   await page.goto("/#/reports/backtesting");
   const monitor = page.locator(".backtest-monitor");
   await expect(monitor.getByRole("button")).toBeDisabled();
@@ -861,6 +885,11 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
   finished = true;
   await expect(monitor).toContainText("Finished");
   await expect(monitor).toContainText("Not enough room to TP");
+  await expect(monitor).toContainText("The demo has no news filter");
+  const calendar = page.locator(".news-panel");
+  await expect(calendar).toContainText("NFP");
+  await expect(calendar).toContainText("Medium");
+  await calendar.screenshot({ path: dir + "/news-panel.png" });
   await monitor.screenshot({ path: dir + "/backtest-done.png" });
   await page.setViewportSize({ width: 360, height: 800 });
   expect(
@@ -977,6 +1006,16 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
         },
         ai: { layers: 4, eligible: false, wins: 1, folds: 4, running: true },
         backtest: { from: t0, to: t0, trades: 72, pf: 0.88, winRate: 25 },
+        news: {
+          minutes: 30,
+          near: null,
+          next: {
+            at: hour + 864e5,
+            currency: "USD",
+            name: "NFP",
+            tier: "high",
+          },
+        },
       },
     }),
   );
@@ -998,6 +1037,9 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
   await expect(story).toContainText("support H1 hanya 16 pip di bawah harga");
   await expect(story).toContainText(/Saat ini [1-5] dari 6 syarat terpenuhi/);
   await expect(story).toContainText("Belum ada order.");
+  await expect(story.locator("[data-part=news]")).toContainText(
+    "berikutnya NFP (USD)",
+  );
   await expect(story.locator("ol li")).toHaveCount(6);
   await story.screenshot({ path: dir + "/summary-id.png" });
   // Both panels must show the same verdicts, also without a clear H1 trend.

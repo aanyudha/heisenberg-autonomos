@@ -9,7 +9,17 @@ import { root } from "./config.js";
 const raw = process.env.LLM_PORT ?? "8765";
 const port = /^\d{4,5}$/.test(raw) && +raw <= 65535 ? +raw : 8765;
 const base = () => join(root, "mermaid_py");
-const models = () => join(base(), "models");
+// Versions trained with the news schedule live in their own folder.
+const versions = () => ["models-v2", "models"].map((n) => join(base(), n));
+const latest = (dirs: string[]) => {
+  for (const dir of dirs) {
+    const id = readJson(join(dir, "latest.json"), 1024)?.id;
+    if (typeof id === "string" && /^[a-f0-9]{12}$/.test(id)) {
+      const m = readJson(join(dir, id + ".json"));
+      if (m) return { id, m };
+    }
+  }
+};
 
 type Json = Record<string, unknown>;
 
@@ -23,11 +33,9 @@ function readJson(file: string, max = 2_000_000): Json | undefined {
 }
 
 export function llmManifest() {
-  const latest = readJson(join(models(), "latest.json"), 1024);
-  const id = latest?.id;
-  if (typeof id !== "string" || !/^[a-f0-9]{12}$/.test(id)) return;
-  const m = readJson(join(models(), id + ".json"));
-  if (!m) return;
+  const found = latest(versions());
+  if (!found) return;
+  const { id, m } = found;
   const folds = (m.folds ?? {}) as Record<string, Json>;
   return {
     id,
@@ -94,16 +102,36 @@ export function llmActivity() {
   };
 }
 
+// A training run started from the dashboard, in its own process.
+export function llmLearn() {
+  const st = readJson(join(base(), "learn.json"), 200_000) as
+    | {
+        state: string;
+        detail?: string;
+        progress?: number | null;
+        heartbeat?: number;
+      }
+    | undefined;
+  if (!st) return null;
+  const busy = !["done", "error"].includes(st.state);
+  return busy && Date.now() - Number(st.heartbeat ?? 0) > 1_800_000
+    ? { ...st, state: "error", detail: "INTERRUPTED" }
+    : st;
+}
+
 // One row per trained version, oldest first: learning progress over time.
 export function llmVersions() {
-  let names: string[] = [];
-  try {
-    names = readdirSync(models()).filter((n) => /^[a-f0-9]{12}\.json$/.test(n));
-  } catch {
-    return [];
-  }
-  return names
-    .map((n) => readJson(join(models(), n)))
+  const files = versions().flatMap((dir) => {
+    try {
+      return readdirSync(dir)
+        .filter((n) => /^[a-f0-9]{12}\.json$/.test(n))
+        .map((n) => join(dir, n));
+    } catch {
+      return [];
+    }
+  });
+  return files
+    .map((file) => readJson(file))
     .filter((m): m is Json => !!m)
     .map((m) => {
       const g = (m.gate ?? {}) as Gate;
@@ -272,11 +300,9 @@ export function llmReadiness(m: ReturnType<typeof llmManifest>) {
 
 // Lessons from the strategy A backtest: which trend signals look worth taking.
 export function llmLessons() {
-  const dir = join(base(), "meta");
-  const id = readJson(join(dir, "latest.json"), 1024)?.id;
-  if (typeof id !== "string" || !/^[a-f0-9]{12}$/.test(id)) return null;
-  const m = readJson(join(dir, id + ".json"));
-  if (!m) return null;
+  const found = latest(["meta-v2", "meta"].map((n) => join(base(), n)));
+  if (!found) return null;
+  const { id, m } = found;
   const later = (() => {
     try {
       const f = join(base(), "meta-predictions.json");
@@ -308,7 +334,7 @@ export function llmLessons() {
       ?.n_layers,
     gate: m.gate as { eligible: boolean; reasons: string[] },
     insights: (m.insights ?? []) as {
-      group: "side" | "room" | "spread";
+      group: "side" | "room" | "spread" | "news";
       key: string;
       signals: number;
       pf: number | null;
@@ -343,6 +369,7 @@ export async function llmStatus() {
     authority: "none",
     api: { online: !!health, port },
     activity: llmActivity(),
+    learn: llmLearn(),
     model,
     readiness: llmReadiness(model ?? undefined),
     versions: llmVersions(),

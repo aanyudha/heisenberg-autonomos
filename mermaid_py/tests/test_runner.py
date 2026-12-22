@@ -63,6 +63,21 @@ class RunnerCycle(unittest.TestCase):
         self.assertIn("heartbeat", st)
         self.assertEqual(st["newBars"], int((few["H1"][:, 0] > self.manifest["data"]["last"]).sum()))
 
+    def test_one_round_from_the_dashboard_reports_its_end(self):
+        from unittest import mock
+        from mermaid_py import data, runner
+        r = runner.Runner("history", status_file="learn.json")
+        with mock.patch.object(data, "load", return_value=self.frames), \
+                mock.patch.object(r, "train") as train, mock.patch.object(r, "learn_signals") as learn:
+            self.assertEqual(r.once(), 0)
+        train.assert_called_once()
+        learn.assert_called_once_with(self.frames, force=True)
+        path = runner.data_dir() / "learn.json"
+        self.assertEqual(runner._read(path, {})["state"], "done")
+        with mock.patch.object(data, "load", side_effect=ValueError("NO_H1_HISTORY")):
+            self.assertEqual(r.once(), 1)
+        self.assertEqual(runner._read(path, {})["detail"], "NO_H1_HISTORY")
+
 
 if __name__ == "__main__":
     unittest.main()

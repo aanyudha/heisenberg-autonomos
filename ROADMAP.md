@@ -118,3 +118,9 @@ All phases remain open until their full scope and acceptance gates are verified.
 
 - [x] Run the strategy A backtest from Laporan → Backtesting, information-only report card on the autonomous panel, and shadow lessons for Large Language Mermaid (`mermaid_py/meta.py`, 4 layers kept). First lessons model not eligible.
 - [ ] Owner: restart the app and `serve`, then review forward results on signals newer than the lessons model.
+
+## News calendar and longer history · 22 December 2026
+
+- [x] USD and EUR release schedule with web view and refresh, news filter test inside the strategy A backtest, schedule features and a web training button for Large Language Mermaid.
+- [x] Four-year backtest: 376 trades, PF 0.85. The news filter is not shown to help, so no entry rule was added.
+- [ ] Overnight training with and without news, then an owner restart of the app and `serve`.

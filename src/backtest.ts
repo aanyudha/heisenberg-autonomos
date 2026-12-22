@@ -22,6 +22,13 @@ import {
 } from "./analysis.js";
 import { initial, mark, size, type Bar } from "./engine.js";
 import { risk, root, ml } from "./config.js";
+import {
+  NEWS_WINDOW_MS,
+  newsNear,
+  toUtc,
+  readCalendar,
+  type NewsEvent,
+} from "./news.js";
 
 const M5 = 300000,
   M15 = 900000,
@@ -45,6 +52,10 @@ export function load() {
     .get() as number;
   const live = join(ml.data, "observed.json");
   const seen = existsSync(live) ? JSON.parse(readFileSync(live, "utf8")) : {};
+  const utc = toUtc(
+    offset,
+    db.prepare("SELECT max(raw) FROM bars").pluck().get() as number,
+  );
   const frame = (tf: string) => {
     const rows = db
       .prepare("SELECT raw,o,h,l,c FROM bars WHERE tf=? ORDER BY raw")
@@ -53,19 +64,62 @@ export function load() {
     const last = rows.at(-1)![0];
     const extra = (seen[tf] ?? []).filter((r: number[]) => r[5] > last);
     return [
-      ...rows.map(([t, o, h, l, c]): Bar => [t - offset, o, h, l, c]),
+      ...rows.map(([t, o, h, l, c]): Bar => [utc(t), o, h, l, c]),
       ...extra.map((r: number[]) => r.slice(0, 5) as Bar),
     ];
   };
-  const data = { M5: frame("M5"), M15: frame("M15"), H1: frame("H1") };
+  const data: Data = { M5: frame("M5"), M15: frame("M15"), H1: frame("H1") };
   db.close();
+  extend(data, utc);
   const f = new Database(join(root, "forex.db"), { readonly: true });
   const body = f
     .prepare("SELECT body FROM cost_config ORDER BY at DESC LIMIT 1")
     .pluck()
     .get() as string;
   f.close();
-  return { data, costs: JSON.parse(body) as Costs };
+  const calendar = readCalendar();
+  return {
+    data,
+    costs: JSON.parse(body) as Costs,
+    news: calendar?.events ?? [],
+  };
+}
+// Older M15 and M5 bars of the same broker feed, downloaded once. H1 comes
+// from M15, and exits use M15 bars where M5 is not available (stop first).
+export function extend(d: Data, utc: (raw: number) => number, path?: string) {
+  const file = path ?? join(ml.data, "history_long.db");
+  if (!existsSync(file)) return d;
+  const db = new Database(file, { readonly: true });
+  const older = (tf: string, before: number) =>
+    (
+      db
+        .prepare("SELECT raw,o,h,l,c FROM bars WHERE tf=? ORDER BY raw")
+        .raw()
+        .all(tf) as Bar[]
+    )
+      .map(([t, o, h, l, c]): Bar => [utc(t), o, h, l, c])
+      .filter((b) => b[0] < before);
+  d.M5 = [...older("M5", d.M5[0][0]), ...d.M5];
+  d.M15 = [...older("M15", d.M15[0][0]), ...d.M15];
+  db.close();
+  const first = d.H1[0][0],
+    h1: Bar[] = [];
+  for (const [t, o, h, l, c] of d.M15) {
+    const at = Math.floor(t / H1) * H1;
+    if (at >= first) break;
+    const b = h1.at(-1);
+    if (b?.[0] === at) {
+      b[2] = Math.max(b[2], h);
+      b[3] = Math.min(b[3], l);
+      b[4] = c;
+    } else h1.push([at, o, h, l, c]);
+  }
+  d.H1 = [...h1, ...d.H1];
+  const start = d.M5[0][0],
+    coarse = d.M15.filter((b) => b[0] + M15 <= start);
+  d.coarse = coarse.length;
+  d.M5 = [...coarse, ...d.M5];
+  return d;
 }
 // Index of the first bar that closes after t.
 const closedBefore = (b: Bar[], ms: number, t: number) => {
@@ -113,8 +167,12 @@ export type Options = {
   limits: boolean; // keep the permanent stops (3 losses, 5% drawdown)
   room: boolean; // keep the room-to-TP filter
   every?: boolean; // judge each signal on its own, as Mermaid's lessons
+  news?: NewsEvent[]; // no new entry close to one of these releases
 };
-type Data = { M5: Bar[]; M15: Bar[]; H1: Bar[] };
+// The first `coarse` bars of M5 are M15 bars from before M5 history starts.
+export type Data = { M5: Bar[]; M15: Bar[]; H1: Bar[]; coarse?: number };
+// Indicators depend on the bars only, so variants of one run share them.
+const seenViews = new WeakMap<Data, Map<number, Frame[]>>();
 export function run(
   d: Data,
   o: Options,
@@ -166,6 +224,9 @@ export function run(
     decided = 0,
     until = 0;
   const start = Math.max(d.M5[61][0], d.M15[501][0], d.H1[501][0]);
+  const endOf = (i: number) => d.M5[i][0] + (i < (d.coarse ?? 0) ? M15 : M5);
+  const cache = seenViews.get(d) ?? new Map<number, Frame[]>();
+  seenViews.set(d, cache);
   for (let i = 0; i < d.M5.length; i++) {
     const now = d.M5[i][0];
     if (now < start || now < until) continue;
@@ -178,10 +239,13 @@ export function run(
     if (now - (d.M15[m - 1][0] + M15) > M15 + 60000) continue;
     const day = new Date(now).getUTCDay();
     if (day === 0 || day === 6) continue;
-    const views = [
-      analyse("H1", d.H1.slice(h - 500, h)),
-      analyse("M15", d.M15.slice(m - 500, m)),
-    ] as Frame[];
+    const views =
+      cache.get(now) ??
+      ([
+        analyse("H1", d.H1.slice(h - 500, h)),
+        analyse("M15", d.M15.slice(m - 500, m)),
+      ] as Frame[]);
+    cache.set(now, views);
     const bid = d.M5[i][1],
       ask = bid + spread;
     const q = {
@@ -232,7 +296,7 @@ export function run(
       if (z.reason) continue;
       const x = exitOf(i, side, stop, target);
       if (x.exit === "END") continue;
-      const exitAt = d.M5[x.i][0] + M5;
+      const exitAt = endOf(x.i);
       signals.push({
         at: now,
         side,
@@ -250,6 +314,8 @@ export function run(
       continue;
     }
     if (first === "room" && !o.room) first = "";
+    if (!first && o.news && newsNear(o.news, now, ["high", "medium"]))
+      first = "news";
     if (!first && plan.order) {
       const { stop, target } = plan.order,
         z = size(q, account, side, stop, target, now);
@@ -266,7 +332,7 @@ export function run(
           };
       } else {
         const x = exitOf(i, side, stop, target),
-          exitAt = d.M5[x.i][0] + M5,
+          exitAt = endOf(x.i),
           pips = net(side, z.entry, x.price, (exitAt - now) / H1),
           sl = Math.abs(z.entry - stop) / PIP,
           usd = pips * 10 * z.volume;
@@ -407,7 +473,7 @@ type Progress = {
 export const publish = (p: Progress) => write("status.json", p);
 export function backtest(
   notify: (p: Progress) => void = () => {},
-  source: { data: Data; costs: Costs } | null = null,
+  source: { data: Data; costs: Costs; news?: NewsEvent[] } | null = null,
 ) {
   const started = Date.now();
   let last = 0;
@@ -428,7 +494,7 @@ export function backtest(
   };
   try {
     report({});
-    const { data: d, costs } = source ?? load();
+    const { data: d, costs, news = [] } = source ?? load();
     const end = d.M5.at(-1)![0];
     const main = run(d, { costs, limits: false, room: true }, (at, from, t) => {
       if (Date.now() - last >= 250)
@@ -459,6 +525,34 @@ export function backtest(
     const cheap = stats(alone({}, { spread: 0.2 }).trades, weeks);
     step(0.9);
     const dear = stats(alone({}, { spread: 1 }).trades, weeks);
+    const every = alone({ every: true }).signals;
+    // Would a pause around releases have helped? Information only: the demo
+    // has no such rule. Recorded spreads are missing, so wider spreads during
+    // a release are not part of this comparison.
+    const high = news.filter((e) => e.tier === "high");
+    const alike = (x: Signal[]) => {
+      const p = x.map((s) => s.pips / s.slPips),
+        up = p.reduce((a, r) => a + Math.max(r, 0), 0),
+        down = p.reduce((a, r) => a - Math.min(r, 0), 0);
+      return {
+        signals: p.length,
+        pf: down ? +(up / down).toFixed(2) : null,
+        winRate: p.length
+          ? +((100 * p.filter((r) => r > 0).length) / p.length).toFixed(1)
+          : null,
+      };
+    };
+    const newsTest = news.length
+      ? {
+          minutes: NEWS_WINDOW_MS / 60000,
+          releases: high.filter((e) => e.at >= main.from && e.at < main.to)
+            .length,
+          high: stats(alone({ news: high }).trades, weeks),
+          all: stats(alone({ news }).trades, weeks),
+          near: alike(every.filter((x) => newsNear(high, x.at))),
+          far: alike(every.filter((x) => !newsNear(high, x.at))),
+        }
+      : null;
     const mean = (f: (x: Trade) => number) =>
       T.length
         ? +(T.reduce((a, x) => a + f(x), 0) / T.length).toFixed(1)
@@ -513,6 +607,9 @@ export function backtest(
       sole: main.sole,
       limits: { halted: limited.halted, ...stats(limited.trades, weeks) },
       variants: { noRoom, spread02: cheap, spread10: dear },
+      news: newsTest,
+      // Before this time exits are judged on M15 instead of M5 candles.
+      m5From: d.coarse ? d.M5[d.coarse][0] : null,
       trades: T.slice(-500),
     };
     // Every signal, also the refused ones, for Large Language Mermaid.
@@ -521,7 +618,7 @@ export function backtest(
       strategy: "trend",
       created: result.created,
       costs: result.costs,
-      signals: alone({ every: true }).signals,
+      signals: every,
       // The same signals at other spreads. History has no recorded spread.
       spreads: [0.2, 1]
         .filter((x) => x !== costs.spread)
@@ -563,7 +660,12 @@ function randomSide(d: Data, main: ReturnType<typeof run>, costs: Costs) {
         entry + side * x.tpPips * PIP,
       );
     return (
-      main.net(side, entry, e.price, (d.M5[e.i][0] + M5 - x.at) / H1) / x.slPips
+      main.net(
+        side,
+        entry,
+        e.price,
+        (d.M5[e.i][0] + (e.i < (d.coarse ?? 0) ? M15 : M5) - x.at) / H1,
+      ) / x.slPips
     );
   });
   let seed = 7;

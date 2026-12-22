@@ -55,7 +55,7 @@ class Lessons(unittest.TestCase):
         later = {n: b.copy() for n, b in self.frames.items()}
         later["H1"][ds["idx"][k] + 1:, 1:5] *= 1.01
         other = meta.dataset(later, s, CFG)
-        sc = meta.Scaler(np.zeros(21 + len(meta.TRADE)), np.ones(21 + len(meta.TRADE)))
+        sc = meta.Scaler(np.zeros(ds["X"].shape[1] + len(meta.TRADE)), np.ones(ds["X"].shape[1] + len(meta.TRADE)))
         r = np.arange(k + 1)
         np.testing.assert_array_equal(meta._inputs(ds, r, sc, 32), meta._inputs(other, r, sc, 32))
         i = meta.features.NAMES.index("ret1")
