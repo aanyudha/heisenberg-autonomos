@@ -1,4 +1,4 @@
-import { cfg, risk } from "./config.js";
+import { cfg, risk, instrument } from "./config.js";
 import { initial, size, validate, type Quote, type Bar } from "./engine.js";
 import { template as t, frames, minutes, native } from "./template.js";
 import type { Store } from "./store.js";
@@ -482,8 +482,8 @@ export function candidate(
       entry,
       stop,
       target,
-      stopPips: Math.abs(entry - stop) * 10000,
-      targetPips: Math.abs(entry - target) * 10000,
+      stopPips: Math.abs(entry - stop) * instrument.perPip,
+      targetPips: Math.abs(entry - target) * instrument.perPip,
       anchor,
       barrier,
       realistic:

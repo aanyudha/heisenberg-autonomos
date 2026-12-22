@@ -9,6 +9,7 @@ import { ReportsPage } from "./pages/Reports.js";
 import { SettingsPage } from "./pages/Settings.js";
 import { streamTransition, savedStream } from "./stream.js";
 import { friendlyError, tr, localTime, describeEvent } from "./utils.js";
+import { useSymbol } from "./status.js";
 import { MermaidCard } from "./Mermaid.js";
 import { TechnicalDetails } from "./ui.js";
 
@@ -177,6 +178,7 @@ export default function App() {
       const next = (await api("api/state")) as AppState;
       if (id <= applied.current) return false;
       applied.current = id;
+      useSymbol(next.symbol);
       setState({
         ...next,
         streamMs: streamMs.current,
@@ -265,7 +267,11 @@ export default function App() {
     let timer = 0;
     let pending: number | undefined;
     function connect() {
-      ws = new WebSocket("ws://" + location.host + "/api/ws");
+      ws = new WebSocket(
+        (location.protocol === "https:" ? "wss://" : "ws://") +
+          location.host +
+          "/api/ws",
+      );
       const current = ws;
       ws.onmessage = (event) => {
         if (done || ws !== current) return;

@@ -1,5 +1,6 @@
 """Read-only, bounded demo evidence. Only aggregates leave this process."""
 import math
+from instrument import instrument
 
 
 def finite(x):
@@ -75,7 +76,7 @@ def aggregate(mt, deals, orders, symbol, start, end):
                         or not finite(o.price_open) or o.price_open <= 0
                         or not finite(d.price) or d.price <= 0):
                     continue
-                delta = (d.price-o.price_open)*(1 if buy else -1)*10000*d.volume
+                delta = (d.price-o.price_open)*(1 if buy else -1)/instrument(symbol)[0]*d.volume
                 adverse += max(0, delta)
                 favorable += max(0, -delta)
                 measured += d.volume

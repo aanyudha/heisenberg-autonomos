@@ -1,6 +1,7 @@
 """Restricted JSON line worker. Demo-only execution requires explicit arming."""
 import workspace
 import market_clock
+from instrument import instrument
 from terminal_session import configured_path, running_count
 import base64
 import ctypes
@@ -104,8 +105,8 @@ def research_contract(symbol, spec, tick, account, at):
         return value.strip()[:80] if isinstance(value, str) and value.isprintable() else None
     return dict(version=1, symbol=symbol, at=at, currency=account.currency,
                 broker=public(getattr(account, 'company', None)), classification='demo',
-                description=public(getattr(spec, 'description', None)), pip=.0001,
-                bid=tick.bid, ask=tick.ask, spreadPips=round((tick.ask-tick.bid)*10000, 9),
+                description=public(getattr(spec, 'description', None)), pip=instrument(symbol)[0],
+                bid=tick.bid, ask=tick.ask, spreadPips=round((tick.ask-tick.bid)/instrument(symbol)[0], 9),
                 **values)
 
 
@@ -271,7 +272,7 @@ def execute(symbol, intent, template, native):
     if (d['positions'] or d['pending'] or intent['side'] not in (-1, 1)
             or not 0 <= time.time()*1000-intent['at'] <= 8000
             or not 0 <= time.time()*1000-q['at'] <= 8000
-            or q['ask']-q['bid'] > .00025):
+            or q['ask']-q['bid'] > instrument(symbol)[1] + 1e-12):
         raise ValueError()
     side = intent['side']
     price = q['ask'] if side == 1 else q['bid']

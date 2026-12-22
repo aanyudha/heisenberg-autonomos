@@ -26,7 +26,7 @@ import { preview } from "./illustration.js";
 import { native, frames } from "./template.js";
 import { simulate } from "./experiments.js";
 import { Store } from "./store.js";
-import { root, cfg, risk, ml } from "./config.js";
+import { root, cfg, risk, ml, symbolFile } from "./config.js";
 import { backup, reports } from "./files.js";
 import { diagnostics } from "./diagnostics.js";
 import { Runtime } from "./runtime.js";
@@ -41,6 +41,20 @@ const app = Fastify({
   ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
 });
 const host = "127.0.0.1:" + cfg.port;
+// With REMOTE_ACCESS=tailscale the owner's own devices may open the dashboard
+// through `tailscale serve`, which forwards tailnet requests to this loopback
+// listener. Only Tailscale addresses (100.64.0.0/10) and *.ts.net names are
+// accepted, so DNS rebinding from other sites stays refused. The server still
+// listens on 127.0.0.1 only and every API call still needs the owner login.
+const tailnet = (h = "") =>
+  process.env.REMOTE_ACCESS === "tailscale" &&
+  (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}(:\d{1,5})?$/.test(
+    h,
+  ) ||
+    /^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.ts\.net(:\d{1,5})?$/i.test(h));
+const allowedHost = (h = "") => h === host || tailnet(h);
+const sameOrigin = (h = "", origin = "") =>
+  origin === "http://" + h || (tailnet(h) && origin === "https://" + h);
 const token = () => randomBytes(32).toString("hex");
 const setup = root + "/setup.token";
 const bootstrap = s.get("owner", null) ? "" : token();
@@ -57,7 +71,13 @@ await app.register(helmet, {
   contentSecurityPolicy: {
     directives: {
       "upgrade-insecure-requests": null,
-      "connect-src": ["'self'", "ws://" + host],
+      "connect-src": [
+        "'self'",
+        (req) => {
+          const h = req.headers.host ?? "";
+          return allowedHost(h) ? "ws://" + h + " wss://" + h : "ws://" + host;
+        },
+      ],
     },
   },
 });
@@ -65,9 +85,9 @@ await app.register(rate, { max: 240, timeWindow: 60000 });
 await app.register(websocket, { options: { maxPayload: 256 } });
 app.addHook("onRequest", async (req, res) => {
   if (
-    req.headers.host !== host ||
+    !allowedHost(req.headers.host) ||
     ((req.method === "POST" || req.headers.upgrade) &&
-      req.headers.origin !== "http://" + host)
+      !sameOrigin(req.headers.host, req.headers.origin))
   )
     return res.code(403).send();
   res.header("Cache-Control", "no-store");
@@ -188,6 +208,8 @@ import { backtestStatus } from "./backtest.js";
 import { overview } from "./overview.js";
 import { startBacktest, stopBacktest } from "./backtest-run.js";
 import { startLearning, stopLearning } from "./llm-run.js";
+import { ensureServe, pollLlm, stopServe } from "./llm-exec.js";
+import { selectedSource } from "./signal.js";
 import { newsStatus, refresh as refreshNews } from "./news.js";
 app.get("/api/costs", () => view(s));
 app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
@@ -436,6 +458,16 @@ function health() {
   }
   return h;
 }
+function nextSymbol() {
+  try {
+    const v = (
+      JSON.parse(readFileSync(symbolFile, "utf8")) as { symbol?: unknown }
+    ).symbol;
+    return typeof v === "string" ? v : cfg.symbol;
+  } catch {
+    return cfg.symbol;
+  }
+}
 app.get("/api/state", () => {
   const disk = statfsSync(root);
   return {
@@ -466,6 +498,8 @@ app.get("/api/state", () => {
     mode: runtime.mode,
     autonomy: runtime.panel(),
     symbol: cfg.symbol,
+    // Takes effect at the next start of the app.
+    nextSymbol: nextSymbol(),
     risk,
     ai: cfg.ai,
     chat: cfg.chat,
@@ -526,6 +560,9 @@ app.post<{ Body: { action: string; value?: string } }>(
         break;
       case "signal-source":
         runtime.setSignalSource(value);
+        break;
+      case "instrument":
+        runtime.setInstrument(value);
         break;
       case "signal-override":
         runtime.setSignalOverride(value);
@@ -606,8 +643,20 @@ const newsTimer =
     ? undefined
     : setInterval(() => void refreshNews(), 6 * 3600000);
 if (newsTimer) void refreshNews();
+// Large Language Mermaid runs beside the app; its prediction is read only
+// while B or C is selected.
+const llmTimer =
+  process.env.HA_TEST === "1" || !ml.enabled
+    ? undefined
+    : setInterval(() => {
+        if (selectedSource(s) !== "trend")
+          void ensureServe().then(() => pollLlm(s));
+      }, 15000);
+if (llmTimer) void ensureServe();
 async function shutdown() {
   clearInterval(newsTimer);
+  clearInterval(llmTimer);
+  stopServe();
   stopLearning();
   stopBacktest();
   runtime.stop();

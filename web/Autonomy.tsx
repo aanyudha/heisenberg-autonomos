@@ -4,6 +4,8 @@ import { SystemSummary } from "./SystemSummary.js";
 import React, { useEffect, useState } from "react";
 import type { AppState } from "./types.js";
 import { number, price, money, localTime, clockTime } from "./utils.js";
+import { pipSize } from "./status.js";
+import { instrumentNames } from "../src/instrument.js";
 const labels: Record<string, string> = {
   verified: "Clock verified|Jam terverifikasi",
   refreshing: "Refreshing market clock|Memperbarui jam pasar",
@@ -77,6 +79,70 @@ const labels: Record<string, string> = {
     "Mermaid disagrees with the trend|Mermaid tidak sepakat dengan tren",
   mermaidWait: "Mermaid says wait|Mermaid memilih menunggu",
 };
+// The instrument for the next start. Changing it never touches an open trade:
+// the server refuses while anything is open or armed.
+function PairPicker({
+  state: s,
+  en,
+  act,
+  held,
+}: {
+  state: AppState;
+  en: boolean;
+  act: (action: string, value?: string) => Promise<void>;
+  held: boolean;
+}) {
+  const t = (a: string, b: string) => (en ? a : b);
+  const next = s.nextSymbol ?? s.symbol;
+  const busy = held || s.armed || !!s.demo?.positions || !!s.demo?.pending;
+  return (
+    <div className="signal-source pair-picker">
+      <label>
+        {t("Instrument", "Pair")}{" "}
+        <select
+          value={next}
+          disabled={busy || s.autonomy.unresolved}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (
+              confirm(
+                t(
+                  `Trade ${value} after the next app restart? Risk limits stay the same: 0.5% per trade, daily, weekly and drawdown limits, one position. An entry whose minimum lot would risk more than 0.5% is refused.`,
+                  `Trading ${value} setelah aplikasi direstart? Batas risiko tetap sama: 0,5% per trade, batas harian, mingguan, drawdown, dan satu posisi. Entri yang lot minimumnya berisiko lebih dari 0,5% ditolak.`,
+                ),
+              )
+            )
+              void act("instrument", value);
+          }}
+        >
+          {instrumentNames.map((x) => (
+            <option key={x} value={x}>
+              {x}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        {t("Now trading ", "Sekarang trading ")}
+        <b>{s.symbol}</b>.{" "}
+        {next !== s.symbol
+          ? t(
+              `${next} starts after you restart the app.`,
+              `${next} mulai berlaku setelah aplikasi direstart.`,
+            )
+          : busy
+            ? t(
+                "Stop the demo and close positions before changing.",
+                "Hentikan demo dan tutup posisi sebelum mengganti.",
+              )
+            : t(
+                "Mermaid B and C are trained on EURUSD only.",
+                "Mermaid B dan C baru dilatih untuk EURUSD.",
+              )}
+      </p>
+    </div>
+  );
+}
 function SignalSource({
   state: s,
   en,
@@ -126,19 +192,31 @@ function SignalSource({
           "Mermaid keeps learning in shadow whichever source you pick.",
           "Mermaid tetap belajar di shadow apa pun pilihan Anda.",
         )}{" "}
-        {m.eligible
-          ? t("Approved model ", "Model disetujui ") +
-            String(m.model).slice(0, 8) +
+        {m.engine === "llm" &&
+          t(
+            "B and C use Large Language Mermaid (version ",
+            "B dan C memakai Large Language Mermaid (versi ",
+          ) +
+            String(m.version).slice(0, 12) +
+            "). "}
+        {m.passed
+          ? t("Model ", "Model ") +
+            String(m.version ?? m.model).slice(0, 12) +
             t(" passed the test.", " lolos uji.")
-          : t(
-              "B and C unlock when a manually promoted Mermaid model has profit factor above ",
-              "B dan C terbuka setelah model Mermaid yang Anda promosikan punya profit factor di atas ",
-            ) +
-            m.gate.profitFactor +
-            t(
-              " in walk-forward and holdout and beats a random side.",
-              " pada walk-forward dan holdout serta lebih baik dari arah acak.",
-            )}{" "}
+          : m.overridden
+            ? t(
+                "It has not passed the test; you unlocked it yourself.",
+                "Model belum lolos uji; Anda yang membukanya sendiri.",
+              )
+            : t(
+                "B and C unlock when a manually promoted Mermaid model has profit factor above ",
+                "B dan C terbuka setelah model Mermaid yang Anda promosikan punya profit factor di atas ",
+              ) +
+              m.gate.profitFactor +
+              t(
+                " in walk-forward and holdout and beats a random side.",
+                " pada walk-forward dan holdout serta lebih baik dari arah acak.",
+              )}{" "}
         PF WF {pf(m.walkForward?.profitFactor)} · holdout{" "}
         {pf(m.holdout?.profitFactor)}
         {m.model
@@ -153,7 +231,7 @@ function SignalSource({
             "Unlocked manually by the owner for model ",
             "Dibuka manual oleh pemilik untuk model ",
           )}
-          {String(m.model).slice(0, 8)}
+          {String(m.version ?? m.model).slice(0, 12)}
           {m.override?.at
             ? " · " +
               new Date(m.override.at).toISOString().slice(0, 16) +
@@ -187,8 +265,8 @@ function SignalSource({
           disabled={held || s.autonomy.unresolved}
           onClick={() => {
             const warning = t(
-              `Owner override: unlock B and C with model ${String(m.model).slice(0, 8)}?\n\nThis model has NOT passed the test:\n- walk-forward PF ${pf(m.walkForward?.profitFactor)} (${m.walkForward?.trades ?? "—"} trades)\n- holdout PF ${pf(m.holdout?.profitFactor)} (${m.holdout?.trades ?? "—"} trades)\n- ${m.reasons.join(", ")}\n\nPast results suggest it may lose money. Demo only; risk limits, SL/TP and account pinning stay the same.`,
-              `Override pemilik: buka B dan C dengan model ${String(m.model).slice(0, 8)}?\n\nModel ini BELUM lolos uji:\n- PF walk-forward ${pf(m.walkForward?.profitFactor)} (${m.walkForward?.trades ?? "—"} trade)\n- PF holdout ${pf(m.holdout?.profitFactor)} (${m.holdout?.trades ?? "—"} trade)\n- ${m.reasons.join(", ")}\n\nHasil masa lalu menunjukkan model ini bisa merugi. Hanya demo; batas risiko, SL/TP dan pin akun tetap sama.`,
+              `Owner override: unlock B and C with model ${String(m.version ?? m.model).slice(0, 12)}?\n\nThis model has NOT passed the test:\n- walk-forward PF ${pf(m.walkForward?.profitFactor)} (${m.walkForward?.trades ?? "—"} trades)\n- holdout PF ${pf(m.holdout?.profitFactor)} (${m.holdout?.trades ?? "—"} trades)\n- ${m.reasons.join(", ")}\n\nPast results suggest it may lose money. Demo only; risk limits, SL/TP and account pinning stay the same.`,
+              `Override pemilik: buka B dan C dengan model ${String(m.version ?? m.model).slice(0, 12)}?\n\nModel ini BELUM lolos uji:\n- PF walk-forward ${pf(m.walkForward?.profitFactor)} (${m.walkForward?.trades ?? "—"} trade)\n- PF holdout ${pf(m.holdout?.profitFactor)} (${m.holdout?.trades ?? "—"} trade)\n- ${m.reasons.join(", ")}\n\nHasil masa lalu menunjukkan model ini bisa merugi. Hanya demo; batas risiko, SL/TP dan pin akun tetap sama.`,
             );
             if (!confirm(warning)) return;
             const word = t("UNLOCK", "BUKA");
@@ -256,7 +334,9 @@ export function LiveQuote({ state: s, en }: Props) {
       </strong>
       <span>Bid {price(live ? q.bid : null)}</span>
       <span>Ask {price(live ? q.ask : null)}</span>
-      <span>Spread {number(live ? (q.ask - q.bid) * 10000 : null)} pip</span>
+      <span>
+        Spread {number(live ? (q.ask - q.bid) / pipSize() : null)} pip
+      </span>
       <span>
         {clockTime(q?.at)} · {number(age, 1)} s
       </span>
@@ -467,10 +547,11 @@ export function Autonomy({
           {a.managed ? "Demo #" + (d?.ticket ?? "—") : "Paper"} · {s.symbol}{" "}
           {held.side === 1 ? "BUY" : "SELL"} {number(held.volume)} lot ·{" "}
           {price(held.entry)} → {price(m?.price)} · SL {price(held.stop)} (
-          {number(m ? m.stopDistance * 10000 : null)} pip) · TP{" "}
-          {price(held.target)} ({number(m ? m.targetDistance * 10000 : null)}{" "}
-          pip) · P/L {money(m?.floating)} USD · {t("Exposure", "Risiko")}{" "}
-          {money(m?.risk)} USD ·{" "}
+          {number(m ? m.stopDistance / pipSize() : null)} pip) · TP{" "}
+          {price(held.target)} (
+          {number(m ? m.targetDistance / pipSize() : null)} pip) · P/L{" "}
+          {money(m?.floating)} USD · {t("Exposure", "Risiko")} {money(m?.risk)}{" "}
+          USD ·{" "}
           {number(
             (Date.now() - (a.managed?.at ?? held.opened ?? NaN)) / 60000,
             1,
@@ -566,6 +647,7 @@ export function Autonomy({
               )}
             </p>
           )}
+          <PairPicker state={s} en={en} act={act} held={!!held} />
           <SignalSource state={s} en={en} act={act} held={!!held} />
           <label>
             {t("Position protection", "Perlindungan posisi")}{" "}

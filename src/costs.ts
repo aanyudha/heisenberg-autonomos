@@ -1,5 +1,5 @@
 import { isFuture } from "./time.js";
-import { risk, cfg } from "./config.js";
+import { risk, cfg, instrument } from "./config.js";
 import type { Snapshot } from "./analysis.js";
 export type Broker = NonNullable<Snapshot["contract"]>;
 export type HistoryEvidence = {
@@ -155,9 +155,9 @@ export function swaps(b: Broker) {
     const tv = Number(
       rate > 0 ? b.trade_tick_value_profit : b.trade_tick_value_loss,
     );
-    const value = tv > 0 && tick > 0 ? (tv * 0.0001) / tick : undefined;
+    const value = tv > 0 && tick > 0 ? (tv * instrument.pip) / tick : undefined;
     if (mode === 1 && Number(b.point) > 0) {
-      const pips = -rate * Number(b.point) * 10000;
+      const pips = -rate * Number(b.point) * instrument.perPip;
       return { pips, usd: value ? pips * value : undefined };
     }
     if (mode === 4 && b.currency === "USD")
@@ -180,7 +180,10 @@ export function issues(b: Broker, now: number) {
   )
     errors.push("identity");
   if (now - Number(b.at) > 24 * hour) errors.push("expired");
-  if ((b.digits !== 4 && b.digits !== 5) || b.point !== 10 ** -Number(b.digits))
+  if (
+    !(instrument.digits as readonly number[]).includes(Number(b.digits)) ||
+    b.point !== 10 ** -Number(b.digits)
+  )
     errors.push("precision");
   for (const k of [
     "trade_tick_size",
@@ -196,12 +199,12 @@ export function issues(b: Broker, now: number) {
   }
   const t = Number(b.trade_tick_size);
   if (
-    t > 0.0001 ||
+    t > instrument.pip ||
     !grid(t, Number(b.point)) ||
     !grid(Number(b.bid), t) ||
     !grid(Number(b.ask), t) ||
     Number(b.ask) < Number(b.bid) ||
-    Number(b.ask) > 10 ||
+    Number(b.ask) > instrument.maxPrice ||
     Number(b.volume_min) > Number(b.volume_max) ||
     !grid(Number(b.volume_min), Number(b.volume_step))
   )
@@ -232,7 +235,7 @@ export function sizeResearch(b: Broker, c: Settings, fees: number) {
   )
     return {};
   const budget = (capital * r) / 100,
-    loss = (((stop + fees) * 0.0001) / tick) * value;
+    loss = (((stop + fees) * instrument.pip) / tick) * value;
   const cap = Math.min(
     budget / loss,
     capital / (2 * margin),
@@ -281,7 +284,7 @@ export function evaluate(
         }))
         .filter((x) => x.n);
   const contract = issues(b, now),
-    tick = Number(b.trade_tick_size) * 10000;
+    tick = Number(b.trade_tick_size) * instrument.perPip;
   const value = Number(b.trade_tick_value_loss) / tick,
     swap = swaps(b);
   const fresh = sample.age !== undefined && sample.age <= interval * 2;

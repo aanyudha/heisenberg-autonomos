@@ -21,7 +21,7 @@ import {
   type Snapshot,
 } from "./analysis.js";
 import { initial, mark, size, type Bar } from "./engine.js";
-import { risk, root, ml } from "./config.js";
+import { risk, root, ml, instrument } from "./config.js";
 import {
   NEWS_WINDOW_MS,
   newsNear,
@@ -33,8 +33,8 @@ import {
 const M5 = 300000,
   M15 = 900000,
   H1 = 3600000,
-  PIP = 0.0001,
-  TICK = 0.00001;
+  PIP = instrument.pip,
+  TICK = instrument.tick;
 type Costs = {
   spread: number;
   commission: number;
@@ -168,6 +168,10 @@ export type Options = {
   room: boolean; // keep the room-to-TP filter
   every?: boolean; // judge each signal on its own, as Mermaid's lessons
   news?: NewsEvent[]; // no new entry close to one of these releases
+  // Another instrument: price of one pip and one tick (EURUSD by default).
+  // A pip must be worth 10 USD per lot, as for EURUSD and XAUUSD.
+  pip?: number;
+  tick?: number;
 };
 // The first `coarse` bars of M5 are M15 bars from before M5 history starts.
 export type Data = { M5: Bar[]; M15: Bar[]; H1: Bar[]; coarse?: number };
@@ -179,7 +183,9 @@ export function run(
   onStep: (now: number, from: number, trades: Trade[]) => void = () => {},
 ) {
   const { costs: c } = o,
-    spread = c.spread * PIP;
+    pip = o.pip ?? PIP,
+    tick = o.tick ?? TICK,
+    spread = c.spread * pip;
   // Price bars are bid. A SELL leaves on the ask.
   const exitOf = (
     i0: number,
@@ -207,7 +213,7 @@ export function run(
     };
   };
   const net = (side: number, entry: number, price: number, hours: number) =>
-    ((price - entry) * side) / PIP -
+    ((price - entry) * side) / pip -
     c.slippage -
     c.latency -
     c.commission / 10 -
@@ -252,12 +258,13 @@ export function run(
       at: now,
       bid,
       ask,
-      tick: TICK,
+      tick: tick,
       value: 1,
       minimum: 0.01,
       maximum: 500,
       step: 0.01,
-      margin: ask * 1000,
+      // About 1:100 leverage, as on the demo account.
+      margin: (ask * instrument.contract) / 100,
       distance: 0,
       costFloor: 9,
       bars: [d.M5[i - 1]],
@@ -302,11 +309,11 @@ export function run(
         side,
         room: realistic,
         roomPips:
-          (((side === 1 ? s.resistance : s.support) - z.entry) * side) / PIP,
+          (((side === 1 ? s.resistance : s.support) - z.entry) * side) / pip,
         backPips:
-          ((z.entry - (side === 1 ? s.support : s.resistance)) * side) / PIP,
-        slPips: Math.abs(z.entry - stop) / PIP,
-        tpPips: Math.abs(target - z.entry) / PIP,
+          ((z.entry - (side === 1 ? s.support : s.resistance)) * side) / pip,
+        slPips: Math.abs(z.entry - stop) / pip,
+        tpPips: Math.abs(target - z.entry) / pip,
         exitAt,
         exit: x.exit,
         pips: net(side, z.entry, x.price, (exitAt - now) / H1),
@@ -334,7 +341,7 @@ export function run(
         const x = exitOf(i, side, stop, target),
           exitAt = endOf(x.i),
           pips = net(side, z.entry, x.price, (exitAt - now) / H1),
-          sl = Math.abs(z.entry - stop) / PIP,
+          sl = Math.abs(z.entry - stop) / pip,
           usd = pips * 10 * z.volume;
         trades.push({
           at: now,
@@ -343,7 +350,7 @@ export function run(
           stop,
           target,
           slPips: sl,
-          tpPips: Math.abs(target - z.entry) / PIP,
+          tpPips: Math.abs(target - z.entry) / pip,
           exitAt,
           exit: x.exit,
           pips,

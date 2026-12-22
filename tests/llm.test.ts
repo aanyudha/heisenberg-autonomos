@@ -260,3 +260,107 @@ it("summarises the strategy A lessons without an authority field", async () => {
     later: { signals: 2, taken: 1, pips: 20, allPips: 10 },
   });
 });
+
+it("serves B and C only through the owner override, with fresh predictions", async () => {
+  const { Store } = await import("../src/store.js");
+  const { ml } = await import("../src/config.js");
+  const { executionModel, executionPrediction } =
+    await import("../src/mermaid.js");
+  const { pollLlm, LLM_OVERRIDE } = await import("../src/llm-exec.js");
+  const { resolveSignal } = await import("../src/signal.js");
+  const s = new Store(":memory:");
+  const enabled = ml.enabled;
+  // Own folder, so the signal tests running beside this file see no model.
+  process.env.MERMAID_PY_DATA = join(root, "llm-exec-test");
+  ml.enabled = true;
+  try {
+    const v2 = join(root, "llm-exec-test", "models-v2");
+    mkdirSync(v2, { recursive: true });
+    const write = (label: object, gate: object) =>
+      writeFileSync(
+        join(v2, "cccccccccccc.json"),
+        JSON.stringify({
+          created: 5,
+          config: { label },
+          gate,
+          folds: { wf1: {}, wf2: {}, wf3: {}, wf4: {}, holdout: {} },
+        }),
+      );
+    writeFileSync(join(v2, "latest.json"), '{"id":"cccccccccccc"}');
+    const weak = {
+      eligible: false,
+      wf_pf_wins: 2,
+      wf_trades: 2000,
+      holdout_pf: 0.89,
+      holdout_trades: 1400,
+    };
+    write({ stop_atr: 1.5, reward_r: 2 }, weak);
+    let g = executionModel(s);
+    expect(g).toMatchObject({
+      engine: "llm",
+      eligible: false,
+      overridable: true,
+      model: LLM_OVERRIDE,
+      version: "cccccccccccc",
+    });
+    expect(g.reasons).toEqual([
+      "WALK_FORWARD_PROFIT_FACTOR",
+      "HOLDOUT_PROFIT_FACTOR",
+    ]);
+    s.set("signalSource", "mermaid");
+    const alignment = {
+      side: 0,
+      eligible: false,
+    } as unknown as Parameters<typeof resolveSignal>[1];
+    const close = Date.UTC(2026, 11, 22, 1);
+    expect(resolveSignal(s, alignment, close - 3600000).reason).toBe(
+      "mermaidLocked",
+    );
+    s.set("signalOverride", { model: LLM_OVERRIDE, at: 1, by: "owner" });
+    expect(executionModel(s).eligible).toBe(true);
+    // No prediction for this bar yet: the bar stays undecided.
+    expect(resolveSignal(s, alignment, close - 3600000).pending).toBe(true);
+    const reply = (body: object) =>
+      (async () => new Response(JSON.stringify(body))) as typeof fetch;
+    expect(
+      await pollLlm(
+        s,
+        reply({
+          authority: "orders",
+          decisionTime: close,
+          action: "SELL",
+          model: "cccccccccccc",
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      await pollLlm(
+        s,
+        reply({
+          authority: "none",
+          decisionTime: close,
+          action: "SELL",
+          model: "cccccccccccc",
+        }),
+      ),
+    ).toBe(true);
+    expect(executionPrediction(s, close)).toEqual({
+      at: close,
+      action: -1,
+      model: "cccccccccccc",
+    });
+    expect(executionPrediction(s, close + 3600000)).toBeUndefined();
+    const r = resolveSignal(s, alignment, close - 3600000);
+    expect(r).toMatchObject({ contract: "mermaid", pending: false });
+    expect(r.alignment).toMatchObject({ side: -1, eligible: true });
+    // A model trained on another SL/TP contract is never unlocked.
+    write({ stop_atr: 1, reward_r: 2 }, weak);
+    g = executionModel(s);
+    expect(g).toMatchObject({ eligible: false, overridable: false });
+  } finally {
+    ml.enabled = enabled;
+    s.db.close();
+    delete process.env.MERMAID_PY_DATA;
+    rmSync(join(root, "llm-exec-test"), { recursive: true, force: true });
+  }
+});

@@ -116,8 +116,10 @@ it("refreshes the week, keeps the archive and survives a failure", async () => {
   expect(() => parseWeek({})).toThrow("NEWS_SCHEMA");
 });
 it("trains in one child process without account variables", async () => {
-  const dir = join(root, "mermaid_py"),
+  // Own folder, so the monitor tests running beside this file are not touched.
+  const dir = join(root, "learn-test"),
     entry = join(dir, "child.mjs");
+  process.env.MERMAID_PY_DATA = dir;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -145,6 +147,7 @@ it("trains in one child process without account variables", async () => {
     await expect
       .poll(() => llmLearn()?.state, { timeout: 10000 })
       .toBe("error");
+    delete process.env.MERMAID_PY_DATA;
     rmSync(dir, { recursive: true, force: true });
   }
 });

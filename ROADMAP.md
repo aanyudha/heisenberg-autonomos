@@ -124,3 +124,5 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [x] USD and EUR release schedule with web view and refresh, news filter test inside the strategy A backtest, schedule features and a web training button for Large Language Mermaid.
 - [x] Four-year backtest: 376 trades, PF 0.85. The news filter is not shown to help, so no entry rule was added.
 - [ ] Overnight training with and without news, then an owner restart of the app and `serve`.
+
+- 2026-12-22: Demo instrument choice EURUSD or XAUUSD (per-instrument pip, spread limit and margin; applies after restart; separate Mermaid data; B/C locked outside EURUSD). Vitest 184, Python 24, Playwright autonomous test passed. Pending: owner restart, gold cost review and HAObserver on XAUUSD.

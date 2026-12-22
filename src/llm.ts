@@ -8,7 +8,8 @@ import { root } from "./config.js";
 
 const raw = process.env.LLM_PORT ?? "8765";
 const port = /^\d{4,5}$/.test(raw) && +raw <= 65535 ? +raw : 8765;
-const base = () => join(root, "mermaid_py");
+export const base = () =>
+  process.env.MERMAID_PY_DATA || join(root, "mermaid_py");
 // Versions trained with the news schedule live in their own folder.
 const versions = () => ["models-v2", "models"].map((n) => join(base(), n));
 const latest = (dirs: string[]) => {

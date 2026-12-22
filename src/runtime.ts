@@ -22,7 +22,9 @@ import { identity } from "./demo.js";
 import { simulate } from "./experiments.js";
 import { Demo } from "./demo.js";
 import { Store } from "./store.js";
-import { cfg, risk } from "./config.js";
+import { cfg, risk, symbolFile } from "./config.js";
+import { instrumentNames } from "./instrument.js";
+import { renameSync, writeFileSync } from "node:fs";
 import { observeCosts } from "./cost-store.js";
 import { executionModel } from "./mermaid.js";
 import { selectedSource, signalSources } from "./signal.js";
@@ -195,6 +197,29 @@ export class Runtime {
     this.disarm();
     this.s.set("management", value);
     this.s.log("management", { policy: value });
+  }
+  // The owner's instrument choice for the next start. Refused while anything
+  // is open or armed, so no position is left behind on the other instrument.
+  setInstrument(value: string) {
+    const demo = this.s.get<{ positions?: number; pending?: number } | null>(
+      "demo",
+      null,
+    );
+    if (
+      !(instrumentNames as string[]).includes(value) ||
+      this.armed ||
+      this.prepared ||
+      this.s.get("intent", null) ||
+      this.s.get("managed", null) ||
+      this.s.get("paper", initial()).position ||
+      demo?.positions ||
+      demo?.pending
+    )
+      throw Error("Unavailable");
+    const tmp = symbolFile + "." + process.pid + ".tmp";
+    writeFileSync(tmp, JSON.stringify({ symbol: value, at: Date.now() }));
+    renameSync(tmp, symbolFile);
+    this.s.log("instrument", { next: value, active: cfg.symbol });
   }
   disarm() {
     this.prepared = undefined;

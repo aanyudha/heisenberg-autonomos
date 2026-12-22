@@ -10,6 +10,7 @@ import { cfg, ml, risk } from "./config.js";
 import { template, native } from "./template.js";
 import { type Snapshot, verifiedTime } from "./analysis.js";
 import type { Store } from "./store.js";
+import { llmExecutionModel, llmPrediction } from "./llm-exec.js";
 import {
   installed,
   worker,
@@ -1353,6 +1354,12 @@ type GateScore = {
 export function executionModel(s: Store) {
   const st = state(s, "observed"),
     v = active(st);
+  // Without a promoted model of this Mermaid, Large Language Mermaid serves
+  // B and C under the same owner override.
+  if (!v && ml.enabled) {
+    const l = llmExecutionModel(s);
+    if (l) return l;
+  }
   const reasons: string[] = [];
   let walkForward: GateScore | null = null,
     holdout: GateScore | null = null,
@@ -1431,9 +1438,11 @@ export function executionModel(s: Store) {
     eligible: !reasons.length || overridden,
     passed: !reasons.length,
     overridable: !!v && !structural.length && !!performance.length,
+    engine: "mermaid" as const,
     overridden,
     override: overridden ? o : null,
     model: v?.id ?? null,
+    version: v?.id ?? null,
     reasons,
     walkForward,
     holdout,
@@ -1446,6 +1455,7 @@ export type SignalOverride = { model: string; at: number; by: "owner" };
 // The approved prediction for the H1 bar that closed at `at`, or undefined
 // while the shadow worker has not produced it yet.
 export function executionPrediction(s: Store, at: number) {
+  if (executionModel(s).engine === "llm") return llmPrediction(s, at);
   const st = state(s, "observed");
   const d = s.get<Decision | null>("ml:latest:observed", null);
   if (

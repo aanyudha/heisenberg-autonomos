@@ -6,14 +6,14 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { setPriority, constants } from "node:os";
 import { join, resolve } from "node:path";
 import { root } from "./config.js";
-import { llmActivity, llmLearn } from "./llm.js";
+import { base, llmActivity, llmLearn } from "./llm.js";
 
 const python = resolve(".venv-mermaid/Scripts/python.exe");
 const keep = /^(SYSTEMROOT|WINDIR|PATH|TEMP|TMP|USERPROFILE|LOCALAPPDATA)$/i;
 let child: ChildProcess | null = null;
 
 function publish(state: string, detail: string) {
-  const dir = join(root, "mermaid_py");
+  const dir = base();
   mkdirSync(dir, { recursive: true });
   const tmp = join(dir, "learn." + process.pid + ".tmp");
   writeFileSync(tmp, JSON.stringify({ state, detail, heartbeat: Date.now() }));
@@ -34,7 +34,7 @@ export function startLearning(
       ...Object.fromEntries(
         Object.entries(process.env).filter(([k]) => keep.test(k)),
       ),
-      MERMAID_PY_DATA: join(root, "mermaid_py"),
+      MERMAID_PY_DATA: base(),
       MERMAID_PY_SIGNALS: join(root, "backtests", "signals.json"),
     },
     stdio: "ignore",

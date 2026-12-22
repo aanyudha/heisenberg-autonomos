@@ -1,3 +1,4 @@
+import { instrument } from "./config.js";
 import { initial, mark, size } from "./engine.js";
 import type { Evaluation } from "./mermaid-worker.js";
 
@@ -34,7 +35,7 @@ export function portfolio(e: Evaluation) {
     }
   }
   const lot = Number(s.lot),
-    spread = Number(s.spread) / 10000;
+    spread = Number(s.spread) * instrument.pip;
   Object.values(exits).forEach((rules, k) => {
     Object.values(rules).forEach((result, r) => {
       const a = initial(Number(s.capitalUSD));

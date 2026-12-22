@@ -1068,8 +1068,9 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
   // The explained choice always equals the control above it.
   const chosen = async () => {
     for (const [part, control] of [
-      ["source", panel.locator("select").nth(0)],
-      ["protection", panel.locator("select").nth(1)],
+      // The first select is the instrument for the next start.
+      ["source", panel.locator("select").nth(1)],
+      ["protection", panel.locator("select").nth(2)],
     ] as const) {
       const on = story.locator(`[data-part=${part}] [data-on=true]`);
       await expect(on).toHaveCount(1);
@@ -1078,6 +1079,9 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
     }
   };
   await chosen();
+  const pair = panel.locator(".pair-picker");
+  await expect(pair.locator("select")).toHaveValue("EURUSD");
+  await expect(pair.locator("option")).toHaveText(["EURUSD", "XAUUSD"]);
   await panel.screenshot({ path: dir + "/unclear-panel-id.png" });
   await story.screenshot({ path: dir + "/unclear-id.png" });
   await page.locator(".lang-button").click();

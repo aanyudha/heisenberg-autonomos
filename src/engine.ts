@@ -1,4 +1,4 @@
-import { risk } from "./config.js";
+import { risk, instrument } from "./config.js";
 import { isFuture, isStale } from "./time.js";
 export type Bar = [number, number, number, number, number];
 export interface Quote {
@@ -236,7 +236,7 @@ export function size(
         ? "stale"
         : weekday === 0 || weekday === 6
           ? "session"
-          : q.ask - q.bid > 0.00025
+          : q.ask - q.bid > instrument.maxSpreadPips * instrument.pip + 1e-12
             ? "spread"
             : a.position || a.last >= q.at
               ? "duplicate"

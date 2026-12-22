@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { baseSymbol, instrumentOf } from "./instrument.js";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 if (existsSync(".env") && process.env.HA_TEST !== "1") process.loadEnvFile();
@@ -40,11 +41,32 @@ if (
   num("MERMAID_MAX_WORKERS", 1, 1, 1) !== 1
 )
   throw Error("Mermaid requires one shadow worker and manual approval");
+// The owner picks the demo instrument in the dashboard; it applies at the next
+// start. Without a choice the configured DEFAULT_SYMBOL is used.
+export const symbolFile = resolve(root, "symbol.json");
+function chosenSymbol() {
+  try {
+    const v = (
+      JSON.parse(readFileSync(symbolFile, "utf8")) as { symbol?: unknown }
+    ).symbol;
+    if (typeof v === "string" && baseSymbol(v)) return v;
+  } catch {
+    // no choice saved
+  }
+  return e.DEFAULT_SYMBOL ?? "EURUSD";
+}
+const symbol = chosenSymbol();
+const base = baseSymbol(symbol);
 function privateDir(key: string, fallback: string) {
   const name = e[key] ?? fallback;
   if (!/^\.\/data\/mermaid(?:\/[a-zA-Z0-9_-]+)*$/.test(name))
     throw Error("Invalid " + key);
-  return resolve(root, name.slice(7));
+  // Research data of another instrument never mixes with EURUSD history.
+  return resolve(
+    root,
+    name.slice(7),
+    ...(base && base !== "EURUSD" ? ["instrument-" + base] : []),
+  );
 }
 export const ml = {
   enabled: globalAI && localML && provider === "mermaid",
@@ -59,7 +81,7 @@ export const cfg = {
   mt5Issue: "",
   port: num("PORT", 3000, 65535, 1024),
   mode: e.TRADING_MODE ?? "observer",
-  symbol: e.DEFAULT_SYMBOL ?? "EURUSD",
+  symbol,
   mt5: flag("MT5_ENABLED"),
   desktop: flag("COMPUTER_USE_ENABLED"),
   provider,
@@ -87,10 +109,12 @@ if (
   flag("LIVE_TRADING_ENABLED") ||
   flag("GUI_TRADING_ENABLED") ||
   (e.HOST && e.HOST !== "127.0.0.1") ||
+  ![undefined, "", "off", "tailscale"].includes(e.REMOTE_ACCESS) ||
   !["observer", "paper", "demo"].includes(cfg.mode) ||
-  !/^EURUSD[\w.-]{0,12}$/.test(cfg.symbol)
+  !base
 )
   throw Error("Invalid local mode, symbol, risk or host");
+export const instrument = instrumentOf(cfg.symbol);
 if (
   cfg.mode === "demo" &&
   (!cfg.mt5 || e.DEMO_EXECUTION !== "true" || e.HA_TEST === "1")

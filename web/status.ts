@@ -1,4 +1,5 @@
 import type { AppState } from "./types.js";
+import { instrumentOf } from "../src/instrument.js";
 
 // Display only. Nothing here can change an order, a limit or a session.
 export type RunState =
@@ -93,10 +94,19 @@ export type Levels = {
   stop: number;
   target: number;
 };
-const pip = 0.0001,
+// Pip and tick of the instrument the server trades (EURUSD or XAUUSD).
+let pip = 0.0001,
   tick = 0.00001;
-// Mirrors the trend branch of candidate() in src/analysis.ts for EURUSD on a
-// USD account (1 USD per tick per lot). An estimate, never sent anywhere.
+export function useSymbol(symbol: string) {
+  try {
+    ({ pip, tick } = instrumentOf(symbol));
+  } catch {
+    // keep the last known instrument
+  }
+}
+export const pipSize = () => pip;
+// Mirrors the trend branch of candidate() in src/analysis.ts on a USD account
+// (1 USD per tick per lot). An estimate, never sent anywhere.
 export function estimate(
   setup: ViewCore,
   timing: ViewCore,

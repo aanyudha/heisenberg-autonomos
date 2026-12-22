@@ -1,7 +1,7 @@
 import { resolveSignal } from "./signal.js";
 import { randomUUID } from "node:crypto";
 import { view } from "./cost-store.js";
-import { cfg } from "./config.js";
+import { cfg, instrument } from "./config.js";
 import { initial, mark } from "./engine.js";
 import {
   type Snapshot,
@@ -180,13 +180,13 @@ export function review(
       q.contract.trade_tick_size !== q.tick)
   )
     blocks.push("contract");
-  const pip = (0.0001 / q.tick) * q.value;
+  const pip = (instrument.pip / q.tick) * q.value;
   const reserve = used
     ? pip *
       (Number(used.commission) +
         Number(used.slippage) +
         Number(used.latency) +
-        Math.max(0, Number(used.spread) - (q.ask - q.bid) * 10000) +
+        Math.max(0, Number(used.spread) - (q.ask - q.bid) * instrument.perPip) +
         Math.max(0, Number(used.swapLong), Number(used.swapShort)) *
           (costs?.saved.settings.overnight === "rollover" ? 3 : 24))
     : 0;

@@ -78,6 +78,7 @@ export type AppState = {
   control: string;
   mode: string;
   symbol: string;
+  nextSymbol?: string;
   feed?: ReturnType<import("../src/feed.js").Feed["status"]>;
   mt5Health?: Mt5Health;
   brokerConnected?: boolean | null;
