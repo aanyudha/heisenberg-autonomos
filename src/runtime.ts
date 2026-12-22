@@ -340,7 +340,8 @@ export class Runtime {
         FROM events WHERE kind='lifecycle' AND (
           json_extract(body,'$.state') IN ('ENTRY_BLOCKED','ENTRY_SUBMITTED')
           OR (json_extract(body,'$.state')='WAITING'
-            AND json_extract(body,'$.reason') IN ('signal','observer')))
+            AND (json_extract(body,'$.reason') IN ('signal','observer')
+              OR json_extract(body,'$.reason') LIKE 'mermaid%')))
         ORDER BY id DESC LIMIT 1`,
       )
       .get() as { at: number; state: string; reason: string } | undefined;

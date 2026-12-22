@@ -3,6 +3,7 @@ import type { AppState, MemoryRow } from "../types.js";
 import { Costs } from "../Costs.js";
 import { MermaidPanel } from "../Mermaid.js";
 import { LlmMonitor } from "../LlmMonitor.js";
+import { signalHolder } from "../status.js";
 import {
   Section,
   StatusBadge,
@@ -553,10 +554,11 @@ export function MermaidLogicPage({
   act: (action: string, value?: string) => Promise<void>;
   onSearch: () => void;
 }) {
+  const holder = signalHolder(state);
   if (sub === "llm")
     return (
       <div className="page page-mermaid">
-        <LlmMonitor en={en} />
+        <LlmMonitor en={en} holder={holder} />
       </div>
     );
   if (sub === "memory")
@@ -617,6 +619,15 @@ export function MermaidLogicPage({
           <StatusBadge tone={m.shadow ? "warning" : "neutral"}>
             {tr(en, "Mode bayangan", "Shadow mode")}
           </StatusBadge>
+          {holder?.engine === "llm" && (
+            <StatusBadge tone="success">
+              {tr(
+                en,
+                `Trading memakai Large Language Mermaid (sumber ${holder.letter}), bukan mesin ini`,
+                `Trading uses Large Language Mermaid (source ${holder.letter}), not this engine`,
+              )}
+            </StatusBadge>
+          )}
         </div>
       </div>
       {tab === 0 && <OverviewStats state={state} en={en} />}

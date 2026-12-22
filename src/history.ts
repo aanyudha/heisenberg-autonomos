@@ -3,7 +3,7 @@ import { resolve, sep } from "node:path";
 import { existsSync, lstatSync, realpathSync, mkdirSync } from "node:fs";
 import { failed, verified, retry } from "./incidents.js";
 import { classify } from "./failure.js";
-import { ml, cfg, root } from "./config.js";
+import { ml, cfg, root, instrument } from "./config.js";
 import type { Store } from "./store.js";
 import type { Bridge } from "./bridge.js";
 
@@ -397,7 +397,7 @@ export class History {
           ![o, h, l, c].every((x) => Number.isFinite(x) && x > 0) ||
           l > Math.min(o, c) ||
           h < Math.max(o, c) ||
-          h >= 10
+          h >= instrument.maxPrice
         )
           throw Error("INVALID_RATES");
         if (!check) {

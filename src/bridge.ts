@@ -71,11 +71,13 @@ export class Bridge {
       | "history"
       | "focus"
       | "costHistory"
+      | "trades"
       | "rates",
     intent?: unknown,
   ): Promise<unknown> {
     if (
-      (this.ratesOnly && op !== "rates") ||
+      (this.ratesOnly && op !== "rates" && op !== "trades") ||
+      (op === "trades" && !this.ratesOnly) ||
       (["demo", "protect", "exit"].includes(op) && cfg.mode !== "demo") ||
       (op === "costHistory" && cfg.mode !== "observer") ||
       this.busy ||

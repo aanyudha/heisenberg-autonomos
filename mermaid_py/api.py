@@ -13,6 +13,7 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import socket
 
 from . import data, pipeline, store
 
@@ -83,7 +84,18 @@ def handler(service: Service):
     return H
 
 
+class _Exclusive(ThreadingHTTPServer):
+    """Satu serve per port. Di Windows SO_REUSEADDR membiarkan dua proses mengikat
+    port yang sama, sehingga dua runner bisa melatih dan menulis model bersamaan."""
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def make_server(service: Service, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
     if host not in LOOPBACK:
         raise ValueError("LOOPBACK_ONLY")
-    return ThreadingHTTPServer((host, port), handler(service))
+    return _Exclusive((host, port), handler(service))

@@ -226,3 +226,16 @@ export function checklist(s: AppState) {
   };
 }
 export const pips = (a: number, b: number) => Math.abs(a - b) / pip;
+
+// Which Mermaid holds the entry signal now (sources B or C), if any.
+// Mermaid that does not hold it stays in shadow: it learns and logs only.
+export function signalHolder(s: AppState) {
+  const g = s.autonomy?.signal;
+  if (!g || g.source === "trend") return null;
+  const m = g.model as { engine?: string; eligible?: boolean };
+  if (!m?.eligible) return null;
+  return {
+    engine: m.engine === "llm" ? "llm" : "mermaid",
+    letter: g.source === "mermaid" ? "C" : "B",
+  };
+}

@@ -2,7 +2,7 @@ import { isFuture } from "./time.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
-import { cfg, ml, root } from "./config.js";
+import { cfg, ml, root, instrument } from "./config.js";
 import { template } from "./template.js";
 import type { Store } from "./store.js";
 import { verifiedClock, type Snapshot } from "./analysis.js";
@@ -300,7 +300,7 @@ export function observeCosts(
     c.ask !== q.ask ||
     !Number.isFinite(q.bid) ||
     !Number.isFinite(q.ask) ||
-    !(q.bid > 0 && q.ask >= q.bid && q.ask <= 10)
+    !(q.bid > 0 && q.ask >= q.bid && q.ask <= instrument.maxPrice)
   )
     return false;
   const key = context(),

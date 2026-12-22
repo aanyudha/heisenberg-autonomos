@@ -1,7 +1,7 @@
 """Restricted JSON line worker. Demo-only execution requires explicit arming."""
 import workspace
 import market_clock
-from instrument import instrument
+from instrument import instrument, limits
 from terminal_session import configured_path, running_count
 import base64
 import ctypes
@@ -84,7 +84,7 @@ def connect(symbol, template):
     if template['symbol'] != symbol or not mt.symbol_select(symbol, True):
         raise ValueError()
     spec = mt.symbol_info(symbol)
-    if spec.currency_base != 'EUR' or spec.currency_profit != 'USD':
+    if spec.currency_base != limits(symbol)[0] or spec.currency_profit != 'USD':
         raise ValueError()
     return account, terminal, spec
 
@@ -108,6 +108,21 @@ def research_contract(symbol, spec, tick, account, at):
                 description=public(getattr(spec, 'description', None)), pip=instrument(symbol)[0],
                 bid=tick.bid, ask=tick.ask, spreadPips=round((tick.ask-tick.bid)/instrument(symbol)[0], 9),
                 **values)
+
+
+def review_trades(symbol, intent, template):
+    """Closed positions of the last 30 days for the owner's report. Read-only."""
+    from trade_review import closed_positions
+    offset = intent.get('offsetMs') if isinstance(intent, dict) else None
+    if type(offset) is not int or offset % 900000 or not -43200000 <= offset <= 50400000:
+        raise Unavailable('NO_CLOCK')
+    connect(symbol, template)
+    end = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)
+    start = end - datetime.timedelta(days=31)
+    deals = mt.history_deals_get(start, end)
+    if deals is None or len(deals) > 20000:
+        raise Unavailable('HISTORY_UNAVAILABLE')
+    return closed_positions(mt, deals, symbol, offset)
 
 
 def analyze_costs(symbol, template):
@@ -450,7 +465,7 @@ def rates(symbol, intent, template):
         o, h, l, c = float(b['open']), float(b['high']), float(b['low']), float(b['close'])
         if (stamp - last < period or stamp % min(period, 900000)
                 or not all(map(math.isfinite, (o, h, l, c)))
-                or not 0 < l <= min(o, c) <= max(o, c) <= h < 10):
+                or not 0 < l <= min(o, c) <= max(o, c) <= h < limits(symbol)[1]):
             raise ValueError()
         rows.append([stamp, o, h, l, c])
         last = stamp
@@ -511,6 +526,8 @@ for line in (sys.stdin if __name__ == '__main__' else ()):
             result = snapshot(req['symbol'], template, native, req.get('intent'))
         elif req['op'] == 'costHistory':
             result = analyze_costs(req['symbol'], template)
+        elif req['op'] == 'trades':
+            result = review_trades(req['symbol'], req['intent'], template)
         elif req['op'] == 'rates':
             try:
                 result = rates(req['symbol'], req['intent'], template)

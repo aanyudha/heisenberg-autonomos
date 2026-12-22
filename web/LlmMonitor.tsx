@@ -163,7 +163,14 @@ function LossChart({ loss, en }: { loss: Loss[]; en: boolean }) {
   );
 }
 
-export function LlmMonitor({ en }: { en: boolean }) {
+export function LlmMonitor({
+  en,
+  holder,
+}: {
+  en: boolean;
+  holder?: { engine: string; letter: string } | null;
+}) {
+  const leads = holder?.engine === "llm";
   const [s, set] = useState<Status>();
   const [error, fail] = useState(false);
   const [turn, setTurn] = useState(0);
@@ -195,8 +202,12 @@ export function LlmMonitor({ en }: { en: boolean }) {
         title="Large Language Mermaid"
         subtitle={tr(
           en,
-          "Neural network transformer 4 layer (PyTorch/NumPy). Hanya pemantauan mode bayangan, tanpa wewenang order.",
-          "4-layer transformer neural network (PyTorch/NumPy). Shadow-mode monitoring only, no order authority.",
+          leads
+            ? `Neural network transformer 4 layer (PyTorch/NumPy). Memegang sinyal entri sumber ${holder!.letter} lewat override pemilik. Order tetap lewat batas risiko, biaya dan SL/TP aplikasi; Mermaid tidak pernah mengirim order sendiri.`
+            : "Neural network transformer 4 layer (PyTorch/NumPy). Hanya pemantauan mode bayangan, tanpa wewenang order.",
+          leads
+            ? `4-layer transformer neural network (PyTorch/NumPy). Holds the source ${holder!.letter} entry signal through the owner override. Orders still pass the app's risk limits, costs and SL/TP; Mermaid never sends orders itself.`
+            : "4-layer transformer neural network (PyTorch/NumPy). Shadow-mode monitoring only, no order authority.",
         )}
         action={
           <div className="badge-line">
@@ -205,14 +216,28 @@ export function LlmMonitor({ en }: { en: boolean }) {
                 ? tr(en, "API aktif", "API online")
                 : tr(en, "API tidak berjalan", "API not running")}
             </StatusBadge>
-            <StatusBadge tone="warning">
-              {tr(en, "Mode bayangan", "Shadow mode")}
+            <StatusBadge tone={leads ? "success" : "warning"}>
+              {leads
+                ? tr(
+                    en,
+                    `Memegang sinyal ${holder!.letter} (override pemilik)`,
+                    `Holds signal ${holder!.letter} (owner override)`,
+                  )
+                : tr(en, "Mode bayangan", "Shadow mode")}
             </StatusBadge>
             {gate && (
-              <StatusBadge tone={gate.eligible ? "success" : "danger"}>
+              <StatusBadge
+                tone={gate.eligible ? "success" : leads ? "warning" : "danger"}
+              >
                 {gate.eligible
                   ? tr(en, "Lolos gerbang PF > 1", "Passed PF > 1 gate")
-                  : tr(en, "Sinyal terkunci", "Signal locked")}
+                  : leads
+                    ? tr(
+                        en,
+                        "Belum lolos PF > 1, dibuka lewat override",
+                        "PF > 1 gate not passed, unlocked by override",
+                      )
+                    : tr(en, "Sinyal terkunci", "Signal locked")}
               </StatusBadge>
             )}
           </div>

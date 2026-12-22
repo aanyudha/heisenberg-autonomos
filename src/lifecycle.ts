@@ -99,7 +99,9 @@ export function decision(
       analysis: r.analysis,
     });
     if (!r.plan.order) {
-      move(s, "WAITING", "signal", r);
+      // With sources B and C, say when Mermaid (not strategy A) held back.
+      const why = (r as { signal?: { reason?: string } }).signal?.reason;
+      move(s, "WAITING", why?.startsWith("mermaid") ? why : "signal", r);
       return false;
     }
     move(s, "SIGNAL_DETECTED", r.plan.action, r);

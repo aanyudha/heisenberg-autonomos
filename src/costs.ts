@@ -111,9 +111,9 @@ export function stats(
       x.at <= now &&
       x.bid > 0 &&
       x.ask >= x.bid &&
-      x.ask <= 10,
+      x.ask <= instrument.maxPrice,
   );
-  const a = q.map((x) => +((x.ask - x.bid) * 10000).toFixed(9));
+  const a = q.map((x) => +((x.ask - x.bid) * instrument.perPip).toFixed(9));
   const last = q.at(-1)?.at,
     n = a.length;
   const current = a.at(-1);

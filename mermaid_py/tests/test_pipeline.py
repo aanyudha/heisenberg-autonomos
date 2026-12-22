@@ -54,6 +54,9 @@ class Pipeline(unittest.TestCase):
             api.make_server(api.Service("synthetic"), "0.0.0.0", 0)
         srv = api.make_server(api.Service("synthetic"), "127.0.0.1", 0)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        # A second serve on the same port must fail instead of sharing it.
+        with self.assertRaises(OSError):
+            api.make_server(api.Service("synthetic"), "127.0.0.1", srv.server_address[1])
         base = f"http://127.0.0.1:{srv.server_address[1]}"
         try:
             health = json.load(urllib.request.urlopen(base + "/health", timeout=10))

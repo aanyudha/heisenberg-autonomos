@@ -93,6 +93,19 @@ export const heads: Record<
 };
 export const reasons: Record<string, Pair> = {
   signal: ["syarat strategi belum lengkap", "strategy conditions not met"],
+  mermaidWait: [
+    "Mermaid memilih menunggu (tidak ada arah dengan keyakinan 45%)",
+    "Mermaid chose to wait (no direction at 45% confidence)",
+  ],
+  mermaidPending: [
+    "menunggu tebakan Mermaid untuk candle ini",
+    "waiting for Mermaid's prediction for this candle",
+  ],
+  mermaidDisagree: [
+    "strategi dan Mermaid tidak sepakat arah",
+    "strategy and Mermaid disagree on direction",
+  ],
+  mermaidLocked: ["Mermaid terkunci", "Mermaid is locked"],
   observer: [
     "ada sinyal, tetapi demo belum dijalankan",
     "signal found, but the demo was not running",

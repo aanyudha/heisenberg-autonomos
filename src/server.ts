@@ -183,6 +183,7 @@ import { mt5Health, type HealthMemory } from "./health.js";
 const mermaid = new Mermaid(s, refresh);
 const runtime = new Runtime(s, refresh, mermaid);
 import { Bridge } from "./bridge.js";
+import { refreshTrades, tradeReview } from "./trade-review.js";
 if (ml.enabled) {
   try {
     mermaid.history = new History(
@@ -279,6 +280,25 @@ app.post(
 );
 // The economic calendar is information only. It never holds or sends orders.
 app.get("/api/news", () => newsStatus());
+// Closed demo orders next to Mermaid's prediction for the same hour.
+let tradesBusy = false;
+app.get("/api/trades", () => tradeReview(s));
+app.post(
+  "/api/trades/refresh",
+  { config: { rateLimit: { max: 4, timeWindow: 60000 } } },
+  async (_, res) => {
+    if (tradesBusy || !cfg.mt5) return res.code(409).send();
+    tradesBusy = true;
+    try {
+      await refreshTrades(s, new Bridge(true));
+    } catch {
+      return res.code(503).send({ error: "MT5 history unavailable" });
+    } finally {
+      tradesBusy = false;
+    }
+    return tradeReview(s);
+  },
+);
 app.post(
   "/api/news/refresh",
   { config: { rateLimit: { max: 4, timeWindow: 60000 } } },
