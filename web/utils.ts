@@ -17,7 +17,7 @@ export const tr = (en: boolean, id: string, eng: string) => (en ? eng : id);
 export function price(value: number | undefined | null, symbol = "EURUSD") {
   if (value === undefined || value === null || !Number.isFinite(value))
     return "—";
-  const digits = symbol.includes("JPY") ? 3 : 5;
+  const digits = symbol.includes("JPY") ? 3 : symbol.startsWith("XAU") ? 2 : 5;
   return fixed(value, digits);
 }
 

@@ -442,6 +442,24 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual([r[0]-offset for r in projected], [r[0] for r in rows])
             mt.positions_get.assert_not_called()
 
+    def test_trade_review_reads_closed_positions_only(self):
+        from types import SimpleNamespace as D
+        now = int(time.time() * 1000)
+        with patch.object(bridge, 'ready', True), \
+             patch.dict(bridge.os.environ, MT5_ACCOUNT_LOGIN='100', MT5_SERVER='srv'), \
+             patch.object(bridge, 'mt') as mt:
+            self._rates_env(mt, now)
+            mt.DEAL_TYPE_BUY, mt.DEAL_TYPE_SELL, mt.DEAL_ENTRY_IN, mt.DEAL_ENTRY_OUT = 0, 1, 0, 1
+            d = dict(position_id=4, commission=0., swap=0., fee=0., volume=.01, magic=0, comment='', symbol='EURUSD')
+            mt.history_deals_get.return_value = [
+                D(ticket=1, type=1, entry=0, time_msc=now - 7200000, price=1.06877, profit=0., **d),
+                D(ticket=2, type=0, entry=1, time_msc=now - 3600000, price=1.0703, profit=-1.53, **d)]
+            rows = bridge.review_trades('EURUSD', {'offsetMs': 7200000}, self.t)
+            self.assertEqual([(r['source'], r['side'], r['profit']) for r in rows], [('manual', -1, -1.53)])
+            self.assertEqual(rows[0]['openedAt'], now - 14400000)
+            mt.order_send.assert_not_called()
+            mt.positions_get.assert_not_called()
+
     def test_rates_rejects_bad_frames_windows_and_bars(self):
         now = int(time.time() * 1000)
         period = 3600000

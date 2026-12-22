@@ -26,6 +26,21 @@ import {
 
 function Positions({ state, en }: { state: AppState; en: boolean }) {
   const demo = state.connected ? state.demo : null;
+  // A position opened by hand is reported under separate keys; the app only
+  // reads it and never manages it.
+  const manual = !!demo && !demo.owned && Number.isFinite(demo.manualSide);
+  const field = (k: string) =>
+    Number(demo?.[manual ? "manual" + k[0]!.toUpperCase() + k.slice(1) : k]);
+  const pos = demo
+    ? {
+        side: field("side"),
+        volume: field("volume"),
+        entry: field("entry"),
+        stop: field("stop"),
+        target: field("target"),
+        opened: field("opened"),
+      }
+    : null;
   const paper = state.paper;
   const position = paper?.position;
   const monitor = state.workspace.monitor as {
@@ -77,14 +92,14 @@ function Positions({ state, en }: { state: AppState; en: boolean }) {
               <StatusBadge tone="info">{state.symbol}</StatusBadge>
               <StatusBadge
                 tone={
-                  demo.side > 0
+                  pos!.side > 0
                     ? "success"
-                    : demo.side < 0
+                    : pos!.side < 0
                       ? "danger"
                       : "neutral"
                 }
               >
-                {demo.side > 0 ? "BUY" : demo.side < 0 ? "SELL" : "—"}
+                {pos!.side > 0 ? "BUY" : pos!.side < 0 ? "SELL" : "—"}
               </StatusBadge>
               <span className="muted small">
                 {tr(
@@ -97,19 +112,19 @@ function Positions({ state, en }: { state: AppState; en: boolean }) {
             <dl className="kv">
               <div>
                 <dt>{tr(en, "Ukuran lot", "Lot size")}</dt>
-                <dd>{number(demo.volume, 2)}</dd>
+                <dd>{number(pos!.volume, 2)}</dd>
               </div>
               <div>
                 <dt>{tr(en, "Harga masuk", "Entry price")}</dt>
-                <dd>{price(demo.entry, state.symbol)}</dd>
+                <dd>{price(pos!.entry, state.symbol)}</dd>
               </div>
               <div>
                 <dt>{tr(en, "Harga saat ini", "Current price")}</dt>
                 <dd>
                   {price(
-                    demo.side > 0
+                    pos!.side > 0
                       ? state.market?.bid
-                      : demo.side < 0
+                      : pos!.side < 0
                         ? state.market?.ask
                         : undefined,
                     state.symbol,
@@ -118,11 +133,11 @@ function Positions({ state, en }: { state: AppState; en: boolean }) {
               </div>
               <div>
                 <dt>SL</dt>
-                <dd>{price(demo.stop, state.symbol)}</dd>
+                <dd>{price(pos!.stop, state.symbol)}</dd>
               </div>
               <div>
                 <dt>TP</dt>
-                <dd>{price(demo.target, state.symbol)}</dd>
+                <dd>{price(pos!.target, state.symbol)}</dd>
               </div>
               <div>
                 <dt>{tr(en, "Laba/rugi mengambang", "Floating P/L")}</dt>
@@ -130,21 +145,34 @@ function Positions({ state, en }: { state: AppState; en: boolean }) {
               </div>
               <div>
                 <dt>{tr(en, "Usia posisi", "Position age")}</dt>
-                <dd>{tr(en, "Belum tersedia", "Unavailable")}</dd>
+                <dd>
+                  {Number.isFinite(pos!.opened) && pos!.opened > 0
+                    ? number((Date.now() - pos!.opened) / 60000, 0) +
+                      tr(en, " menit", " min")
+                    : tr(en, "Belum tersedia", "Unavailable")}
+                </dd>
               </div>
               <div>
                 <dt>
                   {tr(en, "Verifikasi proteksi", "Protection verification")}
                 </dt>
                 <dd>
-                  {demo.stop > 0 && demo.target > 0
+                  {pos!.stop > 0 && pos!.target > 0
                     ? tr(en, "SL dan TP terpasang", "SL and TP attached")
                     : tr(en, "Belum terverifikasi", "Not verified")}
                 </dd>
               </div>
               <div>
                 <dt>{tr(en, "Sumber posisi", "Position source")}</dt>
-                <dd>{tr(en, "Akun broker", "Broker account")}</dd>
+                <dd>
+                  {manual
+                    ? tr(
+                        en,
+                        "Dibuka manual oleh Anda. Aplikasi hanya membaca, tidak mengelola posisi ini.",
+                        "Opened manually by you. The app only reads it and does not manage it.",
+                      )
+                    : tr(en, "Akun broker", "Broker account")}
+                </dd>
               </div>
             </dl>
             {monitor && state.mode === "demo" && (

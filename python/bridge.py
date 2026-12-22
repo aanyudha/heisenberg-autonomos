@@ -231,6 +231,12 @@ def snapshot(symbol, template, native, expected=None):
             details.update(owned=1, tag=p.magic, ticket=p.ticket, identifier=p.identifier, opened=p.time_msc-audit["offsetSeconds"]*1000, volume=p.volume, entry=p.price_open,
                            side=1 if p.type == mt.POSITION_TYPE_BUY else -1,
                            stop=p.sl, target=p.tp)
+        elif p.symbol == symbol:
+            # A position the owner opened by hand: shown in the dashboard only.
+            # Separate keys, so the app never treats it as its own.
+            details.update(manualSide=1 if p.type == mt.POSITION_TYPE_BUY else -1, manualVolume=p.volume,
+                           manualEntry=p.price_open, manualStop=p.sl, manualTarget=p.tp,
+                           manualOpened=p.time_msc-audit["offsetSeconds"]*1000)
     elif expected and not positions and not orders:
         identifier = expected.get('identifier')
         if identifier:
