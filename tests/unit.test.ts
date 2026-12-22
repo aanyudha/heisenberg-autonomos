@@ -192,9 +192,18 @@ it("never touches manual positions or pending orders", async () => {
     const q = demoQuote();
     q.demo[k] = 1;
     await demo.observe(q, now);
-    expect(demo.armed).toBe(false);
+    await demo.observe(q, now);
+    // The session stays running; entries wait until the account is flat.
+    expect(demo.armed).toBe(true);
   }
   expect(call).not.toHaveBeenCalled();
+  expect(
+    db
+      .recent(undefined, 50)
+      .filter((e) =>
+        JSON.stringify(e.body).includes("Existing broker exposure"),
+      ),
+  ).toHaveLength(1);
   db.db.close();
 });
 it("rejects invalid and unfinished candles", () => {

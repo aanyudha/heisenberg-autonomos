@@ -80,7 +80,11 @@ def connect(symbol, template):
             or str(account.login) != os.getenv("MT5_ACCOUNT_LOGIN")
             or account.server != os.getenv("MT5_SERVER")
             or account.currency != "USD"):
-        raise Unavailable('ACCOUNT_CHANGED')
+        # Only the account type leaves this process, for the dashboard label.
+        kind = ('demo' if account.trade_mode == mt.ACCOUNT_TRADE_MODE_DEMO
+                else 'real' if account.trade_mode == getattr(mt, 'ACCOUNT_TRADE_MODE_REAL', 2)
+                else 'other')
+        raise Unavailable('ACCOUNT_CHANGED', dict(accountKind=kind))
     if template['symbol'] != symbol or not mt.symbol_select(symbol, True):
         raise ValueError()
     spec = mt.symbol_info(symbol)

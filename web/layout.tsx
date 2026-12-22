@@ -187,6 +187,17 @@ export const NAV = [
   },
 ];
 
+// The account type MT5 reports: DEMO or REAL. Auto trading runs only on the
+// pinned demo account, so a real account is shown as locked.
+function accountLabel(state: AppState, en: boolean) {
+  const k = state.autonomy?.accountKind;
+  if (k === "real") return tr(en, "REAL · auto terkunci", "REAL · auto locked");
+  if (k === "other")
+    return tr(en, "Akun lain · terkunci", "Other account · locked");
+  if (k === "demo") return "DEMO";
+  return state.mode;
+}
+
 export function parseRoute(hash: string): Route {
   const clean = hash.replace(/^#\/?/, "");
   const [section, sub] = clean.split("/");
@@ -826,7 +837,13 @@ export function GlobalHeader({
         >
           <Icon name="menu" />
         </button>
-        <span className="mobile-mode">{state.mode}</span>
+        <span
+          className="mobile-mode"
+          data-account={state.autonomy?.accountKind ?? undefined}
+          title={tr(en, "Mode aplikasi: ", "App mode: ") + state.mode}
+        >
+          {accountLabel(state, en)}
+        </span>
         <div className="hide-mobile">
           <Brand />
         </div>

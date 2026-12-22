@@ -206,8 +206,8 @@ export function StatusPanel({
       "Entries held: MT5 charts do not match the application's values.",
     ),
     exposure: t(
-      "Entri tertahan: ada posisi atau order lain di akun ini.",
-      "Entries held: another position or order exists on this account.",
+      "Tetap jalan. Ada posisi lain terbuka di akun ini: menunggu kena TP atau SL, lalu bebas membuka trade baru.",
+      "Still running. Another position is open on this account: waiting for its TP or SL, then free to open a new trade.",
     ),
     cooldown: t(
       "Jeda setelah transaksi selesai.",

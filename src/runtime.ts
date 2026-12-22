@@ -243,26 +243,34 @@ export class Runtime {
     preview?: Review;
     confirmed: boolean;
   };
-  ready() {
+  // Why the demo cannot be prepared now; empty when it can.
+  notReady() {
     const r = this.s.get<Review | null>("analysis", null);
-    return (
-      this.mode !== "paper" &&
-      this.connected &&
-      native &&
-      cfg.mode === "demo" &&
-      !!r?.inspection.charts &&
-      !r.conflicts.length &&
-      r.inspection.trading &&
-      !r.execution.blocks.length &&
-      !r.account.pending &&
-      !r.account.positions &&
-      Date.now() <= r.execution.expires &&
-      this.s.get<string>("control", "running") === "running" &&
-      !this.s.get("intent", null) &&
-      !this.s.get("managed", null) &&
-      !this.s.get("paper", initial()).position &&
-      !this.s.get("clockBlocked", true)
-    );
+    const why: string[] = [];
+    if (this.mode === "paper") why.push("paper");
+    if (cfg.mode !== "demo" || !native) why.push("config");
+    if (!this.connected) why.push("connection");
+    if (!r) return [...why, "analysis"];
+    if (!r.inspection.charts) why.push("charts");
+    if (r.conflicts.length) why.push("conflicts");
+    if (!r.inspection.trading) why.push("permission");
+    if (r.execution.blocks.length) why.push("costs");
+    // An open position (also a manual one) no longer blocks starting: the
+    // session keeps running and new entries wait until it closes.
+    if (Date.now() > r.execution.expires) why.push("expired");
+    if (this.s.get<string>("control", "running") !== "running")
+      why.push("control");
+    if (
+      this.s.get("intent", null) ||
+      this.s.get("managed", null) ||
+      this.s.get("paper", initial()).position
+    )
+      why.push("pending");
+    if (this.s.get("clockBlocked", true)) why.push("clock");
+    return why;
+  }
+  ready() {
+    return this.notReady().length === 0;
   }
   async authorize(action: string, token: string) {
     const s = this.s;
@@ -362,6 +370,8 @@ export class Runtime {
       demoToday: demoToday.total,
       managementUntil: this.demo.managementExpiry,
       enabled: cfg.mode === "demo",
+      // Account type as MT5 reports it; auto trading only runs on the demo.
+      accountKind: cfg.mt5 ? this.bridge.accountKind : null,
       ready: !!this.ready(),
       policy: this.policy,
       signal: {

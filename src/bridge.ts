@@ -32,6 +32,8 @@ export class Bridge {
   busy = false;
   seq = 0;
   starts = 0;
+  // Account type MT5 reported last: the pinned demo, or why it was refused.
+  accountKind: "demo" | "real" | "other" | "unknown" | null = null;
   // The history worker reads candles only. It never gets execution rights,
   // also when the application itself runs in demo mode.
   constructor(readonly ratesOnly = false) {}
@@ -199,9 +201,16 @@ export class Bridge {
                 );
                 return;
               }
+              if (data.code === "ACCOUNT_CHANGED") {
+                const k = data.evidence?.accountKind;
+                this.accountKind = ["demo", "real", "other"].includes(k)
+                  ? k
+                  : "unknown";
+              }
               return fail(data.code);
             }
             if (data.error) return fail("IPC_FAILURE");
+            if (op === "snapshot") this.accountKind = "demo";
             clean();
             resolve(data.result);
           } catch {

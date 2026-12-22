@@ -404,9 +404,11 @@ class WorkspaceTests(unittest.TestCase):
     def test_no_live_snapshot_or_chart_setup(self, _count):
         with patch.object(bridge, 'mt') as mt:
             mt.ACCOUNT_TRADE_MODE_DEMO = 0
+            mt.ACCOUNT_TRADE_MODE_REAL = 2
             mt.account_info.return_value.trade_mode = 2
-            with self.assertRaisesRegex(bridge.Unavailable, 'ACCOUNT_CHANGED'):
+            with self.assertRaisesRegex(bridge.Unavailable, 'ACCOUNT_CHANGED') as e:
                 bridge.snapshot('EURUSD', self.t, True)
+            self.assertEqual(e.exception.evidence, {'accountKind': 'real'})
             mt.symbol_select.assert_not_called()
             mt.order_send.assert_not_called()
 

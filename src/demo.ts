@@ -349,10 +349,16 @@ export class Demo {
       }
       return;
     }
+    // Any open position or order holds new entries (one position at most),
+    // but the session stays armed and resumes when the account is flat.
     if (d.pending || d.positions) {
-      if (this.armed) this.block("Existing broker exposure");
+      if (this.armed && !s.get("exposureHeld", false)) {
+        s.set("exposureHeld", true);
+        s.alert("Existing broker exposure: new entries wait until it closes");
+      }
       return;
     }
+    if (s.get("exposureHeld", false)) s.set("exposureHeld", false);
     if (!this.armed || s.get<string>("control", "running") !== "running")
       return;
     if (
