@@ -1570,6 +1570,26 @@ section.empty-block {
   color: var(--muted);
   font-size: 13px;
 }
+.login-mermaid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.login-mermaid b {
+  color: var(--text);
+}
+.mermaid-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mermaid-logo {
+  flex: none;
+  display: block;
+}
 .login-lang {
   justify-self: start;
 }

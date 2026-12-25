@@ -3,6 +3,7 @@ import type { AppState, MemoryRow } from "../types.js";
 import { Costs } from "../Costs.js";
 import { MermaidPanel } from "../Mermaid.js";
 import { LlmMonitor } from "../LlmMonitor.js";
+import { MermaidLogo } from "../MermaidLogo.js";
 import { signalHolder } from "../status.js";
 import {
   Section,
@@ -600,15 +601,18 @@ export function MermaidLogicPage({
   return (
     <div className="page page-mermaid">
       <div className="page-head">
-        <div>
-          <h1>{tr(en, "Mermaid Logic", "Mermaid Logic")}</h1>
-          <p className="muted">
-            {tr(
-              en,
-              "Pusat pengelolaan kecerdasan lokal. Tetap bayangan dan tanpa order.",
-              "Local intelligence management center. Shadow-only and no orders.",
-            )}
-          </p>
+        <div className={tab === 0 ? "mermaid-head" : undefined}>
+          {tab === 0 && <MermaidLogo size={56} />}
+          <div>
+            <h1>{tr(en, "Mermaid Logic", "Mermaid Logic")}</h1>
+            <p className="muted">
+              {tr(
+                en,
+                "Pusat pengelolaan kecerdasan lokal. Tetap bayangan dan tanpa order.",
+                "Local intelligence management center. Shadow-only and no orders.",
+              )}
+            </p>
+          </div>
         </div>
         <div className="badge-line">
           <StatusBadge tone={m.enabled ? "info" : "danger"}>

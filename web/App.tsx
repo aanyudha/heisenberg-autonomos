@@ -1,5 +1,6 @@
 import { label } from "../src/messages.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MermaidLogo } from "./MermaidLogo.js";
 import type { AppState, MemoryRow } from "./types.js";
 import { AppLayout, parseRoute, routeHref, type Route } from "./layout.js";
 import { DashboardPage } from "./pages/Dashboard.js";
@@ -109,6 +110,12 @@ function Login({
           {tr(en, "Lanjutkan", "Continue")}
         </button>
       </form>
+      <div className="login-mermaid">
+        <MermaidLogo size={44} />
+        <span>
+          Supported by <b>Mermaid</b> · Created by Heisenberg
+        </span>
+      </div>
       <button
         type="button"
         className="lang-button login-lang"
