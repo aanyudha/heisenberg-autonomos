@@ -47,6 +47,8 @@ def fit(x: np.ndarray, y: np.ndarray, cfg: Config, backend: str = "numpy", log=N
     xt, yt, xv, yv = x[:-nval], y[:-nval], x[-nval:], y[-nval:]
     w = class_weights(yt, mc.n_classes, tc.max_class_weight)
     params = nn.init_params(mc, x.shape[2], seed=seed)
+    if mc.dropout > 0 and backend != "torch":
+        raise RuntimeError("DROPOUT_NEEDS_TORCH")
     if backend == "torch":
         if not nn_torch.available():
             raise RuntimeError("TORCH_NOT_INSTALLED")

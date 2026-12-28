@@ -126,3 +126,4 @@ All phases remain open until their full scope and acceptance gates are verified.
 - [ ] Overnight training with and without news, then an owner restart of the app and `serve`.
 
 - 2026-12-22: Demo instrument choice EURUSD or XAUUSD (per-instrument pip, spread limit and margin; applies after restart; separate Mermaid data; B/C locked outside EURUSD). Vitest 184, Python 24, Playwright autonomous test passed. Pending: owner restart, gold cost review and HAObserver on XAUUSD.
+- 2026-12-28: Large Language Mermaid dropout and ensemble experiment (training only). Ensemble of 5 passed the gate in one run (WF 3/4, holdout PF 1.14, 532 trades); dropout alone did not help. Mermaid tests 31 OK. Pending: production ensemble decision, repeat with other seeds, calibration.

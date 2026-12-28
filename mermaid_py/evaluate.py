@@ -49,6 +49,23 @@ def policy(prob: np.ndarray, threshold: float) -> np.ndarray:
     return np.where((ps >= threshold) & (ps > prob[:, SKIP]), side, SKIP)
 
 
+CAL_EDGES = (0.0, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.70, 1.01)
+
+
+def calibration(prob: np.ndarray, net: np.ndarray, edges=CAL_EDGES) -> list[dict]:
+    """Keyakinan sisi terkuat (BUY/SELL) per keputusan vs hasil nyata sisi itu (net > 0)."""
+    side = np.where(prob[:, BUY] >= prob[:, SELL], BUY, SELL)
+    ps = prob[np.arange(len(prob)), side]
+    pnl = net[np.arange(len(prob)), np.where(side == BUY, 0, 1)]
+    out = []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        m = (ps >= lo) & (ps < hi)
+        if m.any():
+            out.append(dict(lo=lo, hi=min(hi, 1.0), n=int(m.sum()), confidence=float(ps[m].mean()),
+                            win=float((pnl[m] > 0).mean()), pips=float(pnl[m].mean())))
+    return out
+
+
 def _pf(p: np.ndarray):
     loss = -p[p < 0].sum()
     return float(p[p > 0].sum() / loss) if loss > 0 else (None if not len(p) else float("inf"))
@@ -91,7 +108,7 @@ def _boost(Xs, ds, tr, te, threshold, seed):
     return policy(prob, threshold)
 
 
-def run_folds(ds: dict, cfg: Config, backend: str = "numpy", log=print) -> dict:
+def run_folds(ds: dict, cfg: Config, backend: str = "numpy", log=print, calibrate: bool = False) -> dict:
     T = cfg.model.seq_len
     n = len(ds["idx"])
     result = {}
@@ -101,14 +118,19 @@ def run_folds(ds: dict, cfg: Config, backend: str = "numpy", log=print) -> dict:
         scaler = Scaler.fit(ds["X"][: last_train_bar + 1])
         Xs = scaler(ds["X"])
         log(f"[{sp['name']}] latih {len(tr)} sampel, uji {len(te)} sampel")
-        model = fit(sequences(Xs, ds["idx"][tr], T), ds["y"][tr], cfg, backend, log=log, seed_offset=s)
         from .nn_numpy import predict_proba
-        prob = predict_proba(model["params"], sequences(Xs, ds["idx"][te], T), cfg.model)
+        xtr, xte = sequences(Xs, ds["idx"][tr], T), sequences(Xs, ds["idx"][te], T)
+        members = [fit(xtr, ds["y"][tr], cfg, backend, log=log, seed_offset=s + 1000 * e)
+                   for e in range(max(1, cfg.train.ensemble))]
+        model = members[0]
+        prob = np.mean([predict_proba(m["params"], xte, cfg.model) for m in members], axis=0)
         act = policy(prob, cfg.eval.threshold)
         row = dict(transformer=metrics(act, ds["net"][te], ds["gross"][te]),
                    train=int(len(tr)), test=int(len(te)), epochs=len(model["history"]), history=model["history"],
                    start=int(ds["t"][te[0]]), end=int(ds["t"][te[-1]]),
                    label_share={c: float((ds["y"][te] == i).mean()) for i, c in enumerate(CLASSES)})
+        if calibrate:
+            row["calibration"] = calibration(prob, ds["net"][te])
         b = _boost(Xs, ds, tr, te, cfg.eval.threshold, cfg.train.seed + s)
         if b is not None:
             row["boosting"] = metrics(b, ds["net"][te], ds["gross"][te])

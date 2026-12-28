@@ -24,6 +24,8 @@ def fingerprint(frames: dict) -> str:
 def train(source: str, path: str | None = None, cfg: Config | None = None, backend: str = "numpy",
           frames: dict | None = None, costs=None, log=print) -> dict:
     cfg = cfg or Config()
+    if cfg.train.ensemble != 1:
+        raise ValueError("ENSEMBLE_EXPERIMENT_ONLY")  # model aktif masih satu set bobot
     frames = frames if frames is not None else data.load(source, path)
     costs = costs or (data.load_costs() if source != "synthetic" else data.Costs())
     ds = evaluate.dataset(frames, cfg, costs)

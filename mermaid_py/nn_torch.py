@@ -25,11 +25,13 @@ def _ln(x, g, b):
     return F.layer_norm(x, (x.shape[-1],), g, b, eps=1e-5)
 
 
-def forward(p: dict, x, cfg: ModelConfig):
+def forward(p: dict, x, cfg: ModelConfig, train: bool = False):
     B, T, _ = x.shape
     hn = cfg.n_heads
     dk = cfg.d_model // hn
-    h = x @ p["We"] + p["be"] + p["pos"][-T:]
+    rate = getattr(cfg, "dropout", 0.0) if train else 0.0
+    drop = (lambda t: F.dropout(t, rate, True)) if rate > 0 else (lambda t: t)
+    h = drop(x @ p["We"] + p["be"] + p["pos"][-T:])
     for l in range(cfg.n_layers):
         a = _ln(h, p[f"{l}.ln1_g"], p[f"{l}.ln1_b"])
         q = (a @ p[f"{l}.Wq"] + p[f"{l}.bq"]).view(B, T, hn, dk).transpose(1, 2)
@@ -37,9 +39,9 @@ def forward(p: dict, x, cfg: ModelConfig):
         v = (a @ p[f"{l}.Wv"] + p[f"{l}.bv"]).view(B, T, hn, dk).transpose(1, 2)
         A = torch.softmax(q @ k.transpose(-1, -2) / dk ** 0.5, dim=-1)
         o = (A @ v).transpose(1, 2).reshape(B, T, cfg.d_model)
-        h = h + o @ p[f"{l}.Wo"] + p[f"{l}.bo"]
+        h = h + drop(o @ p[f"{l}.Wo"] + p[f"{l}.bo"])
         f = _ln(h, p[f"{l}.ln2_g"], p[f"{l}.ln2_b"])
-        h = h + torch.relu(f @ p[f"{l}.W1"] + p[f"{l}.b1"]) @ p[f"{l}.W2"] + p[f"{l}.b2"]
+        h = h + drop(torch.relu(f @ p[f"{l}.W1"] + p[f"{l}.b1"]) @ p[f"{l}.W2"] + p[f"{l}.b2"])
     h = _ln(h, p["lnf_g"], p["lnf_b"])
     return h[:, -1, :] @ p["Wout"] + p["bout"]
 
@@ -78,7 +80,8 @@ class Trainer:
 
     def step(self, x: np.ndarray, y: np.ndarray) -> float:
         self.opt.zero_grad()
-        loss = F.cross_entropy(forward(self.tp, torch.from_numpy(x), self.cfg), torch.from_numpy(y), weight=self.w)
+        loss = F.cross_entropy(forward(self.tp, torch.from_numpy(x), self.cfg, train=True),
+                               torch.from_numpy(y), weight=self.w)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(list(self.tp.values()), 1.0)
         self.opt.step()

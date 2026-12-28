@@ -36,6 +36,7 @@ class ModelConfig:
     d_ff: int = 96         # lebar feed-forward (neuron "garis bengkok")
     n_layers: int = 4      # 4 layer transformer
     n_classes: int = 3     # SKIP / BUY / SELL
+    dropout: float = 0.0   # hanya saat latihan (PyTorch); 0 = mati, sama dengan model lama
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class TrainConfig:
     val_frac: float = 0.15
     seed: int = 60
     max_class_weight: float = 3.0
+    ensemble: int = 1       # jumlah model (seed berbeda) yang peluangnya dirata-rata saat evaluasi
 
 
 @dataclass(frozen=True)

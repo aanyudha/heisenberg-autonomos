@@ -3,6 +3,7 @@
     python -m mermaid_py doctor
     python -m mermaid_py train   --source synthetic|history|import [--path F] [--backend numpy|torch] [--epochs N]
     python -m mermaid_py signal  --source history
+    python -m mermaid_py experiment --source history [--variant NAME] [--threads 4] [--seed N]
     python -m mermaid_py meta    --source history   (pelajaran dari backtest strategi A)
     python -m mermaid_py learn   --source history   (satu putaran latihan lengkap, dipakai tombol di web)
     python -m mermaid_py serve   --source history [--port 8765]
@@ -15,7 +16,7 @@ import platform
 import sys
 from dataclasses import replace
 
-from . import data, meta, nn_torch, pipeline
+from . import data, experiment, meta, nn_torch, pipeline
 from .config import ROOT, Config, data_dir
 from .nn_numpy import count, init_params
 from .features import NAMES
@@ -45,7 +46,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="mermaid_py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor")
-    for name in ("train", "signal", "serve", "meta", "learn"):
+    for name in ("train", "signal", "serve", "meta", "learn", "experiment"):
         p = sub.add_parser(name)
         p.add_argument("--source", default="history", choices=("synthetic", "history", "import"))
         p.add_argument("--path")
@@ -54,6 +55,10 @@ def main(argv=None) -> int:
         if name == "train":
             p.add_argument("--backend", default="torch" if nn_torch.available() else "numpy", choices=("numpy", "torch"))
             p.add_argument("--epochs", type=int)
+        if name == "experiment":
+            p.add_argument("--variant", action="append", choices=tuple(experiment.VARIANTS))
+            p.add_argument("--threads", type=int, default=4, help="batas thread CPU agar serve tetap lancar")
+            p.add_argument("--seed", type=int, help="titik awal acak lain untuk mengulang percobaan")
         if name == "serve":
             p.add_argument("--host", default="127.0.0.1")
             p.add_argument("--port", type=int, default=8765)
@@ -64,6 +69,14 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "doctor":
         return doctor()
+    if a.cmd == "experiment":
+        if not nn_torch.available():
+            raise SystemExit("PyTorch diperlukan untuk dropout")
+        import torch
+        torch.set_num_threads(a.threads)
+        r = experiment.run(a.source, a.path, a.variant, seed=a.seed)
+        print(json.dumps(r["variants"], indent=2))
+        return 0
     if a.cmd == "train":
         cfg = Config()
         if a.epochs:
