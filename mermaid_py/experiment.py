@@ -9,7 +9,7 @@ import json
 import time
 from dataclasses import replace
 
-from . import data, evaluate
+from . import data, early_exit, evaluate
 from .config import Config, data_dir
 
 VARIANTS = {
@@ -36,6 +36,7 @@ def summary(folds: dict, verdict: dict) -> dict:
         holdout_precision=t["holdout"]["precision"], holdout_random=t["holdout"]["random_precision"],
         holdout_pips=t["holdout"]["pips"], epochs=[folds[k]["epochs"] for k in sorted(folds)],
         calibration={k: folds[k]["calibration"] for k in sorted(folds) if "calibration" in folds[k]},
+        early_exit={k: folds[k]["early_exit"] for k in sorted(folds) if "early_exit" in folds[k]},
     )
 
 
@@ -57,6 +58,9 @@ def run(source: str = "history", path: str | None = None, names=None, backend: s
         t0 = time.time()
         c = variant(cfg, **v)
         folds = evaluate.run_folds(ds, c, backend, log, calibrate=True)
+        for k, f in folds.items():
+            te, act = f.pop("_te"), f.pop("_act")
+            f["early_exit"] = early_exit.compare(frames["H1"], ds, te, act, c.label)
         s = summary(folds, evaluate.gate(folds, c))
         s.update(v, minutes=round((time.time() - t0) / 60, 1))
         report["variants"][name] = s

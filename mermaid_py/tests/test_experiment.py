@@ -58,6 +58,7 @@ class EnsembleTest(unittest.TestCase):
             self.assertEqual(len(v["wf_pf"]), 4)
             self.assertIn("holdout", v["calibration"])
             self.assertGreater(sum(b["n"] for b in v["calibration"]["holdout"]), 0)
+            self.assertIn("berlawanan", v["early_exit"]["holdout"])
         files = [p.relative_to(self.tmp.name).as_posix() for p in __import__("pathlib").Path(self.tmp.name).rglob("*") if p.is_file()]
         self.assertTrue(files and all(f.startswith("experiments/") for f in files), files)
 
@@ -75,6 +76,34 @@ class CalibrationTest(unittest.TestCase):
         self.assertEqual(top["win"], 1.0)
         high = [b for b in bins if b["lo"] == 0.70][0]
         self.assertEqual(high["win"], 0.0)
+
+
+class EarlyExitTest(unittest.TestCase):
+    def test_matches_tpsl_without_signal_and_exits_on_opposite(self):
+        import numpy as np
+        from mermaid_py import early_exit, evaluate, labels
+        from mermaid_py.config import BUY, SELL, SKIP, Config
+        cfg = Config()
+        frames = data.synthetic(n_h1=1500, seed=3)
+        ds = evaluate.dataset(frames, cfg, data.Costs())
+        b = frames["H1"]
+        te = np.arange(len(ds["idx"]))
+        skip = np.full(len(te), SKIP)
+        for r in range(0, len(te), 37):
+            i = int(ds["idx"][r])
+            for side, col in ((1, 0), (-1, 1)):
+                g, h, why = early_exit.simulate(b, i, side, float(ds["atr"][i]), cfg.label, {}, "berlawanan")
+                self.assertAlmostEqual(g, ds["gross"][r, col])
+        act = skip.copy()
+        act[::5] = BUY
+        act[1::5] = SELL
+        out = early_exit.compare(b, ds, te, act, cfg.label)
+        self.assertEqual(out["trades"], int((act != SKIP).sum()))
+        self.assertAlmostEqual(out["tpsl"]["pips"], float(evaluate.metrics(act, ds["net"][te], ds["gross"][te])["pips"]))
+        for rule in early_exit.RULES:
+            r = out[rule]
+            self.assertLessEqual(r["would_have_hit_tp"] + r["would_have_hit_sl"], r["early_exits"])
+        self.assertGreaterEqual(out["skip_atau_berlawanan"]["early_exits"], out["berlawanan"]["early_exits"])
 
 
 if __name__ == "__main__":

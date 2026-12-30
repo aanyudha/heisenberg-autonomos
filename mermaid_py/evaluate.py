@@ -131,6 +131,7 @@ def run_folds(ds: dict, cfg: Config, backend: str = "numpy", log=print, calibrat
                    label_share={c: float((ds["y"][te] == i).mean()) for i, c in enumerate(CLASSES)})
         if calibrate:
             row["calibration"] = calibration(prob, ds["net"][te])
+            row["_te"], row["_act"] = te, act  # hanya untuk percobaan, tidak disimpan
         b = _boost(Xs, ds, tr, te, cfg.eval.threshold, cfg.train.seed + s)
         if b is not None:
             row["boosting"] = metrics(b, ds["net"][te], ds["gross"][te])
