@@ -118,6 +118,10 @@ export const policies = [
   "trailing",
   "time",
   "invalidation",
+  // Source C only: Mermaid decides each closed H1 to hold, tighten SL or close
+  // (owner request 2026-12-31). Locked until the style passes its test.
+  "mermaidSafe",
+  "mermaidBig",
 ] as const;
 export type Policy = (typeof policies)[number];
 export function tighter(

@@ -17,6 +17,7 @@ import type { Snapshot } from "./analysis.js";
 import { template, frames } from "./template.js";
 import { cfg, risk } from "./config.js";
 import type { Bridge } from "./bridge.js";
+import { askManager, isManagerPolicy, managerGate } from "./llm-exec.js";
 type Order = {
   volume: number;
   stop: number;
@@ -33,6 +34,26 @@ type Intent = Order & {
   identifier?: number;
   initial?: number;
 };
+// Tick-rounded SL from Mermaid advice, accepted only when it is tighter than
+// the current SL and both SL and TP stay beyond the broker's stop distance.
+export function mermaidStop(
+  p: { side: number; stop: number; target: number },
+  q: { bid: number; ask: number; tick: number; distance: number },
+  advised: number,
+) {
+  const price = p.side === 1 ? q.bid : q.ask;
+  const stop =
+    (p.side === 1
+      ? Math.floor(advised / q.tick)
+      : Math.ceil(advised / q.tick)) * q.tick;
+  if (
+    Number.isFinite(stop) &&
+    (stop - p.stop) * p.side >= q.tick * 0.99 &&
+    (price - stop) * p.side > q.distance &&
+    (p.target - price) * p.side > q.distance
+  )
+    return stop;
+}
 export const identity = () =>
   createHash("sha256")
     .update(
@@ -59,6 +80,7 @@ export function matches(intent: Intent, q: Quote) {
 export class Demo {
   private expires = 0;
   private managementUntil = 0;
+  private lastManagerAsk = 0;
   get managementExpiry() {
     return this.managementUntil > Date.now() ? this.managementUntil : null;
   }
@@ -310,12 +332,12 @@ export class Demo {
         now - s.get("lastAdjustment", 0) < 30000
       )
         return;
-      const stop = tighter(
+      let stop = tighter(
         { ...managed, initial: managed.initial },
         q,
         managed.policy,
       );
-      const reason =
+      let reason: string | undefined =
         managed.policy === "time" && now - managed.at >= 180000
           ? "time"
           : managed.policy === "invalidation" &&
@@ -323,6 +345,26 @@ export class Demo {
                 ?.direction === -managed.side
             ? "invalidation"
             : undefined;
+      if (isManagerPolicy(managed.policy)) {
+        // Mermaid weighs the position once per closed H1. A style that no
+        // longer passes its test leaves broker SL/TP as they are (Fixed).
+        if (
+          !managerGate(managed.policy).eligible ||
+          now - this.lastManagerAsk < 60000
+        )
+          return;
+        this.lastManagerAsk = now;
+        const advice = await askManager(
+          { ...managed, initial: managed.initial },
+          managed.policy,
+        );
+        if (!advice || advice.bar <= s.get("managerBar", 0)) return;
+        s.set("managerBar", advice.bar);
+        s.log("mermaid-manage", { id: managed.id, ...advice });
+        if (advice.action === "close") reason = "mermaid";
+        else if (advice.action === "tighten" && advice.stop !== null)
+          stop = mermaidStop(managed, q, advice.stop);
+      }
       if (!stop && !reason) return;
       const change = {
         position: managed,

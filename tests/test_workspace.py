@@ -117,6 +117,23 @@ class WorkspaceTests(unittest.TestCase):
             intent['policy'] = req['reason'] = 'time'
             bridge.manage('EURUSD', req, self.t, True, True)
             self.assertEqual(sdk.order_send.call_args.args[0]['position'], 123)
+            # Gaya Mermaid: boleh merapatkan SL dan menutup, tidak boleh melonggarkan SL
+            # dan alasan 'mermaid' tidak berlaku untuk kebijakan lain.
+            sdk.order_send.reset_mock()
+            intent['policy'], req['reason'] = 'mermaidSafe', None
+            bridge.manage('EURUSD', req, self.t, True, False)
+            self.assertEqual(sdk.order_send.call_args.args[0]['sl'], 1.11)
+            loose = dict(req, stop=1.08)
+            with self.assertRaises(ValueError):
+                bridge.manage('EURUSD', loose, self.t, True, False)
+            req['reason'] = 'mermaid'
+            bridge.manage('EURUSD', req, self.t, True, True)
+            self.assertEqual(sdk.order_send.call_args.args[0]['action'], sdk.TRADE_ACTION_DEAL)
+            intent['policy'] = 'invalidation'
+            sdk.order_send.reset_mock()
+            with self.assertRaises(ValueError):
+                bridge.manage('EURUSD', req, self.t, True, True)
+            sdk.order_send.assert_not_called()
 
     def test_aggregates_only_fully_closed_owned_deals(self):
         def deal(side, volume):

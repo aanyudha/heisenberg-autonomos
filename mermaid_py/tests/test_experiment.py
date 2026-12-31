@@ -64,6 +64,35 @@ class EnsembleTest(unittest.TestCase):
         for k, c in enumerate(CLASSES):
             self.assertAlmostEqual(s["probabilities"][c], round(float(prob[k]), 4), places=4)
 
+    def test_retrain_that_fails_gate_keeps_eligible_active_model(self):
+        import json
+        from pathlib import Path
+        from unittest import mock
+        from mermaid_py import store
+        frames = data.synthetic(n_h1=900, seed=4)
+        cfg = replace(CFG, train=replace(CFG.train, ensemble=1, mirror=False))
+
+        def run(ok):
+            fake = lambda folds, c, model="transformer": dict(eligible=ok, reasons=[] if ok else ["uji"])
+            with mock.patch.object(pipeline.evaluate, "gate", side_effect=fake):
+                return pipeline.train("synthetic", cfg=cfg, frames=frames, log=lambda _: None)
+
+        def latest():
+            return json.loads((Path(self.tmp.name) / store.MODELS / "latest.json").read_text())["id"]
+
+        first = run(False)  # belum ada model aktif: tetap dipasang
+        self.assertTrue(first["activated"])
+        self.assertEqual(latest(), first["id"])
+        good = run(True)  # model aktif tidak lolos: yang lolos menggantikan
+        self.assertTrue(good["activated"])
+        self.assertEqual(latest(), good["id"])
+        frames["H1"][-1, 4] += 0.0001  # data berbeda supaya id model berbeda
+        bad = run(False)
+        self.assertEqual((bad["activated"], bad["kept"]), (False, good["id"]))
+        self.assertEqual(latest(), good["id"])
+        self.assertEqual(store.load()[3]["id"], good["id"])
+        self.assertEqual(store.newest()["id"], bad["id"])  # jadwal latihan ulang ikut hasil terbaru
+
     def test_single_member_model_still_loads(self):
         from mermaid_py import store
         from mermaid_py.train import Scaler

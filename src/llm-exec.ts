@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { setPriority, constants } from "node:os";
 import { join, resolve } from "node:path";
 import { root } from "./config.js";
-import { base, llmManifest } from "./llm.js";
+import { base, llmManager, llmManifest } from "./llm.js";
 import { instrument } from "./config.js";
 import type { Store } from "./store.js";
 
@@ -83,6 +83,84 @@ export function llmExecutionModel(s: Store) {
     costSource: "mermaid_py",
     gate: { profitFactor: 1, walkForwardTrades: 100, holdoutTrades: 30 },
   };
+}
+
+// Mermaid position styles for source C (owner request 2026-12-31).
+export const managerStyles = { mermaidSafe: "safe", mermaidBig: "big" } as const;
+export type ManagerPolicy = keyof typeof managerStyles;
+export const isManagerPolicy = (p?: string): p is ManagerPolicy =>
+  !!p && p in managerStyles;
+// A style is usable only when it passed its own test on EURUSD.
+export function managerGate(policy: ManagerPolicy) {
+  const m = llmManager();
+  const g = m?.[managerStyles[policy]];
+  const reasons = !m
+    ? ["NO_MANAGER"]
+    : instrument.base !== "EURUSD"
+      ? ["LLM_SYMBOL"]
+      : g?.eligible
+        ? []
+        : (g?.reasons ?? []).length
+          ? g!.reasons
+          : ["MANAGER_GATE"];
+  return { eligible: !reasons.length, reasons, model: m?.id ?? null };
+}
+export type ManagerAdvice = {
+  action: "hold" | "tighten" | "close";
+  stop: number | null;
+  model: string;
+  bar: number;
+};
+// Advice only: the demo still checks the stop, the distance and the account
+// before anything reaches MT5, and SL is never loosened.
+export async function askManager(
+  p: {
+    side: number;
+    entry: number;
+    stop: number;
+    target: number;
+    initial: number;
+    at: number;
+  },
+  policy: ManagerPolicy,
+  get: typeof fetch = fetch,
+): Promise<ManagerAdvice | undefined> {
+  const q = new URLSearchParams({
+    side: String(p.side),
+    entry: String(p.entry),
+    stop: String(p.stop),
+    take: String(p.target),
+    risk: String(p.initial),
+    opened: String(p.at),
+    style: managerStyles[policy],
+  });
+  try {
+    const r = await get(`http://127.0.0.1:${port}/manage?${q}`, {
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok) return;
+    const b = (await r.json()) as Partial<ManagerAdvice> & {
+      authority?: string;
+      eligible?: boolean;
+    };
+    if (
+      b.authority !== "none" ||
+      !b.eligible ||
+      !["hold", "tighten", "close"].includes(String(b.action)) ||
+      !Number.isInteger(b.bar) ||
+      !/^[a-f0-9]{12}$/.test(String(b.model)) ||
+      (b.action === "tighten" && !Number.isFinite(b.stop))
+    )
+      return;
+    return {
+      action: b.action!,
+      stop: b.action === "tighten" ? b.stop! : null,
+      model: b.model!,
+      bar: b.bar!,
+    };
+  } catch {
+    return;
+  }
 }
 
 const ACTIONS: Record<string, number> = { BUY: 1, SELL: -1, SKIP: 0 };

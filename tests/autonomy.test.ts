@@ -114,6 +114,10 @@ async function setup() {
 }
 it("rotates a single-use challenge and sends only after explicit start", async () => {
   const { r, s, call, poll, clock } = await setup();
+  // Mermaid styles need source C and a style that passed its test.
+  expect(() => r.setPolicy("mermaidSafe")).toThrow("Unavailable");
+  expect(() => r.setPolicy("mermaidBig")).toThrow("Unavailable");
+  expect(r.panel().manager.mermaidSafe.eligible).toBe(false);
   r.setPolicy("trailing");
   await r.authorize("prepare-demo", "");
   const token = r.prepared!.token;

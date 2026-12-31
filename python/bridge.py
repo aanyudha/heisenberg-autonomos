@@ -387,7 +387,9 @@ def manage(symbol, change, template, native, closing):
     info = mt.symbol_info(symbol)
     order = dict(symbol=symbol, position=p['ticket'], magic=p['id'], comment='HA-'+str(p['id']))
     if closing:
-        if (change['reason'] not in ('time', 'invalidation') or p['policy'] != change['reason']
+        # Gaya Mermaid (31 Des 2026, disetujui pemilik): boleh menutup posisinya sendiri.
+        mermaid = change['reason'] == 'mermaid' and p['policy'] in ('mermaidSafe', 'mermaidBig')
+        if ((not mermaid and (change['reason'] not in ('time', 'invalidation') or p['policy'] != change['reason']))
                 or info.trade_exemode not in (0, 1, 2, 3) or not info.filling_mode & 1):
             raise ValueError()
         order.update(action=mt.TRADE_ACTION_DEAL, volume=float(p['volume']), price=price,
@@ -395,7 +397,7 @@ def manage(symbol, change, template, native, closing):
                      deviation=2, type_filling=mt.ORDER_FILLING_FOK)
     else:
         sl = round(change['stop'], info.digits)
-        if (p['policy'] not in ('breakEven', 'trailing') or not math.isfinite(sl)
+        if (p['policy'] not in ('breakEven', 'trailing', 'mermaidSafe', 'mermaidBig') or not math.isfinite(sl)
                 or (sl-p['stop'])*side <= 0 or (price-sl)*side <= q['distance']
                 or (p['target']-price)*side <= q['distance']
                 or abs(sl/q['tick']-round(sl/q['tick'])) > 1e-7):

@@ -33,6 +33,76 @@ function readJson(file: string, max = 2_000_000): Json | undefined {
   }
 }
 
+// Position manager trained with each Mermaid model (manage-v1, 2026-12-31).
+export type ManagerGate = { eligible: boolean; reasons: string[] };
+export type ManagerRun = {
+  seed: number;
+  pips: number;
+  pf: number | null;
+  winsVsFixed: number;
+};
+// One test of a style: the repetitions and the five demo exit modes' total pips.
+// A model trained by the runner has one test; the frozen check has one per entry seed.
+export type ManagerTest = {
+  entrySeed: string | null;
+  runs: ManagerRun[];
+  baselines: Record<string, number>;
+};
+const num = (v: unknown) =>
+  typeof v === "number" && Number.isFinite(v) ? v : null;
+function managerTests(g: Json | undefined): ManagerTest[] {
+  const run = (r: Json): ManagerRun => ({
+    seed: num(r.seed) ?? 0,
+    pips: num(r.pips) ?? 0,
+    pf: num(r.pf),
+    winsVsFixed: num(r.wins_vs_fixed) ?? 0,
+  });
+  const base = (b: unknown) =>
+    Object.fromEntries(
+      Object.entries((b ?? {}) as Json).filter(([, v]) => num(v) !== null),
+    ) as Record<string, number>;
+  const runs = g?.runs;
+  if (Array.isArray(runs))
+    return [
+      {
+        entrySeed: null,
+        runs: (runs as Json[]).map(run),
+        baselines: base(g?.baselines),
+      },
+    ];
+  if (runs && typeof runs === "object")
+    return Object.entries(runs as Record<string, Json[]>).map(([k, v]) => ({
+      entrySeed: k,
+      runs: Array.isArray(v) ? v.map(run) : [],
+      baselines: base(((g?.baselines ?? {}) as Json)[k]),
+    }));
+  return [];
+}
+export function llmManager() {
+  const found = latest([join(base(), "manage-v1")]);
+  if (!found) return null;
+  const g = (found.m.gate ?? {}) as Record<string, Partial<ManagerGate>>;
+  const style = (k: string): ManagerGate => ({
+    eligible: g[k]?.eligible === true,
+    reasons: Array.isArray(g[k]?.reasons) ? (g[k]!.reasons as string[]) : [],
+  });
+  return {
+    id: found.id,
+    created: found.m.created as number | undefined,
+    entryModel: found.m.entry_model as string | undefined,
+    states: num(found.m.states),
+    safe: style("safe"),
+    big: style("big"),
+    tests: {
+      safe: managerTests(
+        (found.m.gate as Json | undefined)?.safe as Json | undefined,
+      ),
+      big: managerTests(
+        (found.m.gate as Json | undefined)?.big as Json | undefined,
+      ),
+    },
+  };
+}
 export function llmManifest() {
   const found = latest(versions());
   if (!found) return;
@@ -376,6 +446,7 @@ export async function llmStatus() {
     versions: llmVersions(),
     shadow: llmShadow(),
     lessons: llmLessons(),
+    manager: llmManager(),
     signal: signal ?? null,
     checked: Date.now(),
   };

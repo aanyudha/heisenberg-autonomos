@@ -133,3 +133,9 @@ All phases remain open until their full scope and acceptance gates are verified.
 - 2026-12-31 06:00: Trend filter experiment (training only). Mermaid as a filter on trend signals gave holdout PF 0.96, 1.33 and 0.68 on 23 to 31 trades versus 0.73 for all 113 signals; too few samples to conclude. Mirror plus ensemble-5 passed the gate 2 of 2. Mermaid tests 36 OK. Pending owner decisions.
 - 2026-12-31 06:15: Training is bit-reproducible on frozen data; run-to-run differences came from 1 to 4 new candles per run, which swing single results strongly. Future experiments use a frozen copy. Mirror plus ensemble-5 seed 260 deferred.
 - 2026-12-31 12:30: Mirror plus ensemble-5 is now the production training for Large Language Mermaid (auto-retrain included). Active model 207c3caeefe5 passed the gate: WF 3/4, holdout PF 1.15, 255 trades, 85 BUY and 170 SELL. Mermaid tests 36, vitest 186 OK. Pending: owner selects source C and starts the demo; frozen seed 260 repeat.
+
+- 31 Dec 2026 14:00 WIB: mirror+ensemble-5 seed 260 on frozen data failed the gate (holdout PF 0.82, 283 trades, mostly BUY); method passes 2/3 seeds. Active model unchanged.
+
+- 31 Dec 2026 14:15 WIB: retrain promotion guard, a failed retrain no longer replaces an eligible active model. Mermaid tests 37 OK.
+
+- 31 Dec 2026 17:30 WIB: Mermaid position manager (hold, tighten, close) with Gaya Mermaid menu for source C, trained on every retrain. On frozen data neither style beat Fixed, so both stay locked and Fixed SL/TP is used. Refit entry models (seeds 60 and 160, frozen data) under real demo exits: holdout PF 1.25 and 1.84; the active model 207c3caeefe5 itself is not yet measured under demo exits.

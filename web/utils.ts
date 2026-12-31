@@ -1759,3 +1759,43 @@ export function predictionText(
     )
   );
 }
+
+// Gate reasons of the Mermaid position manager come from Python in Indonesian.
+// English text for the EN interface; an unknown reason is returned unchanged.
+const MODE_EN: Record<string, string> = {
+  fixed: "fixed SL / TP",
+  breakEven: "break-even",
+  trailing: "trailing",
+  time: "time limit",
+  invalidation: "signal reversal",
+};
+export function managerReasonEn(r: string) {
+  const m = /^titik awal (\d+): (.*)$/.exec(r);
+  const prefix = m ? `entry seed ${m[1]}: ` : "";
+  const s = m ? m[2] : r;
+  let x: RegExpExecArray | null;
+  if (
+    (x =
+      /^ulangan (\d+): (-?[\d.]+) pip tidak mengalahkan (\w+) \((-?[\d.]+) pip\)$/.exec(
+        s,
+      ))
+  )
+    return `${prefix}repeat ${x[1]}: ${x[2]} pips does not beat ${MODE_EN[x[3]] ?? x[3]} (${x[4]} pips)`;
+  if ((x = /^ulangan (\d+): PF total (\S+) tidak > 1$/.exec(s)))
+    return `${prefix}repeat ${x[1]}: total PF ${x[2]} is not above 1`;
+  if (
+    (x =
+      /^ulangan (\d+): lebih baik dari Fixed hanya di (\d+)\/(\d+) periode$/.exec(
+        s,
+      ))
+  )
+    return `${prefix}repeat ${x[1]}: beats fixed SL / TP in only ${x[2]} of ${x[3]} periods`;
+  if (
+    (x =
+      /^ulangan (\d+): data latihan terlalu sedikit di sebagian periode$/.exec(
+        s,
+      ))
+  )
+    return `${prefix}repeat ${x[1]}: too little training data in some periods`;
+  return r;
+}

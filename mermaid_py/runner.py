@@ -24,7 +24,7 @@ import numpy as np
 from . import data, features, labels, meta, pipeline, store
 from .config import CLASSES, HOUR, Config, Costs, LabelConfig, data_dir
 
-STAGES = ["wf1", "wf2", "wf3", "wf4", "holdout", "final"]
+STAGES = ["wf1", "wf2", "wf3", "wf4", "holdout", "final", "manage"]
 MAX_PREDICTIONS = 5000
 BACKFILL = 48
 
@@ -175,7 +175,10 @@ class Runner:
         self.set(state="training", detail=f"mulai latihan ulang ({why})", progress=0.0, started=started)
         m = pipeline.train(self.source, self.path, backend=self.backend, frames=frames, log=log)
         self.set(lastTraining=dict(model=m["id"], started=started, finished=int(time.time() * 1000),
-                                   eligible=m["gate"]["eligible"], reason=why), progress=None)
+                                   eligible=m["gate"]["eligible"], reason=why,
+                                   activated=m.get("activated", True), active=m.get("kept") or m["id"],
+                                   manage=m.get("manage")),
+                 progress=None)
 
     # ---------- pelajaran dari backtest strategi A ----------
     def learn_signals(self, frames: dict, force: bool = False) -> bool:
@@ -226,7 +229,7 @@ class Runner:
             self.predict_new(frames, manifest)
         self.resolve(frames)
         if self.auto_train:
-            go, why = self.due(frames, manifest)
+            go, why = self.due(frames, store.newest() or manifest)
             if go:
                 self.train(frames, why)
                 frames = data.load(self.source, self.path)

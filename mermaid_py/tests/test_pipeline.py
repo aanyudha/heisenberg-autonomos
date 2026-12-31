@@ -63,6 +63,30 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(health["authority"], "none")
             sig = json.load(urllib.request.urlopen(base + "/signal", timeout=120))
             self.assertIn(sig["action"], ("BUY", "SELL", "SKIP"))
+            # Pengelola posisi ikut dilatih bersama model sinyal; sarannya tanpa wewenang order.
+            self.assertIn("manage", self.manifest)
+            b = data.load("synthetic")["H1"]
+            q = f"side=1&entry={b[-5, 1]}&stop={b[-5, 1] - 0.003}&take={b[-5, 1] + 0.006}&risk=0.003&opened={int(b[-5, 0])}"
+            if "error" in self.manifest["manage"]:
+                # Data acak kecil bisa memberi terlalu sedikit posisi: pengelola tidak dilatih
+                # dan serve menjawab 503 tanpa saran (tes manage.py melatihnya penuh).
+                self.assertIn("TOO_FEW_STATES", self.manifest["manage"]["error"])
+                for path in ("/manager", "/manage?" + q + "&style=safe"):
+                    with self.assertRaises(urllib.error.HTTPError) as e:
+                        urllib.request.urlopen(base + path, timeout=60)
+                    self.assertEqual(e.exception.code, 503)
+                    e.exception.close()
+            else:
+                man = json.load(urllib.request.urlopen(base + "/manager", timeout=10))
+                self.assertEqual((man["authority"], set(man["gate"])), ("none", {"safe", "big"}))
+                adv = json.load(urllib.request.urlopen(base + "/manage?" + q + "&style=safe", timeout=120))
+                self.assertEqual(adv["authority"], "none")
+                self.assertIn(adv["action"], ("hold", "tighten", "close"))
+            for bad in ("/manage?side=1", "/manage?" + q + "&style=yolo", "/manage?" + q.replace("risk=0.003", "risk=nan") + "&style=big"):
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(base + bad, timeout=60)
+                self.assertEqual(e.exception.code, 422)
+                e.exception.close()
             req = urllib.request.Request(base + "/signal", method="POST", data=b"{}")
             with self.assertRaises(urllib.error.HTTPError) as e:
                 urllib.request.urlopen(req, timeout=10)

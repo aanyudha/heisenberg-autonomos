@@ -210,7 +210,35 @@ export function SystemSummary({
         "The position closes early if the H1 trend turns the other way. SL and TP stay in place.",
       ),
     },
+    {
+      key: "mermaidSafe",
+      name: t(
+        "Gaya Mermaid: mengamankan untung kecil lebih cepat",
+        "Mermaid style: secure small profits sooner",
+      ),
+      note: t(
+        "Setiap H1 selesai Mermaid menimbang posisi. Ia cepat merapatkan SL atau menutup saat peluang melemah. Lebih sering untung, tapi kecil. Terkunci sampai lolos uji.",
+        "Each closed H1 Mermaid weighs the position. It tightens SL or closes early when the odds weaken. More frequent but smaller wins. Locked until it passes its test.",
+      ),
+    },
+    {
+      key: "mermaidBig",
+      name: t(
+        "Gaya Mermaid: menahan demi untung besar",
+        "Mermaid style: hold for bigger profits",
+      ),
+      note: t(
+        "Mermaid memberi posisi ruang selama peluangnya masih bagus, walaupun lebih sering kena SL. Terkunci sampai lolos uji.",
+        "Mermaid gives the position room while the odds stay good, even if SL is hit more often. Locked until it passes its test.",
+      ),
+    },
   ];
+  const mermaidKeys = ["fixed", "mermaidSafe", "mermaidBig"];
+  const shown = protections.filter(
+    (x) =>
+      (source === "mermaid") === mermaidKeys.includes(x.key) ||
+      x.key === "fixed",
+  );
   const chosen = t("dipilih sekarang", "selected now");
   const ownPolicy = a.managed?.policy ?? null;
   return (
@@ -343,7 +371,7 @@ export function SystemSummary({
           )}
         </p>
         <ul>
-          {protections.map((x) => (
+          {shown.map((x) => (
             <li key={x.key} data-on={x.key === a.policy}>
               <b>{x.name}</b>
               {x.key === a.policy && (

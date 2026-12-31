@@ -82,3 +82,11 @@ Ringkasan, Data & Indikator, serta Perbandingan Model menampilkan kesiapan data 
 - Purging memakai horizon 6 H1. Keputusan yang trade 6 H1-nya belum selesai atau melewati jeda sesi dicatat sebagai alasan `path`, bukan sampel.
 - Laporan memuat presisi dan PF arah acak pada bar yang sama, PF kotor (tanpa biaya), SE per sinyal, serta rincian arah, sesi dan cara keluar. Rincian hanya diagnosis; filter sesi atau arah tidak boleh diturunkan dari data uji yang sama.
 - PARAM berubah (horizon 6, label), sehingga kandidat lama berlabel 1 H1 ditolak sebagai `MODEL_INCOMPATIBLE`. Berkas dan laporannya tetap disimpan. Prediksi bayangan triple-barrier baru dinilai setelah trade 6 H1-nya selesai.
+
+## Gaya Mermaid untuk posisi terbuka · 31 Des 2026
+
+Bila sumber C dipilih, menu Position protection diganti **Gaya Mermaid**: *mengamankan untung kecil lebih cepat* (mermaidSafe) atau *menahan demi untung besar walaupun lebih sering kena SL* (mermaidBig). Setiap candle H1 selesai, pengelola posisi (mermaid_py/manage.py, MLP 64-32 dengan backpropagation, ensemble 3) memperkirakan hasil akhir bila **tahan**, **rapatkan SL** ke close − 1 ATR, atau **tutup**, dari peluang Mermaid, untung berjalan, MFE/MAE, jarak ke SL/TP, ATR, fitur pasar dan lama posisi. Gaya aman menghargai untung di atas 0,5R hanya seperempat; gaya besar memakai R apa adanya.
+
+Pengelola dilatih ulang otomatis setiap model sinyal dilatih, dari peluang luar sampel lipatannya, dan diuji dengan aturan demo yang sebenarnya: tahan sampai SL/TP (tanpa batas 6 candle), satu posisi, biaya dan swap pemilik. Gaya lolos bila pada setiap ulangan total pip bersih mengalahkan Fixed dan semua mode lain, PF total > 1, dan lebih baik dari Fixed di minimal 3 dari 4 periode (wf2, wf3, wf4, holdout). Gaya yang belum lolos tampil terkunci dengan alasannya dan posisi tetap memakai Fixed SL/TP. Hasil latihan ulang yang lolos lebih sedikit gaya tidak menggantikan pengelola aktif.
+
+Sarannya dibaca aplikasi lewat GET /manage (tanpa wewenang order). Aplikasi membulatkan SL ke tick, hanya menerima SL yang lebih rapat dan tetap di luar stop level broker, lalu memakai jalur protect/exit bridge yang sudah ada dengan seluruh pemeriksaan akun dan posisi. Gaya hanya bisa diganti tanpa posisi terbuka. Model disimpan di data/mermaid_py/manage-v1 (ignored).

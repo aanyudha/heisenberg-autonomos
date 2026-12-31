@@ -6,6 +6,9 @@ akun, MT5 atau kredensial; setiap jawaban membawa authority "none".
     GET /health   status server dan model
     GET /signal   probabilitas BUY/SELL/SKIP untuk candle H1 terakhir yang sudah tutup
     GET /model    ringkasan manifest (gate, lipatan, biaya)
+    GET /manage   saran Mermaid untuk posisi terbuka: tahan, rapatkan SL atau tutup
+                  (?side=1|-1&entry=&stop=&take=&risk=&opened=<ms>&style=safe|big)
+    GET /manager  ringkasan pengelola posisi (gaya, syarat lolos, hasil uji)
 """
 from __future__ import annotations
 
@@ -15,7 +18,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import socket
 
-from . import data, pipeline, store
+from urllib.parse import parse_qs, urlsplit
+
+from . import data, manage, pipeline, store
 
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
@@ -34,6 +39,25 @@ class Service:
             value = pipeline.signal(data.load(self.source, self.path))
             self._cached = (time.time(), value)
             return value
+
+    def manage(self, q: dict) -> dict:
+        def num(k):
+            v = float(q[k][0])
+            if v != v or v in (float("inf"), float("-inf")):
+                raise ValueError("BAD_POSITION")
+            return v
+        frames = data.load(self.source, self.path)
+        sig = self.signal()
+        prob = [sig["probabilities"][c] for c in ("SKIP", "BUY", "SELL")]
+        return manage.decide(frames, prob, int(num("side")), num("entry"), num("stop"), num("take"),
+                             num("risk"), int(num("opened")), q["style"][0])
+
+    def manager(self) -> dict:
+        m = manage.active_manifest()
+        if m is None:
+            raise FileNotFoundError("NO_MANAGER")
+        keep = ("id", "created", "entry_model", "states", "rules", "costs", "gate", "periods", "activated")
+        return dict({k: m.get(k) for k in keep}, authority="none")
 
     def model(self) -> dict:
         _, _, _, m = store.load()
@@ -67,6 +91,14 @@ def handler(service: Service):
                     return self._send(200, service.signal())
                 if self.path == "/model":
                     return self._send(200, service.model())
+                u = urlsplit(self.path)
+                if u.path == "/manage":
+                    try:
+                        return self._send(200, service.manage(parse_qs(u.query)))
+                    except (KeyError, IndexError, TypeError):
+                        return self._send(422, dict(error="BAD_POSITION", authority="none"))
+                if u.path == "/manager":
+                    return self._send(200, service.manager())
                 return self._send(404, dict(error="NOT_FOUND"))
             except FileNotFoundError:
                 return self._send(503, dict(error="NO_MODEL", mode="shadow", authority="none"))

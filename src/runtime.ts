@@ -28,6 +28,8 @@ import { renameSync, writeFileSync } from "node:fs";
 import { observeCosts } from "./cost-store.js";
 import { executionModel } from "./mermaid.js";
 import { selectedSource, signalSources } from "./signal.js";
+import { isManagerPolicy, managerGate } from "./llm-exec.js";
+import { llmManager } from "./llm.js";
 import { FeedError, Bridge } from "./bridge.js";
 import {
   type Quote,
@@ -147,6 +149,11 @@ export class Runtime {
     this.disarm();
     this.s.set("signalSource", value);
     this.s.log("signal-source", { source: value });
+    // Mermaid styles belong to source C; other sources return to Fixed SL/TP.
+    if (value !== "mermaid" && isManagerPolicy(this.policy)) {
+      this.s.set("management", "fixed");
+      this.s.log("management", { policy: "fixed", reason: "source" });
+    }
   }
   // Owner-only override of the Mermaid performance gate for B/C. Bound to the
   // promoted model id; risk limits, SL/TP, costs and account pinning are not
@@ -189,6 +196,9 @@ export class Runtime {
   setPolicy(value: string) {
     if (
       !policies.includes(value as Policy) ||
+      (isManagerPolicy(value) &&
+        (selectedSource(this.s) !== "mermaid" ||
+          !managerGate(value).eligible)) ||
       this.s.get("intent", null) ||
       this.s.get("managed", null) ||
       this.s.get("paper", initial()).position
@@ -377,6 +387,11 @@ export class Runtime {
       signal: {
         source: selectedSource(this.s),
         model: executionModel(this.s),
+      },
+      manager: {
+        model: llmManager()?.id ?? null,
+        mermaidSafe: managerGate("mermaidSafe"),
+        mermaidBig: managerGate("mermaidBig"),
       },
       mask: this.connected && login ? "••••" + login.slice(-2) : null,
       broker: this.connected

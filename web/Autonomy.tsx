@@ -3,7 +3,14 @@ import { StatusPanel } from "./StatusPanel.js";
 import { SystemSummary } from "./SystemSummary.js";
 import React, { useEffect, useState } from "react";
 import type { AppState } from "./types.js";
-import { number, price, money, localTime, clockTime } from "./utils.js";
+import {
+  number,
+  price,
+  money,
+  localTime,
+  clockTime,
+  managerReasonEn,
+} from "./utils.js";
 import { pipSize } from "./status.js";
 import { instrumentNames } from "../src/instrument.js";
 const labels: Record<string, string> = {
@@ -40,6 +47,10 @@ const labels: Record<string, string> = {
   trailing: "Trailing at 1.5R|Trailing pada 1,5R",
   time: "Timed exit · paper 24h / demo 3m|Keluar otomatis · simulasi 24 jam / demo 3 menit",
   invalidation: "Exit on trend reversal|Keluar saat tren berbalik",
+  mermaidSafe:
+    "Secure small profits sooner|Mengamankan untung kecil lebih cepat",
+  mermaidBig:
+    "Hold for bigger profits, even if SL is hit more often|Menahan demi untung besar walaupun lebih sering kena SL",
   costs: "Complete broker costs|Lengkapi biaya broker",
   spread: "Wait for a narrower spread|Tunggu spread turun",
   capital: "Minimum lot exceeds budget|Lot minimum melebihi anggaran",
@@ -140,6 +151,97 @@ function PairPicker({
                 "Mermaid B dan C baru dilatih untuk EURUSD.",
               )}
       </p>
+    </div>
+  );
+}
+// Source C: Position protection is replaced by the Mermaid style. Mermaid
+// weighs each closed H1 and holds, tightens SL or closes. A style stays locked
+// until it passes its test; until then positions keep Fixed SL/TP.
+function MermaidStyle({
+  state: s,
+  en,
+  act,
+  held,
+}: {
+  state: AppState;
+  en: boolean;
+  act: (action: string, value?: string) => Promise<void>;
+  held: boolean;
+}) {
+  const t = (a: string, b: string) => (en ? a : b);
+  const a = s.autonomy;
+  const g = a.manager;
+  const styles = ["mermaidSafe", "mermaidBig"] as const;
+  const current = styles.includes(a.policy as (typeof styles)[number])
+    ? a.policy
+    : "fixed";
+  const reason = (r: string) =>
+    r === "NO_MANAGER"
+      ? t("not trained yet", "belum dilatih")
+      : r === "LLM_SYMBOL"
+        ? t("EURUSD only", "hanya EURUSD")
+        : r === "MANAGER_GATE"
+          ? t("has not passed its test", "belum lolos uji")
+          : t(managerReasonEn(r), r);
+  return (
+    <div className="signal-source">
+      <label>
+        {t("Mermaid style", "Gaya Mermaid")}{" "}
+        <select
+          value={current}
+          disabled={held || a.unresolved}
+          onChange={(e) => {
+            if (
+              confirm(
+                t(
+                  "Use this Mermaid style for future entries? SL at the broker is never loosened.",
+                  "Pakai gaya Mermaid ini untuk entri berikutnya? SL di broker tidak pernah dilonggarkan.",
+                ),
+              )
+            )
+              void act("management", e.target.value);
+          }}
+        >
+          <option value="fixed">
+            {t(
+              "Fixed SL / TP until a style passes",
+              "SL / TP tetap sampai ada gaya yang lolos",
+            )}
+          </option>
+          {styles.map((x) => (
+            <option key={x} value={x} disabled={!g[x].eligible}>
+              {label(x, en)}
+              {g[x].eligible ? "" : " 🔒"}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        {t(
+          "Each closed H1 Mermaid weighs the chance of reaching TP against turning back to SL, the running profit, the distance to SL/TP, volatility, trend and time open, then holds, tightens SL or closes.",
+          "Setiap candle H1 selesai, Mermaid menimbang peluang sampai TP dibanding berbalik ke SL, untung berjalan, jarak ke SL/TP, volatilitas, tren dan lama posisi, lalu memilih tahan, rapatkan SL atau tutup.",
+        )}
+      </p>
+      <ul className="small">
+        {styles.map((x) => (
+          <li key={x}>
+            <b>{label(x, en)}</b>
+            {": "}
+            {g[x].eligible
+              ? t("passed its test", "lolos uji")
+              : t("locked, ", "terkunci, ") +
+                g[x].reasons.slice(0, 2).map(reason).join("; ")}
+          </li>
+        ))}
+      </ul>
+      {current === "fixed" && (
+        <p className="muted small">
+          {t(
+            "Positions use Fixed SL / TP now.",
+            "Posisi sekarang memakai SL / TP tetap.",
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -649,32 +751,36 @@ export function Autonomy({
           )}
           <PairPicker state={s} en={en} act={act} held={!!held} />
           <SignalSource state={s} en={en} act={act} held={!!held} />
-          <label>
-            {t("Position protection", "Perlindungan posisi")}{" "}
-            <select
-              value={a.policy}
-              disabled={!!held || a.unresolved}
-              onChange={(e) => {
-                if (
-                  confirm(
-                    t(
-                      "Confirm that you verified this policy in simulation and want it on future entries.",
-                      "Konfirmasikan kebijakan sudah diuji dalam simulasi dan ingin digunakan untuk entri berikut.",
-                    ),
+          {s.autonomy.signal.source === "mermaid" ? (
+            <MermaidStyle state={s} en={en} act={act} held={!!held} />
+          ) : (
+            <label>
+              {t("Position protection", "Perlindungan posisi")}{" "}
+              <select
+                value={a.policy}
+                disabled={!!held || a.unresolved}
+                onChange={(e) => {
+                  if (
+                    confirm(
+                      t(
+                        "Confirm that you verified this policy in simulation and want it on future entries.",
+                        "Konfirmasikan kebijakan sudah diuji dalam simulasi dan ingin digunakan untuk entri berikut.",
+                      ),
+                    )
                   )
-                )
-                  void act("management", e.target.value);
-              }}
-            >
-              {["fixed", "breakEven", "trailing", "time", "invalidation"].map(
-                (x) => (
-                  <option key={x} value={x}>
-                    {label(x, en)}
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
+                    void act("management", e.target.value);
+                }}
+              >
+                {["fixed", "breakEven", "trailing", "time", "invalidation"].map(
+                  (x) => (
+                    <option key={x} value={x}>
+                      {label(x, en)}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+          )}
           <p>
             {t(
               "Pause keeps authorized protection. Stop revokes changes and leaves broker SL/TP in place. Emergency Stop is in the global safety controls.",

@@ -22,7 +22,7 @@ def fingerprint(frames: dict) -> str:
 
 
 def train(source: str, path: str | None = None, cfg: Config | None = None, backend: str = "numpy",
-          frames: dict | None = None, costs=None, log=print) -> dict:
+          frames: dict | None = None, costs=None, log=print, manage_positions: bool = True) -> dict:
     cfg = cfg or Config()
     frames = frames if frames is not None else data.load(source, path)
     costs = costs or (data.load_costs() if source != "synthetic" else data.Costs())
@@ -31,7 +31,9 @@ def train(source: str, path: str | None = None, cfg: Config | None = None, backe
     log(f"Data {source}: {len(frames['H1'])} H1, {len(ds['idx'])} keputusan berlabel, "
         f"{cfg.model.n_layers} layer, {n_params:,} parameter, biaya evaluasi {costs.round_trip:.2f} pip ({costs.source})")
     log("Sebaran label: " + ", ".join(f"{c} {np.mean(ds['y'] == i):.0%}" for i, c in enumerate(CLASSES)))
-    folds = evaluate.run_folds(ds, cfg, backend, log)
+    folds = evaluate.run_folds(ds, cfg, backend, log, calibrate=True)
+    # Peluang luar sampel tiap lipatan dipakai melatih pengelola posisi, tidak disimpan di manifest.
+    private = {k: {f: v.pop(f) for f in ("_te", "_act", "_prob")} for k, v in folds.items()}
     verdict = evaluate.gate(folds, cfg)
     boost = evaluate.gate(folds, cfg, "boosting") if "boosting" in folds["holdout"] else None
 
@@ -48,6 +50,11 @@ def train(source: str, path: str | None = None, cfg: Config | None = None, backe
     members = [fit(x_all, ds["y"], cfg, backend, log=log, seed_offset=99 + 1000 * e, aug=aug)
                for e in range(max(1, cfg.train.ensemble))]
     final = members[0]
+    # Dipasang 31 Des 2026: hasil latihan hanya menjadi model aktif bila lolos syarat,
+    # atau bila model aktif sekarang tidak ada / juga tidak lolos. Syaratnya sendiri tidak diubah.
+    active = store.active_manifest()
+    keep = (not verdict["eligible"] and active is not None
+            and bool((active.get("gate") or {}).get("eligible")))
     manifest = store.save([m["params"] for m in members], scaler, dict(
         version=1, kind="mermaid_py.transformer", source=source, backend=backend,
         config=cfg.to_dict(), features=list(features.NAMES), parameters=n_params,
@@ -56,13 +63,34 @@ def train(source: str, path: str | None = None, cfg: Config | None = None, backe
                   first=int(frames["H1"][0, 0]), last=int(frames["H1"][-1, 0])),
         costs=dict(vars(costs)), folds=folds, gate=verdict, boosting_gate=boost,
         final=dict(history=final["history"], seconds=float(sum(m["seconds"] for m in members))),
-    ))
+        activated=not keep, kept=active["id"] if keep else None,
+    ), activate=not keep)
     report = data_dir() / "reports"
     report.mkdir(parents=True, exist_ok=True)
     (report / f"{manifest['id']}.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     log(f"Model {manifest['id']} disimpan. Layak dipakai: {'YA' if verdict['eligible'] else 'TIDAK'}")
     for r in verdict["reasons"]:
         log(f"  - {r}")
+    if keep:
+        log(f"Model {manifest['id']} tidak dipasang; model aktif {active['id']} yang lolos syarat tetap dipakai.")
+    if manage_positions:
+        # Dipasang 31 Des 2026 atas permintaan pemilik: setiap latihan ikut melatih Mermaid
+        # mengelola posisi (gaya amankan untung / kejar untung besar). Gagal di sini tidak
+        # membatalkan model sinyal.
+        from . import manage
+        try:
+            for k, v in private.items():
+                folds[k].update(v)
+            mm = manage.train_all(frames, ds, folds, cfg, entry_model=manifest["id"], log=log)
+            manifest["manage"] = dict(id=mm["id"], activated=mm["activated"],
+                                      eligible={s: mm["gate"][s]["eligible"] for s in manage.STYLES})
+        except Exception as e:  # noqa: BLE001
+            log(f"[manage] gagal: {str(e)[:200]}")
+            manifest["manage"] = dict(error=str(e)[:200])
+        finally:
+            for v in folds.values():
+                for f in ("_te", "_act", "_prob"):
+                    v.pop(f, None)
     return manifest
 
 

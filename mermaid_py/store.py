@@ -24,9 +24,11 @@ def models_dir(folder: str = MODELS) -> Path:
     return d
 
 
-def save(params, scaler, manifest: dict, folder: str = MODELS) -> dict:
+def save(params, scaler, manifest: dict, folder: str = MODELS, activate: bool = True) -> dict:
     """params: satu set bobot, atau daftar set bobot (ensemble). Anggota pertama memakai
-    awalan "p:" seperti sebelumnya, anggota berikutnya "p1:", "p2:", ..."""
+    awalan "p:" seperti sebelumnya, anggota berikutnya "p1:", "p2:", ...
+    trained.json selalu menunjuk hasil latihan terbaru; latest.json (model aktif) hanya
+    diganti bila activate."""
     members = params if isinstance(params, list) else [params]
     arrays = {}
     for e, m in enumerate(members):
@@ -40,8 +42,32 @@ def save(params, scaler, manifest: dict, folder: str = MODELS) -> dict:
     (d / f"{mid}.npz").write_bytes(blob)
     manifest = dict(manifest, id=mid, sha256=sha, created=int(time.time() * 1000))
     (d / f"{mid}.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    (d / "latest.json").write_text(json.dumps({"id": mid}), encoding="utf-8")
+    (d / "trained.json").write_text(json.dumps({"id": mid}), encoding="utf-8")
+    if activate:
+        (d / "latest.json").write_text(json.dumps({"id": mid}), encoding="utf-8")
     return manifest
+
+
+def newest(folder: str = MODELS) -> dict | None:
+    """Manifest hasil latihan terbaru, dipasang atau tidak (untuk jadwal latihan ulang)."""
+    d = models_dir(folder)
+    for name in ("trained.json", "latest.json"):
+        f = d / name
+        if f.is_file():
+            mid = json.loads(f.read_text(encoding="utf-8"))["id"]
+            if mid.isalnum() and (d / f"{mid}.json").is_file():
+                return json.loads((d / f"{mid}.json").read_text(encoding="utf-8"))
+    return None
+
+
+def active_manifest(folder: str = MODELS) -> dict | None:
+    d = models_dir(folder)
+    f = d / "latest.json"
+    if not f.is_file():
+        return None
+    mid = json.loads(f.read_text(encoding="utf-8"))["id"]
+    m = d / f"{mid}.json"
+    return json.loads(m.read_text(encoding="utf-8")) if mid.isalnum() and m.is_file() else None
 
 
 def load(mid: str | None = None, folder: str = MODELS) -> tuple[dict, np.ndarray, np.ndarray, dict]:

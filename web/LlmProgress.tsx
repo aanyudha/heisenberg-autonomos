@@ -29,6 +29,8 @@ export type Activity = null | {
     finished: number;
     eligible: boolean;
     reason: string;
+    activated?: boolean;
+    active?: string;
   };
   lastError?: null | { at: number; message: string };
 };
@@ -152,7 +154,17 @@ export function ActivityPanel({ a, en }: { a: Activity; en: boolean }) {
         <MetricCard
           label={t("Latihan terakhir", "Last training")}
           value={a.lastTraining ? a.lastTraining.model : "—"}
-          sub={a.lastTraining ? utcTime(a.lastTraining.finished) : undefined}
+          sub={
+            !a.lastTraining
+              ? undefined
+              : a.lastTraining.activated === false
+                ? utcTime(a.lastTraining.finished) +
+                  t(
+                    ` · tidak lolos syarat, tidak dipasang. Model aktif tetap ${a.lastTraining.active ?? "—"}`,
+                    ` · failed the gate, not installed. Active model stays ${a.lastTraining.active ?? "—"}`,
+                  )
+                : utcTime(a.lastTraining.finished)
+          }
         />
         <MetricCard
           label={t("Latihan ulang berikutnya", "Next retraining")}
