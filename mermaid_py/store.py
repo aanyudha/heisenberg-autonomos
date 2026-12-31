@@ -24,9 +24,15 @@ def models_dir(folder: str = MODELS) -> Path:
     return d
 
 
-def save(params: dict, scaler, manifest: dict, folder: str = MODELS) -> dict:
+def save(params, scaler, manifest: dict, folder: str = MODELS) -> dict:
+    """params: satu set bobot, atau daftar set bobot (ensemble). Anggota pertama memakai
+    awalan "p:" seperti sebelumnya, anggota berikutnya "p1:", "p2:", ..."""
+    members = params if isinstance(params, list) else [params]
+    arrays = {}
+    for e, m in enumerate(members):
+        arrays.update({f"p{e or ''}:{k}": v for k, v in m.items()})
     buf = io.BytesIO()
-    np.savez(buf, **{f"p:{k}": v for k, v in params.items()}, **{"s:mean": scaler.mean, "s:std": scaler.std})
+    np.savez(buf, **arrays, **{"s:mean": scaler.mean, "s:std": scaler.std})
     blob = buf.getvalue()
     sha = hashlib.sha256(blob).hexdigest()
     mid = sha[:12]
@@ -39,6 +45,12 @@ def save(params: dict, scaler, manifest: dict, folder: str = MODELS) -> dict:
 
 
 def load(mid: str | None = None, folder: str = MODELS) -> tuple[dict, np.ndarray, np.ndarray, dict]:
+    members, mean, std, manifest = load_members(mid, folder)
+    return members[0], mean, std, manifest
+
+
+def load_members(mid: str | None = None, folder: str = MODELS) -> tuple[list, np.ndarray, np.ndarray, dict]:
+    """Semua anggota ensemble (model lama berisi satu anggota)."""
     d = models_dir(folder)
     if mid is None:
         latest = d / "latest.json"
@@ -54,5 +66,12 @@ def load(mid: str | None = None, folder: str = MODELS) -> tuple[dict, np.ndarray
     if hashlib.sha256(blob).hexdigest() != manifest["sha256"]:
         raise ValueError("MODEL_INTEGRITY")
     z = np.load(io.BytesIO(blob), allow_pickle=False)
-    params = {k[2:]: z[k] for k in z.files if k.startswith("p:")}
-    return params, z["s:mean"], z["s:std"], manifest
+    groups: dict[int, dict] = {}
+    for k in z.files:
+        head, _, name = k.partition(":")
+        if head.startswith("p") and (head == "p" or head[1:].isdigit()):
+            groups.setdefault(int(head[1:] or 0), {})[name] = z[k]
+    members = [groups[e] for e in sorted(groups)]
+    if not members:
+        raise ValueError("MODEL_EMPTY")
+    return members, z["s:mean"], z["s:std"], manifest

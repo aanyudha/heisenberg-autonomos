@@ -1,4 +1,4 @@
-"""Dropout hanya aktif saat latihan; ensemble hanya untuk percobaan, tidak pernah menyimpan model."""
+"""Dropout hanya aktif saat latihan; percobaan tidak menyimpan model; model aktif menyimpan ensemble."""
 import os
 import tempfile
 import unittest
@@ -42,10 +42,36 @@ class EnsembleTest(unittest.TestCase):
             os.environ["MERMAID_PY_DATA"] = self.previous
         self.tmp.cleanup()
 
-    def test_pipeline_refuses_ensemble(self):
-        with self.assertRaises(ValueError):
-            pipeline.train("synthetic", cfg=replace(CFG, train=replace(CFG.train, ensemble=2)),
-                           frames=data.synthetic(n_h1=900, seed=3), log=lambda _: None)
+    def test_pipeline_saves_mirror_ensemble_and_signal_averages(self):
+        from mermaid_py import store
+        from mermaid_py.config import CLASSES
+        from mermaid_py.train import sequences
+        frames = data.synthetic(n_h1=900, seed=3)
+        cfg = replace(CFG, train=replace(CFG.train, ensemble=3, mirror=True))
+        m = pipeline.train("synthetic", cfg=cfg, frames=frames, log=lambda _: None)
+        self.assertEqual((m["ensemble"], m["mirror"]), (3, True))
+        members, mean, std, man = store.load_members(m["id"])
+        self.assertEqual(len(members), 3)
+        self.assertFalse(np.allclose(members[0][next(iter(members[0]))], members[1][next(iter(members[1]))]))
+        first, _, _, _ = store.load(m["id"])
+        np.testing.assert_array_equal(first[next(iter(first))], members[0][next(iter(members[0]))])
+        s = pipeline.signal(frames, m["id"], now_ms=int(frames["H1"][-1, 0]) + 2 * 3600000)
+        from mermaid_py import features
+        X, _, _ = features.h1_features(frames)
+        Xs = np.clip((X - mean) / std, -6, 6).astype(np.float32)
+        x = sequences(Xs, np.array([len(X) - 1]), cfg.model.seq_len)
+        prob = np.mean([nn_numpy.predict_proba(p, x, cfg.model)[0] for p in members], axis=0)
+        for k, c in enumerate(CLASSES):
+            self.assertAlmostEqual(s["probabilities"][c], round(float(prob[k]), 4), places=4)
+
+    def test_single_member_model_still_loads(self):
+        from mermaid_py import store
+        from mermaid_py.train import Scaler
+        p = nn_numpy.init_params(CFG.model, 5, seed=2)
+        m = store.save(p, Scaler(np.zeros(5), np.ones(5)), dict(version=1))
+        members, _, _, _ = store.load_members(m["id"])
+        self.assertEqual(len(members), 1)
+        self.assertEqual(set(members[0]), set(p))
 
     def test_experiment_writes_report_only(self):
         frames = data.synthetic(n_h1=1200, seed=5)
@@ -111,13 +137,6 @@ class MirrorTest(unittest.TestCase):
         np.testing.assert_array_equal(M[:, i("upper_wick")], X[:, i("lower_wick")])
         np.testing.assert_array_equal(M[:, i("range")], X[:, i("range")])
         np.testing.assert_array_equal(M[:, i("hour_sin")], X[:, i("hour_sin")])
-
-    def test_pipeline_refuses_mirror(self):
-        from dataclasses import replace
-        from mermaid_py import pipeline
-        cfg = replace(CFG, train=replace(CFG.train, mirror=True))
-        with self.assertRaises(ValueError):
-            pipeline.train("synthetic", cfg=cfg, frames=data.synthetic(n_h1=300, seed=1), log=lambda _: None)
 
 
 class EarlyExitTest(unittest.TestCase):
