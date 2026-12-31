@@ -38,13 +38,18 @@ def class_weights(y: np.ndarray, k: int, cap: float) -> np.ndarray:
     return np.clip(w, 0, cap).astype(np.float32)
 
 
-def fit(x: np.ndarray, y: np.ndarray, cfg: Config, backend: str = "numpy", log=None, seed_offset: int = 0) -> dict:
-    """Latih satu model. Validasi = ekor kronologis data latihan (bukan data uji)."""
+def fit(x: np.ndarray, y: np.ndarray, cfg: Config, backend: str = "numpy", log=None, seed_offset: int = 0,
+        aug: tuple | None = None) -> dict:
+    """Latih satu model. Validasi = ekor kronologis data latihan (bukan data uji).
+
+    aug = (x2, y2) sejajar dengan x: hanya baris bagian latihan yang ditambahkan; validasi tetap data asli."""
     tc, mc = cfg.train, cfg.model
     seed = tc.seed + seed_offset
     rng = np.random.default_rng(seed)
     nval = max(1, int(len(x) * tc.val_frac))
     xt, yt, xv, yv = x[:-nval], y[:-nval], x[-nval:], y[-nval:]
+    if aug is not None:
+        xt, yt = np.concatenate([xt, aug[0][:-nval]]), np.concatenate([yt, aug[1][:-nval]])
     w = class_weights(yt, mc.n_classes, tc.max_class_weight)
     params = nn.init_params(mc, x.shape[2], seed=seed)
     if mc.dropout > 0 and backend != "torch":

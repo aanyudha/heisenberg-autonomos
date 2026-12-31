@@ -22,6 +22,22 @@ NAMES = (
 ) + news.NAMES
 
 
+# Cermin harga (naik <-> turun): fitur berarah berganti tanda, sumbu atas/bawah bertukar.
+FLIP = ("ret1", "ret6", "body", "rsi", "ema20_dist", "ema50_dist", "d1_trend", "d1_ret5", "m5_mom")
+SWAP = (("upper_wick", "lower_wick"),)
+
+
+def mirror(X: np.ndarray) -> np.ndarray:
+    """Salinan X seolah grafik dibalik vertikal. Fitur waktu, volatilitas dan berita tetap."""
+    M = X.copy()
+    for n in FLIP:
+        M[:, NAMES.index(n)] *= -1
+    for a, b in SWAP:
+        i, j = NAMES.index(a), NAMES.index(b)
+        M[:, [i, j]] = X[:, [j, i]]
+    return M
+
+
 def indicators(b: np.ndarray) -> np.ndarray:
     """EMA20, EMA50, RSI14 (Wilder) dan ATR14 (rata-rata true range), hanya dari awalan."""
     n = len(b)

@@ -50,7 +50,7 @@ class EnsembleTest(unittest.TestCase):
     def test_experiment_writes_report_only(self):
         frames = data.synthetic(n_h1=1200, seed=5)
         backend = "torch" if nn_torch.available() else "numpy"
-        names = ["biasa", "ensemble-5"] if backend == "numpy" else ["biasa", "dropout-0.1+ensemble-5"]
+        names = ["biasa", "ensemble-5", "cermin"] if backend == "numpy" else ["biasa", "dropout-0.1+ensemble-5", "cermin"]
         r = experiment.run("synthetic", names=names, backend=backend, frames=frames, cfg=CFG, log=lambda _: None, seed=161)
         self.assertEqual(set(r["variants"]), set(names))
         self.assertEqual(r["seed"], 161)
@@ -59,8 +59,28 @@ class EnsembleTest(unittest.TestCase):
             self.assertIn("holdout", v["calibration"])
             self.assertGreater(sum(b["n"] for b in v["calibration"]["holdout"]), 0)
             self.assertIn("berlawanan", v["early_exit"]["holdout"])
+            s = v["sides"]["holdout"]
+            self.assertEqual(s["buy"]["n"] + s["sell"]["n"], v["holdout_trades"])
         files = [p.relative_to(self.tmp.name).as_posix() for p in __import__("pathlib").Path(self.tmp.name).rglob("*") if p.is_file()]
         self.assertTrue(files and all(f.startswith("experiments/") for f in files), files)
+
+
+class TrendFilterTest(unittest.TestCase):
+    def test_filter_uses_trend_side_and_same_bars(self):
+        import numpy as np
+        from mermaid_py import experiment
+        from mermaid_py.config import HOUR
+        t = np.arange(4, dtype=np.int64) * HOUR
+        ds = dict(t=t, net=np.array([[10.0, -12.0], [-8.0, 6.0], [-9.0, 7.0], [5.0, -5.0]]))
+        prob = np.array([[0.2, 0.6, 0.2], [0.2, 0.5, 0.3], [0.5, 0.1, 0.4], [0.1, 0.8, 0.1]])
+        trend = {HOUR: (1, True), 2 * HOUR: (-1, False), 3 * HOUR: (-1, True)}
+        r = experiment.trend_filter(ds, np.arange(4), prob, trend)
+        self.assertEqual(r["signals"], 3)
+        self.assertEqual(r["all"]["take_all"]["n"], 3)
+        self.assertAlmostEqual(r["all"]["take_all"]["pips"], 10.0 + 6.0 + 7.0)
+        self.assertEqual(r["all"]["side_over_opposite"]["n"], 2)
+        self.assertEqual(r["all"]["p>=0.45"]["n"], 1)
+        self.assertEqual(r["room"]["take_all"]["n"], 2)
 
 
 class CalibrationTest(unittest.TestCase):
@@ -76,6 +96,28 @@ class CalibrationTest(unittest.TestCase):
         self.assertEqual(top["win"], 1.0)
         high = [b for b in bins if b["lo"] == 0.70][0]
         self.assertEqual(high["win"], 0.0)
+
+
+class MirrorTest(unittest.TestCase):
+    def test_mirror_flips_direction_only(self):
+        import numpy as np
+        from mermaid_py import features
+        frames = data.synthetic(n_h1=400, seed=4)
+        X, _, _ = features.h1_features(frames)
+        M = features.mirror(X)
+        np.testing.assert_array_equal(features.mirror(M), X)
+        i = features.NAMES.index
+        np.testing.assert_array_equal(M[:, i("ret1")], -X[:, i("ret1")])
+        np.testing.assert_array_equal(M[:, i("upper_wick")], X[:, i("lower_wick")])
+        np.testing.assert_array_equal(M[:, i("range")], X[:, i("range")])
+        np.testing.assert_array_equal(M[:, i("hour_sin")], X[:, i("hour_sin")])
+
+    def test_pipeline_refuses_mirror(self):
+        from dataclasses import replace
+        from mermaid_py import pipeline
+        cfg = replace(CFG, train=replace(CFG.train, mirror=True))
+        with self.assertRaises(ValueError):
+            pipeline.train("synthetic", cfg=cfg, frames=data.synthetic(n_h1=300, seed=1), log=lambda _: None)
 
 
 class EarlyExitTest(unittest.TestCase):

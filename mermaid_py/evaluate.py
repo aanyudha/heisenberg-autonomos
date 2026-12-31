@@ -120,7 +120,12 @@ def run_folds(ds: dict, cfg: Config, backend: str = "numpy", log=print, calibrat
         log(f"[{sp['name']}] latih {len(tr)} sampel, uji {len(te)} sampel")
         from .nn_numpy import predict_proba
         xtr, xte = sequences(Xs, ds["idx"][tr], T), sequences(Xs, ds["idx"][te], T)
-        members = [fit(xtr, ds["y"][tr], cfg, backend, log=log, seed_offset=s + 1000 * e)
+        aug = None
+        if getattr(cfg.train, "mirror", False):
+            xm = sequences(scaler(features.mirror(ds["X"])), ds["idx"][tr], T)
+            y = ds["y"][tr]
+            aug = (xm, np.where(y == BUY, SELL, np.where(y == SELL, BUY, y)))
+        members = [fit(xtr, ds["y"][tr], cfg, backend, log=log, seed_offset=s + 1000 * e, aug=aug)
                    for e in range(max(1, cfg.train.ensemble))]
         model = members[0]
         prob = np.mean([predict_proba(m["params"], xte, cfg.model) for m in members], axis=0)
@@ -131,7 +136,7 @@ def run_folds(ds: dict, cfg: Config, backend: str = "numpy", log=print, calibrat
                    label_share={c: float((ds["y"][te] == i).mean()) for i, c in enumerate(CLASSES)})
         if calibrate:
             row["calibration"] = calibration(prob, ds["net"][te])
-            row["_te"], row["_act"] = te, act  # hanya untuk percobaan, tidak disimpan
+            row["_te"], row["_act"], row["_prob"] = te, act, prob  # hanya untuk percobaan, tidak disimpan
         b = _boost(Xs, ds, tr, te, cfg.eval.threshold, cfg.train.seed + s)
         if b is not None:
             row["boosting"] = metrics(b, ds["net"][te], ds["gross"][te])

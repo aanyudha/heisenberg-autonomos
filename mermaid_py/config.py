@@ -57,6 +57,7 @@ class TrainConfig:
     val_frac: float = 0.15
     seed: int = 60
     max_class_weight: float = 3.0
+    mirror: bool = False    # percobaan: tambah salinan cermin data latihan (naik <-> turun, BUY <-> SELL)
     ensemble: int = 1       # jumlah model (seed berbeda) yang peluangnya dirata-rata saat evaluasi
 
 
