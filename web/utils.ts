@@ -1769,6 +1769,12 @@ const MODE_EN: Record<string, string> = {
   time: "time limit",
   invalidation: "signal reversal",
 };
+/** Short name of a model's brain for tables; old manifests lack arch (transformer). */
+export function archName(a: string | undefined, en: boolean) {
+  if (a === "stack") return en ? "Full chain" : "Rangkaian lengkap";
+  if (a === "gru") return "GRU";
+  return "Transformer";
+}
 /** Name of the signal brain from the manifest model config; old manifests lack arch (transformer). */
 export function brainName(
   m:
@@ -1777,6 +1783,10 @@ export function brainName(
     | undefined,
   en: boolean,
 ) {
+  if (m?.arch === "stack")
+    return en
+      ? `guard + ${m.n_layers ?? 4}-layer transformer x5 + GRU x5 + judge`
+      : `penjaga + transformer ${m.n_layers ?? 4} layer x5 + GRU x5 + hakim`;
   if (m?.arch === "gru")
     return en
       ? `GRU recurrent network, ${m.gru_hidden ?? 64} neurons`

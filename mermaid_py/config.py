@@ -39,10 +39,11 @@ class ModelConfig:
     dropout: float = 0.0   # hanya saat latihan (PyTorch); 0 = mati, sama dengan model lama
     # Otak GRU (dipasang 1 Jan 2027): membaca 64 candle satu per satu dan membawa memori ke
     # candle berikutnya. Di data beku lolos syarat di 3 dari 3 titik awal, Transformer hanya
-    # 1 dari 3, jadi GRU menjadi bawaan latihan. Manifest lama tanpa "arch" tetap dibaca
+    # 1 dari 3, jadi GRU menjadi bawaan latihan. 1 Jan 2027 (keputusan pemilik): bawaan menjadi
+    # "stack" = penjaga + Transformer x5 + GRU x5 + hakim, lihat stack.py. Manifest lama tanpa "arch" tetap dibaca
     # sebagai transformer (lihat from_dict). GRU butuh PyTorch untuk latihan; tanpa PyTorch
     # pipeline kembali ke transformer.
-    arch: str = "gru"
+    arch: str = "stack"
     gru_hidden: int = 64
 
 
@@ -69,6 +70,9 @@ class TrainConfig:
     # Validasi, walk-forward dan holdout tetap memakai data asli.
     mirror: bool = True
     ensemble: int = 5
+    # "always": hasil latihan terbaru selalu menjadi model aktif (keputusan pemilik 1 Jan 2027,
+    # demo). "gate": hanya bila lolos syarat atau model aktif juga tidak lolos.
+    promote: str = "always"
 
 
 @dataclass(frozen=True)

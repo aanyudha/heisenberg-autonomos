@@ -12,7 +12,7 @@ import numpy as np
 from mermaid_py import data, evaluate, manage, nn_torch
 from mermaid_py.config import HOUR, PIP, Config, Costs, ModelConfig, TrainConfig
 
-CFG = Config(model=ModelConfig(seq_len=32, d_model=16, n_heads=2, d_ff=32, n_layers=4), train=TrainConfig(epochs=2))
+CFG = Config(model=ModelConfig(seq_len=32, d_model=16, n_heads=2, d_ff=32, n_layers=4, arch="transformer"), train=TrainConfig(epochs=2))
 
 
 def bars(prices, start=1_700_000_000_000):

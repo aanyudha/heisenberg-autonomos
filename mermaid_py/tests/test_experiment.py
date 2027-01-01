@@ -70,7 +70,7 @@ class EnsembleTest(unittest.TestCase):
         from unittest import mock
         from mermaid_py import store
         frames = data.synthetic(n_h1=900, seed=4)
-        cfg = replace(CFG, train=replace(CFG.train, ensemble=1, mirror=False))
+        cfg = replace(CFG, train=replace(CFG.train, ensemble=1, mirror=False, promote="gate"))
 
         def run(ok):
             fake = lambda folds, c, model="transformer": dict(eligible=ok, reasons=[] if ok else ["uji"])
@@ -93,6 +93,15 @@ class EnsembleTest(unittest.TestCase):
         self.assertEqual(latest(), good["id"])
         self.assertEqual(store.load()[3]["id"], good["id"])
         self.assertEqual(store.newest()["id"], bad["id"])  # jadwal latihan ulang ikut hasil terbaru
+        # 1 Jan 2027, keputusan pemilik untuk demo: promote "always" memasang hasil terbaru
+        # walaupun tidak lolos, dan nilai ujinya tetap tercatat.
+        frames["H1"][-1, 4] += 0.0001
+        always = dict(cfg=replace(cfg, train=replace(cfg.train, promote="always")))
+        fake = lambda folds, c, model="transformer": dict(eligible=False, reasons=["uji"])
+        with mock.patch.object(pipeline.evaluate, "gate", side_effect=fake):
+            forced = pipeline.train("synthetic", frames=frames, log=lambda _: None, **always)
+        self.assertEqual((forced["activated"], forced["previous"], forced["gate"]["eligible"]), (True, good["id"], False))
+        self.assertEqual(latest(), forced["id"])
 
     def test_single_member_model_still_loads(self):
         from mermaid_py import store

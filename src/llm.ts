@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "./config.js";
+import { readCalendar } from "./news.js";
 
 const raw = process.env.LLM_PORT ?? "8765";
 const port = /^\d{4,5}$/.test(raw) && +raw <= 65535 ? +raw : 8765;
@@ -227,6 +228,8 @@ export function llmVersions() {
         randomPrecision: ho.random_precision ?? null,
         valLoss: hist.length ? Math.min(...hist.map((h) => h.val_loss)) : null,
         eligible: !!g.eligible,
+        arch: archOf(m),
+        activated: m.activated !== false,
       };
     })
     .sort((a, b) => a.created - b.created)
@@ -430,6 +433,157 @@ export function llmLessons() {
   };
 }
 
+// Signal brain of a manifest: old manifests have no arch and are transformers.
+export function archOf(m: Json | undefined): string {
+  const a =
+    m?.arch ??
+    ((m?.config as Json | undefined)?.model as Json | undefined)?.arch;
+  return typeof a === "string" && /^[a-z]{2,16}$/.test(a) ? a : "transformer";
+}
+const nums = (v: unknown) =>
+  Array.isArray(v) ? v.map((x) => (typeof x === "boolean" ? x : num(x))) : [];
+
+// Architecture card on Mermaid Logic (1 Jan 2027): what the active model and the
+// newest trained model contain, the frozen-data test of each part and the news file.
+// Read-only; nothing here is used for trading decisions.
+export function llmArchitecture() {
+  const dir = join(base(), "models-v2");
+  const act = latest(versions());
+  const tid = readJson(join(dir, "trained.json"), 1024)?.id;
+  const trained =
+    typeof tid === "string" && /^[a-f0-9]{12}$/.test(tid)
+      ? readJson(join(dir, tid + ".json"))
+      : undefined;
+  const brief = (m: Json | undefined) => {
+    if (!m) return null;
+    const g = (m.gate ?? {}) as Gate & { reasons?: string[] };
+    const folds = (m.folds ?? {}) as Record<string, Json>;
+    const stack = (m.stack ?? null) as Json | null;
+    return {
+      id: String(m.id),
+      arch: archOf(m),
+      created: num(m.created),
+      activated: m.activated !== false,
+      eligible: !!g.eligible,
+      reasons: Array.isArray(g.reasons) ? g.reasons.map(String) : [],
+      wfWins: num(g.wf_pf_wins),
+      holdoutPF: num(g.holdout_pf),
+      holdoutTrades: num(g.holdout_trades),
+      news: stack ? ((stack.news ?? null) as Json | null) : null,
+      folds: Object.entries(folds).map(([name, f]) => {
+        const b = (f.brains ?? {}) as Record<string, Metrics>;
+        return {
+          name,
+          pf: num((f.transformer as Metrics | undefined)?.pf),
+          trades: num((f.transformer as Metrics | undefined)?.trades),
+          judged: f.judged === true,
+          guardUnknown: num(f.guard_unknown),
+          transformerPF: num(b.transformer?.pf),
+          gruPF: num(b.gru?.pf),
+          averagePF: num(b.average?.pf),
+        };
+      }),
+    };
+  };
+  const sum = readJson(join(base(), "brains", "summary.json"), 200_000);
+  const parts = (sum?.parts ?? {}) as Record<string, Json>;
+  const research = sum
+    ? {
+        kind: String(sum.kind ?? ""),
+        seeds: nums(sum.seeds) as number[],
+        parts: Object.fromEntries(
+          Object.entries(parts).map(([k, v]) => [
+            k,
+            Object.fromEntries(
+              Object.entries(v ?? {}).map(([f, a]) => [f, nums(a)]),
+            ),
+          ]),
+        ) as Record<string, Record<string, (number | boolean | null)[]>>,
+        time: Object.fromEntries(
+          Object.entries((sum.time ?? {}) as Json).map(([k, v]) => [
+            k,
+            Array.isArray(v) ? nums(v) : num(v),
+          ]),
+        ),
+      }
+    : null;
+  const raw = readJson(
+    join(base(), "..", "news", "raw", "fred-first-release.json"),
+    2_000_000,
+  );
+  let latestRelease: number | null = null;
+  let releases = 0;
+  const now = Date.now();
+  const calendar = readCalendar()?.events ?? [];
+  const series: NewsSeries[] = [];
+  for (const [name, v] of Object.entries(
+    (raw?.series ?? {}) as Record<string, Json>,
+  )) {
+    let last: Json | null = null;
+    let count = 0;
+    for (const r of (Array.isArray(v?.rows) ? v.rows : []) as Json[]) {
+      const at = num(r.at);
+      if (at == null || r.missing) continue;
+      releases++;
+      count++;
+      if (latestRelease == null || at > latestRelease) latestRelease = at;
+      if (!last || at > (num(last.at) ?? 0)) last = r;
+    }
+    if (!/^[A-Za-z ]{2,32}$/.test(name)) continue;
+    const next = calendar.find(
+      (e) => e.currency === "USD" && e.name === name && e.at > now,
+    );
+    series.push({
+      name,
+      count,
+      at: last ? num(last.at) : null,
+      period: last && typeof last.period === "string" ? last.period : null,
+      value: last ? num(last.value) : null,
+      prevPeriod:
+        last && typeof last.prev_period === "string" ? last.prev_period : null,
+      prev: last ? num(last.prev) : null,
+      next: next?.at ?? null,
+    });
+  }
+  return {
+    planned: "stack",
+    active: brief(act?.m),
+    trained: brief(trained),
+    research,
+    news: {
+      available: !!raw,
+      releases,
+      latest: latestRelease,
+      series,
+      calendarChecked: readCalendar()?.checked ?? null,
+      checked: num(raw?.checked) ?? num(raw?.created),
+      error: typeof raw?.error === "string" ? raw.error : null,
+      errorAt: num(raw?.errorAt),
+    },
+  };
+}
+
+// Latest US first release per series (ALFRED file downloaded once with the owner's
+// approval; not refreshed automatically) and the next scheduled release.
+export type NewsSeries = {
+  name: string;
+  count: number;
+  at: number | null;
+  period: string | null;
+  value: number | null;
+  prevPeriod: string | null;
+  prev: number | null;
+  next: number | null;
+};
+
+// Neuron values of the active model for the Mermaid Logic animation (serve /explain).
+// Display only: the signal and the app never read it.
+export async function llmExplain() {
+  const health = await api("/health", 1500);
+  if (!health) return { error: "OFFLINE" };
+  return (await api("/explain", 20000)) ?? { error: "OFFLINE" };
+}
+
 export async function llmStatus() {
   const health = await api("/health", 1500);
   const signal = health ? await api("/signal", 15000) : undefined;
@@ -447,6 +601,7 @@ export async function llmStatus() {
     shadow: llmShadow(),
     lessons: llmLessons(),
     manager: llmManager(),
+    architecture: llmArchitecture(),
     signal: signal ?? null,
     checked: Date.now(),
   };

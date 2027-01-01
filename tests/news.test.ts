@@ -151,3 +151,101 @@ it("trains in one child process without account variables", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// US first releases for the Mermaid judge (owner approved automatic updates, 1 Jan 2027).
+it("adds first releases after each scheduled release and keeps old data on failure", async () => {
+  const { updateReleases, readReleases, parseVintage } =
+    await import("../src/releases.js");
+  const claims = (at: number): NewsEvent => ({
+    at,
+    currency: "USD",
+    name: "Jobless Claims",
+    tier: "medium",
+  });
+  const d1 = Date.UTC(2026, 11, 24, 13, 30);
+  const d2 = Date.UTC(2026, 11, 31, 13, 30);
+  writeCalendar({
+    version: 1,
+    created: 0,
+    checked: 0,
+    weekFrom: null,
+    weekTo: null,
+    events: [claims(d1), claims(d2)],
+  });
+  const urls: string[] = [];
+  const csv = (date: string, rows: [string, number][]) =>
+    `observation_date,ICSA_${date.replaceAll("-", "")}\n` +
+    rows.map(([p, v]) => `${p},${v}`).join("\n");
+  const ok = (async (u: string) => {
+    urls.push(u);
+    const date = new URL(u).searchParams.get("vintage_date")!;
+    const body =
+      date === "2026-12-24"
+        ? csv(date, [
+            ["2026-12-12", 180000],
+            ["2026-12-19", 182000],
+          ])
+        : csv(date, [
+            ["2026-12-19", 182000],
+            ["2026-12-26", 188000],
+          ]);
+    return new Response(body, { status: 200 });
+  }) as unknown as typeof fetch;
+  // before the second release settles only the first one is read
+  expect((await updateReleases(ok, d1 + 3 * H)).added).toBe(1);
+  let r = readReleases()!;
+  expect(r.series["Jobless Claims"].rows.map((x) => x.value)).toEqual([182000]);
+  expect(await updateReleases(ok, d2 + 3 * H)).toEqual({
+    added: 1,
+    error: null,
+  });
+  r = readReleases()!;
+  expect(r.series["Jobless Claims"].rows.at(-1)).toMatchObject({
+    period: "2026-12-26",
+    value: 188000,
+    prev: 182000,
+  });
+  expect(r.checked).toBe(d2 + 3 * H);
+  expect(
+    urls.every(
+      (u) =>
+        u.startsWith("https://alfred.stlouisfed.org/") &&
+        !/key|user|mail/i.test(u),
+    ),
+  ).toBe(true);
+  // nothing new, then a failure: old rows stay, the error is recorded
+  writeCalendar({
+    version: 1,
+    created: 0,
+    checked: 0,
+    weekFrom: null,
+    weekTo: null,
+    events: [claims(d1), claims(d2), claims(d2 + 7 * 24 * H)],
+  });
+  const bad = (async () => {
+    throw Error("network down");
+  }) as unknown as typeof fetch;
+  const f = await updateReleases(bad, d2 + 7 * 24 * H + 3 * H);
+  expect(f.error).toContain("network down");
+  r = readReleases()!;
+  expect(r.series["Jobless Claims"].rows).toHaveLength(2);
+  expect(r.checked).toBe(d2 + 3 * H);
+  expect(r.error).toContain("network down");
+  // a vintage that still shows last week's period is not saved
+  const stale = (async (u: string) =>
+    new Response(
+      csv(new URL(u).searchParams.get("vintage_date")!, [
+        ["2026-12-19", 182000],
+        ["2026-12-26", 188000],
+      ]),
+    )) as unknown as typeof fetch;
+  expect((await updateReleases(stale, d2 + 7 * 24 * H + 3 * H)).added).toBe(0);
+  expect(readReleases()!.error).toBeNull();
+  expect(
+    parseVintage(
+      "observation_date,X_20260101\n2025-12-01,.\n",
+      "X",
+      "2026-01-01",
+    ),
+  ).toBeNull();
+});

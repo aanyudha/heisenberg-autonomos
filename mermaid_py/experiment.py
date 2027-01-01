@@ -118,6 +118,8 @@ def summary(folds: dict, verdict: dict) -> dict:
 def run(source: str = "history", path: str | None = None, names=None, backend: str = "torch",
         frames: dict | None = None, cfg: Config | None = None, log=print, seed: int | None = None) -> dict:
     cfg = cfg or Config()
+    if cfg.model.arch == "stack":  # percobaan varian tetap pada satu otak transformer
+        cfg = replace(cfg, model=replace(cfg.model, arch="transformer"))
     if seed is not None:
         cfg = replace(cfg, train=replace(cfg.train, seed=seed))
     frames = frames if frames is not None else data.load(source, path)

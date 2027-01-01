@@ -141,3 +141,5 @@ All phases remain open until their full scope and acceptance gates are verified.
 - 31 Dec 2026 17:30 WIB: Mermaid position manager (hold, tighten, close) with Gaya Mermaid menu for source C, trained on every retrain. On frozen data neither style beat Fixed, so both stay locked and Fixed SL/TP is used. Refit entry models (seeds 60 and 160, frozen data) under real demo exits: holdout PF 1.25 and 1.84; the active model 207c3caeefe5 itself is not yet measured under demo exits.
 
 - 1 Jan 2027 04:00 WIB: GRU is the default Mermaid signal brain (frozen data: gate 3/3 seeds vs Transformer 1/3); judge and autoencoder guard tested and not installed. First live-history GRU retrain failed the gate, so 207c3caeefe5 stays active. Manager training is skipped when the signal model is not activated. Mermaid 52, vitest 192 OK.
+
+- 1 Jan 2027 11:15 WIB: full Mermaid chain (guard + Transformer x5 + GRU x5 + judge + 45% rule) is the default training and the newest training always goes live in the demo (owner decision); architecture card and real-activation animation on Mermaid Logic. First chain training not yet run (owner asked to check the GUI first).

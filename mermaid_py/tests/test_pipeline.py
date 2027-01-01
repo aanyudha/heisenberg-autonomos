@@ -23,7 +23,7 @@ class Pipeline(unittest.TestCase):
         cls.manifest = pipeline.train("synthetic", cfg=CFG, frames=cls.frames, log=lambda _: None)
 
     def test_numpy_backend_keeps_transformer(self):
-        """GRU bawaan butuh PyTorch; backend NumPy tetap melatih transformer seperti sebelumnya."""
+        """Rangkaian bawaan butuh PyTorch; backend NumPy tetap melatih transformer seperti sebelumnya."""
         self.assertEqual(self.manifest["arch"], "transformer")
         self.assertEqual(self.manifest["config"]["model"]["arch"], "transformer")
 

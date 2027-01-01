@@ -204,7 +204,7 @@ if (ml.enabled) {
 import { view, save, observeCosts, historyResult } from "./cost-store.js";
 import type { Settings, HistoryEvidence } from "./costs.js";
 import type { Snapshot } from "./analysis.js";
-import { llmStatus } from "./llm.js";
+import { llmExplain, llmStatus } from "./llm.js";
 import { backtestStatus } from "./backtest.js";
 import { overview } from "./overview.js";
 import { startBacktest, stopBacktest } from "./backtest-run.js";
@@ -212,6 +212,7 @@ import { startLearning, stopLearning } from "./llm-run.js";
 import { ensureServe, pollLlm, stopServe } from "./llm-exec.js";
 import { selectedSource } from "./signal.js";
 import { newsStatus, refresh as refreshNews } from "./news.js";
+import { updateReleases } from "./releases.js";
 app.get("/api/costs", () => view(s));
 app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
   "/api/costs",
@@ -266,6 +267,8 @@ app.post<{ Body: { action: string; version: number; settings?: Settings } }>(
 app.get("/api/mermaid/status", () => summary(s));
 // Large Language Mermaid monitor: read-only, loopback API, no execution path.
 app.get("/api/llm/status", () => llmStatus());
+// Display only: neuron values of the active model for the animation, never used to trade.
+app.get("/api/llm/explain", () => llmExplain());
 // Read-only facts behind the system summary on the trading page.
 app.get("/api/overview", () => overview(s));
 // Read-only: results of a backtest that runs in its own process.
@@ -661,8 +664,12 @@ runtime.start();
 const newsTimer =
   process.env.HA_TEST === "1"
     ? undefined
-    : setInterval(() => void refreshNews(), 6 * 3600000);
-if (newsTimer) void refreshNews();
+    : setInterval(
+        () => void refreshNews().finally(() => void updateReleases()),
+        6 * 3600000,
+      );
+// US first-release values for the judge follow the schedule (owner approved, 1 Jan 2027).
+if (newsTimer) void refreshNews().finally(() => void updateReleases());
 // Large Language Mermaid runs beside the app; its prediction is read only
 // while B or C is selected.
 const llmTimer =

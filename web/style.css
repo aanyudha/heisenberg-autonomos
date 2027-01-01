@@ -2373,3 +2373,70 @@ html {
 .system-summary .chosen {
   color: #2fc98f;
 }
+
+/* Mermaid architecture card and animation (Mermaid Logic, 1 Jan 2027) */
+.arch-flow {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.arch-node {
+  flex: 1 1 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--neutral);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.arch-node .badge {
+  align-self: flex-start;
+}
+.arch-success { border-left-color: var(--success); }
+.arch-warning { border-left-color: var(--warning); }
+.arch-neutral { opacity: 0.8; }
+.arch-role { color: var(--text); }
+.arch-test { color: var(--muted); font-size: 12px; }
+.arch-arrow {
+  align-self: center;
+  color: var(--muted);
+  font-size: 18px;
+}
+.arch-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 12px 0; }
+.arch-anim { margin-top: 16px; }
+.arch-anim h4 { margin: 0 0 8px; }
+.arch-anim svg { width: 100%; height: auto; display: block; max-width: 900px; }
+.arch-cap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.arch-t { font-size: 13px; fill: var(--text); }
+.arch-s { font-size: 11px; fill: var(--muted); }
+.arch-big { font-size: 28px; font-weight: 600; }
+.arch-controls { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.arch-controls button {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+@media (max-width: 700px) {
+  .arch-arrow { transform: rotate(90deg); flex-basis: 100%; text-align: center; }
+}
+.arch-news { margin-top: 16px; }
+.arch-news h4 { margin: 0 0 4px; }

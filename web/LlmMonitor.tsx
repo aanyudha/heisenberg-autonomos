@@ -23,6 +23,7 @@ import {
   type Version,
 } from "./LlmProgress.js";
 import { ManagerPanel, type Manager } from "./ManagerPanel.js";
+import { ArchitecturePanel, type Architecture } from "./MermaidArchitecture.js";
 
 // Large Language Mermaid (mermaid_py): monitoring only. No controls that
 // change trading, risk or account state.
@@ -64,6 +65,7 @@ type Status = {
   shadow?: Shadow;
   lessons?: Lessons;
   manager?: Manager;
+  architecture?: Architecture;
   learn?: Learn;
   model: null | {
     id: string;
@@ -296,6 +298,7 @@ export function LlmMonitor({
         )}
       </Section>
 
+      <ArchitecturePanel a={s?.architecture ?? null} en={en} />
       <ActivityPanel a={s?.activity ?? null} en={en} />
       <ManagerPanel m={s?.manager ?? null} en={en} />
       <LearnPanel

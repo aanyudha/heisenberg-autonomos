@@ -8,6 +8,7 @@ akun, MT5 atau kredensial; setiap jawaban membawa authority "none".
     GET /model    ringkasan manifest (gate, lipatan, biaya)
     GET /manage   saran Mermaid untuk posisi terbuka: tahan, rapatkan SL atau tutup
                   (?side=1|-1&entry=&stop=&take=&risk=&opened=<ms>&style=safe|big)
+    GET /explain  aktivasi neuron model aktif untuk animasi (tanpa wewenang, tidak dipakai keputusan)
     GET /manager  ringkasan pengelola posisi (gaya, syarat lolos, hasil uji)
 """
 from __future__ import annotations
@@ -20,7 +21,7 @@ import socket
 
 from urllib.parse import parse_qs, urlsplit
 
-from . import data, manage, pipeline, store
+from . import data, explain, manage, pipeline, store
 
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
@@ -38,6 +39,16 @@ class Service:
                 return value
             value = pipeline.signal(data.load(self.source, self.path))
             self._cached = (time.time(), value)
+            return value
+
+    def explain(self) -> dict:
+        """Aktivasi model aktif untuk animasi; terpisah dari sinyal dan tidak dipakai untuk keputusan."""
+        with self._lock:
+            at, value = getattr(self, "_explained", (0.0, None))
+            if value is not None and time.time() - at < self.cache_seconds:
+                return value
+            value = explain.trace(data.load(self.source, self.path))
+            self._explained = (time.time(), value)
             return value
 
     def manage(self, q: dict) -> dict:
@@ -89,6 +100,8 @@ def handler(service: Service):
                     return self._send(200, dict(ok=True, mode="shadow", authority="none", source=service.source, model=model))
                 if self.path == "/signal":
                     return self._send(200, service.signal())
+                if self.path == "/explain":
+                    return self._send(200, service.explain())
                 if self.path == "/model":
                     return self._send(200, service.model())
                 u = urlsplit(self.path)

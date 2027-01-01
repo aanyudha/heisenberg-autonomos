@@ -6,7 +6,7 @@ import numpy as np
 
 from mermaid_py.config import HOUR, Config, ModelConfig, TrainConfig
 
-CFG = Config(model=ModelConfig(seq_len=32, d_model=16, n_heads=2, d_ff=32, n_layers=4), train=TrainConfig(epochs=1))
+CFG = Config(model=ModelConfig(seq_len=32, d_model=16, n_heads=2, d_ff=32, n_layers=4, arch="transformer"), train=TrainConfig(epochs=1))
 
 
 class RunnerCycle(unittest.TestCase):

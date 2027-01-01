@@ -7,7 +7,7 @@ import {
   EmptyState,
   DataTable,
 } from "./ui.js";
-import { tr, utcTime, localTime } from "./utils.js";
+import { tr, utcTime, localTime, archName } from "./utils.js";
 
 // Large Language Mermaid learning progress. Read-only views of the runner
 // status, per-version results, shadow predictions and gate distance.
@@ -59,6 +59,8 @@ export type Version = {
   randomPrecision: number | null;
   valLoss: number | null;
   eligible: boolean;
+  arch?: string;
+  activated?: boolean;
 };
 export type Shadow = {
   logged: number;
@@ -296,6 +298,7 @@ export function VersionsPanel({ v, en }: { v: Version[]; en: boolean }) {
       <DataTable
         headers={[
           t("Versi", "Version"),
+          t("Otak", "Brain"),
           t("Dilatih", "Trained"),
           t("Data H1", "H1 data"),
           t("Loss validasi", "Validation loss"),
@@ -309,6 +312,7 @@ export function VersionsPanel({ v, en }: { v: Version[]; en: boolean }) {
           .reverse()
           .map((x) => [
             x.id,
+            archName(x.arch, en),
             utcTime(x.created).slice(0, 16),
             x.h1 ?? "—",
             x.valLoss === null ? "—" : x.valLoss.toFixed(3),
@@ -316,7 +320,10 @@ export function VersionsPanel({ v, en }: { v: Version[]; en: boolean }) {
             n2(x.holdoutPF),
             x.holdoutTrades ?? "—",
             `${pct(x.holdoutPrecision)} / ${pct(x.randomPrecision)}`,
-            x.eligible ? t("Lolos", "Passed") : t("Belum", "Not yet"),
+            (x.eligible ? t("Lolos", "Passed") : t("Belum", "Not yet")) +
+              (x.activated === false
+                ? t(" · tidak dipasang", " · not installed")
+                : ""),
           ])}
       />
     </Section>

@@ -37,14 +37,14 @@ class Gru(unittest.TestCase):
             train.fit(x, y, cfg, backend="numpy")
 
     def test_gru_is_default_and_old_manifests_stay_transformer(self):
-        self.assertEqual(ModelConfig().arch, "gru")  # dipasang 1 Jan 2027
+        self.assertEqual(ModelConfig().arch, "stack")  # rangkaian lengkap sejak 1 Jan 2027
         c = ModelConfig(arch="transformer")
         self.assertIn("0.Wq", nn_numpy.init_params(c, 4, seed=1))
         old = Config.from_dict(replace(Config(), model=c).to_dict())
         self.assertEqual(old.model.arch, "transformer")
         d = Config().to_dict(); d["model"].pop("arch"); d["model"].pop("gru_hidden")
         self.assertEqual(Config.from_dict(d).model.arch, "transformer")  # manifest lama tanpa arch
-        self.assertEqual(Config.from_dict(Config().to_dict()).model.arch, "gru")
+        self.assertEqual(Config.from_dict(Config().to_dict()).model.arch, "stack")
 
     def test_pipeline_trains_and_serves_gru(self):
         """Latihan penuh (lipatan, ensemble, cermin) memakai GRU di PyTorch dan sinyal dibaca NumPy."""
@@ -55,7 +55,7 @@ class Gru(unittest.TestCase):
             os.environ["MERMAID_PY_DATA"] = tmp  # profil terisolasi, bukan data pemilik
             try:
                 frames = data.synthetic(n_h1=1500, seed=3)
-                cfg = Config(model=ModelConfig(seq_len=16, gru_hidden=8),
+                cfg = Config(model=ModelConfig(seq_len=16, gru_hidden=8, arch="gru"),
                              train=TrainConfig(epochs=1, ensemble=2))
                 m = pipeline.train("synthetic", cfg=cfg, frames=frames, backend="torch",
                                    log=lambda _: None, manage_positions=False)
