@@ -37,6 +37,13 @@ class ModelConfig:
     n_layers: int = 4      # 4 layer transformer
     n_classes: int = 3     # SKIP / BUY / SELL
     dropout: float = 0.0   # hanya saat latihan (PyTorch); 0 = mati, sama dengan model lama
+    # Otak GRU (dipasang 1 Jan 2027): membaca 64 candle satu per satu dan membawa memori ke
+    # candle berikutnya. Di data beku lolos syarat di 3 dari 3 titik awal, Transformer hanya
+    # 1 dari 3, jadi GRU menjadi bawaan latihan. Manifest lama tanpa "arch" tetap dibaca
+    # sebagai transformer (lihat from_dict). GRU butuh PyTorch untuk latihan; tanpa PyTorch
+    # pipeline kembali ke transformer.
+    arch: str = "gru"
+    gru_hidden: int = 64
 
 
 @dataclass(frozen=True)
@@ -101,5 +108,6 @@ class Config:
 
     @staticmethod
     def from_dict(d: dict) -> "Config":
-        return Config(ModelConfig(**d["model"]), LabelConfig(**d["label"]),
+        model = {"arch": "transformer", **d["model"]}  # manifest lama: selalu transformer
+        return Config(ModelConfig(**model), LabelConfig(**d["label"]),
                       TrainConfig(**d["train"]), EvalConfig(**d["eval"]))

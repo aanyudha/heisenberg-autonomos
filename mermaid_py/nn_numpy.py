@@ -24,6 +24,8 @@ EPS = 1e-5
 
 
 def init_params(cfg: ModelConfig, n_features: int, seed: int = 60, dtype=np.float32) -> dict:
+    if getattr(cfg, "arch", "transformer") == "gru":
+        return gru_init(cfg, n_features, seed, dtype)
     rng = np.random.default_rng(seed)
     d, f = cfg.d_model, cfg.d_ff
 
@@ -95,6 +97,8 @@ def softmax(z, axis=-1):
 
 def forward(p: dict, x: np.ndarray, cfg: ModelConfig):
     """Kembalikan logits (B, 3) dan cache untuk backward."""
+    if getattr(cfg, "arch", "transformer") == "gru":
+        return gru_forward(p, x, cfg), None
     T = x.shape[1]
     cache = {"x": x}
     h = x @ p["We"] + p["be"] + p["pos"][-T:]
@@ -203,3 +207,45 @@ class AdamW:
                 w -= self.lr * self.wd * w
             w -= (self.lr * mh / (np.sqrt(vh) + 1e-8)).astype(w.dtype)
         return norm
+
+
+# ---------- otak kedua: GRU (recurrent), inferensi NumPy; latihan lewat PyTorch ----------
+#   z_t = sigmoid(x_t Wz + h_{t-1} Uz + bz)          gerbang "perbarui": seberapa banyak memori diganti
+#   r_t = sigmoid(x_t Wr + h_{t-1} Ur + br)          gerbang "lupakan": seberapa banyak memori lama dipakai
+#   n_t = tanh(x_t Wn + bn + r_t * (h_{t-1} Un + bun))  usulan memori baru
+#   h_t = (1 - z_t) * n_t + z_t * h_{t-1}            memori dibawa ke candle berikutnya
+#   p   = softmax(LN(h_T) Wout + bout)
+
+def gru_init(cfg: ModelConfig, n_features: int, seed: int = 60, dtype=np.float32) -> dict:
+    rng = np.random.default_rng(seed)
+    H = cfg.gru_hidden
+
+    def w(fan_in, *shape, scale=1.0):
+        return (rng.standard_normal(shape) * scale / np.sqrt(fan_in)).astype(dtype)
+    p = {}
+    for g in ("z", "r", "n"):
+        p[f"gru.W{g}"] = w(n_features, n_features, H)
+        q, _ = np.linalg.qr(rng.standard_normal((H, H)))  # rekuren ortogonal: stabil 64 langkah
+        p[f"gru.U{g}"] = q.astype(dtype)
+        p[f"gru.b{g}"] = np.zeros(H, dtype)
+    p["gru.bun"] = np.zeros(H, dtype)
+    p.update({"lnf_g": np.ones(H, dtype), "lnf_b": np.zeros(H, dtype),
+              "Wout": w(H, H, cfg.n_classes, scale=0.1), "bout": np.zeros(cfg.n_classes, dtype)})
+    return p
+
+
+def _sig(v):
+    return 1 / (1 + np.exp(-v))
+
+
+def gru_forward(p: dict, x: np.ndarray, cfg: ModelConfig) -> np.ndarray:
+    B, T, _ = x.shape
+    xz, xr, xn = (x @ p[f"gru.W{g}"] + p[f"gru.b{g}"] for g in ("z", "r", "n"))
+    h = np.zeros((B, cfg.gru_hidden), x.dtype)
+    for t in range(T):
+        z = _sig(xz[:, t] + h @ p["gru.Uz"])
+        r = _sig(xr[:, t] + h @ p["gru.Ur"])
+        n = np.tanh(xn[:, t] + r * (h @ p["gru.Un"] + p["gru.bun"]))
+        h = (1 - z) * n + z * h
+    hf, _ = ln_fwd(h, p["lnf_g"], p["lnf_b"])
+    return hf @ p["Wout"] + p["bout"]

@@ -9,7 +9,7 @@ import numpy as np
 from mermaid_py import data, experiment, nn_numpy, nn_torch, pipeline
 from mermaid_py.config import Config, ModelConfig, TrainConfig
 
-CFG = Config(model=ModelConfig(seq_len=32, d_model=16, n_heads=2, d_ff=32, n_layers=2), train=TrainConfig(epochs=1))
+CFG = Config(model=ModelConfig(seq_len=32, d_model=16, n_heads=2, d_ff=32, n_layers=2, arch="transformer"), train=TrainConfig(epochs=1))
 
 
 @unittest.skipUnless(nn_torch.available(), "PyTorch tidak terpasang")
@@ -89,6 +89,7 @@ class EnsembleTest(unittest.TestCase):
         frames["H1"][-1, 4] += 0.0001  # data berbeda supaya id model berbeda
         bad = run(False)
         self.assertEqual((bad["activated"], bad["kept"]), (False, good["id"]))
+        self.assertEqual(bad["manage"], {"skipped": True})  # pengelola aktif tidak diganti
         self.assertEqual(latest(), good["id"])
         self.assertEqual(store.load()[3]["id"], good["id"])
         self.assertEqual(store.newest()["id"], bad["id"])  # jadwal latihan ulang ikut hasil terbaru

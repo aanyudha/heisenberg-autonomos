@@ -7,7 +7,7 @@ import {
   DataTable,
   TechnicalDetails,
 } from "./ui.js";
-import { tr, utcTime } from "./utils.js";
+import { brainName, tr, utcTime } from "./utils.js";
 import {
   ActivityPanel,
   LessonsPanel,
@@ -72,6 +72,8 @@ type Status = {
     backend?: string;
     parameters?: number;
     model?: {
+      arch?: string;
+      gru_hidden?: number;
       n_layers: number;
       d_model: number;
       n_heads: number;
@@ -205,11 +207,11 @@ export function LlmMonitor({
         subtitle={tr(
           en,
           leads
-            ? `Neural network transformer 4 layer (PyTorch/NumPy). Memegang sinyal entri sumber ${holder!.letter} lewat override pemilik. Order tetap lewat batas risiko, biaya dan SL/TP aplikasi; Mermaid tidak pernah mengirim order sendiri.`
-            : "Neural network transformer 4 layer (PyTorch/NumPy). Hanya pemantauan mode bayangan, tanpa wewenang order.",
+            ? `Neural network ${brainName(m?.model, false)} (PyTorch/NumPy). Memegang sinyal entri sumber ${holder!.letter} lewat override pemilik. Order tetap lewat batas risiko, biaya dan SL/TP aplikasi; Mermaid tidak pernah mengirim order sendiri.`
+            : `Neural network ${brainName(m?.model, false)} (PyTorch/NumPy). Hanya pemantauan mode bayangan, tanpa wewenang order.`,
           leads
-            ? `4-layer transformer neural network (PyTorch/NumPy). Holds the source ${holder!.letter} entry signal through the owner override. Orders still pass the app's risk limits, costs and SL/TP; Mermaid never sends orders itself.`
-            : "4-layer transformer neural network (PyTorch/NumPy). Shadow-mode monitoring only, no order authority.",
+            ? `${brainName(m?.model, true)} neural network (PyTorch/NumPy). Holds the source ${holder!.letter} entry signal through the owner override. Orders still pass the app's risk limits, costs and SL/TP; Mermaid never sends orders itself.`
+            : `${brainName(m?.model, true)} neural network (PyTorch/NumPy). Shadow-mode monitoring only, no order authority.`,
         )}
         action={
           <div className="badge-line">
@@ -268,7 +270,7 @@ export function LlmMonitor({
             />
             <MetricCard
               label={tr(en, "Arsitektur", "Architecture")}
-              value={`${m.model?.n_layers ?? "—"} layer`}
+              value={brainName(m.model, en)}
               sub={`${(m.parameters ?? 0).toLocaleString()} ${tr(en, "parameter", "parameters")} · ${m.backend}`}
             />
             <MetricCard

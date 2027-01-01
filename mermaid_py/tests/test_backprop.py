@@ -7,7 +7,7 @@ from mermaid_py import nn_torch
 from mermaid_py.config import Config, ModelConfig, TrainConfig
 from mermaid_py.train import fit
 
-SMALL = ModelConfig(seq_len=6, d_model=8, n_heads=2, d_ff=12, n_layers=4)
+SMALL = ModelConfig(seq_len=6, d_model=8, n_heads=2, d_ff=12, n_layers=4, arch="transformer")
 
 
 def setup(seed=0):
@@ -52,7 +52,7 @@ class Backprop(unittest.TestCase):
             np.testing.assert_allclose(g[k], tg[k], rtol=1e-6, atol=1e-9, err_msg=k)
 
     def test_four_layers_and_parameter_count(self):
-        p = nn.init_params(ModelConfig(), 21)
+        p = nn.init_params(ModelConfig(arch="transformer"), 21)
         self.assertEqual(sum(1 for k in p if k.endswith(".Wq")), 4)
         self.assertTrue(50_000 <= nn.count(p) <= 200_000)
 
@@ -62,7 +62,7 @@ class Backprop(unittest.TestCase):
         x = rng.normal(size=(1200, 8, 3)).astype(np.float32)
         key = x[:, 2, 0]
         y = np.where(key > 0.4, 1, np.where(key < -0.4, 2, 0))
-        cfg = Config(model=ModelConfig(seq_len=8, d_model=16, n_heads=2, d_ff=32, n_layers=4),
+        cfg = Config(model=ModelConfig(seq_len=8, d_model=16, n_heads=2, d_ff=32, n_layers=4, arch="transformer"),
                      train=TrainConfig(epochs=30, lr=3e-3, patience=8, batch=32))
         m = fit(x[:1000], y[:1000], cfg)
         self.assertLess(m["history"][-1]["train_loss"], m["history"][0]["train_loss"])

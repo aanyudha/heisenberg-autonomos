@@ -25,7 +25,29 @@ def _ln(x, g, b):
     return F.layer_norm(x, (x.shape[-1],), g, b, eps=1e-5)
 
 
+def gru_forward(p: dict, x, cfg: ModelConfig, train: bool = False):
+    """Rumus sama dengan nn_numpy.gru_forward; dropout pada input dan memori akhir saat latihan."""
+    B, T, _ = x.shape
+    rate = getattr(cfg, "dropout", 0.0) if train else 0.0
+    if rate > 0:
+        x = F.dropout(x, rate, True)
+    # Kernel GRU bawaan PyTorch (urutan gerbang r, z, n; rumus sama, sekitar 2x lebih cepat
+    # daripada perulangan Python). Gradien tetap mengalir ke bobot bernama di p.
+    H = cfg.gru_hidden
+    w_ih = torch.cat([p["gru.Wr"], p["gru.Wz"], p["gru.Wn"]], 1).T
+    w_hh = torch.cat([p["gru.Ur"], p["gru.Uz"], p["gru.Un"]], 1).T
+    b_ih = torch.cat([p["gru.br"], p["gru.bz"], p["gru.bn"]])
+    b_hh = torch.cat([x.new_zeros(2 * H), p["gru.bun"]])
+    _, h = torch._VF.gru(x, x.new_zeros((1, B, H)), [w_ih, w_hh, b_ih, b_hh], True, 1, 0.0, False, False, True)
+    h = h[0]
+    if rate > 0:
+        h = F.dropout(h, rate, True)
+    return _ln(h, p["lnf_g"], p["lnf_b"]) @ p["Wout"] + p["bout"]
+
+
 def forward(p: dict, x, cfg: ModelConfig, train: bool = False):
+    if getattr(cfg, "arch", "transformer") == "gru":
+        return gru_forward(p, x, cfg, train)
     B, T, _ = x.shape
     hn = cfg.n_heads
     dk = cfg.d_model // hn

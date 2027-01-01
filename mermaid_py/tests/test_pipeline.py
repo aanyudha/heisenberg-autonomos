@@ -22,6 +22,11 @@ class Pipeline(unittest.TestCase):
         cls.frames = data.synthetic(n_h1=1800, seed=7, drift=0, ar=0)  # random walk murni
         cls.manifest = pipeline.train("synthetic", cfg=CFG, frames=cls.frames, log=lambda _: None)
 
+    def test_numpy_backend_keeps_transformer(self):
+        """GRU bawaan butuh PyTorch; backend NumPy tetap melatih transformer seperti sebelumnya."""
+        self.assertEqual(self.manifest["arch"], "transformer")
+        self.assertEqual(self.manifest["config"]["model"]["arch"], "transformer")
+
     def test_random_walk_is_not_eligible(self):
         """Tanpa pola nyata, gerbang PF > 1 harus menolak (cek kebocoran data)."""
         g = self.manifest["gate"]

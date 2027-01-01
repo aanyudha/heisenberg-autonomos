@@ -7,7 +7,7 @@ import { root } from "../src/config.js";
 import { askManager, managerGate } from "../src/llm-exec.js";
 import { mermaidStop } from "../src/demo.js";
 import { llmManager } from "../src/llm.js";
-import { managerReasonEn } from "../web/utils.js";
+import { brainName, managerReasonEn } from "../web/utils.js";
 
 const dir = join(root, "manager-test");
 afterEach(() => {
@@ -169,4 +169,16 @@ it("translates the manager's lock reasons for the EN interface", () => {
     ),
   ).toBe("repeat 11: too little training data in some periods");
   expect(managerReasonEn("something new")).toBe("something new");
+});
+
+it("names the signal brain from the manifest model config", () => {
+  expect(brainName({ arch: "gru", gru_hidden: 64, n_layers: 4 }, false)).toBe(
+    "jaringan berulang GRU 64 neuron",
+  );
+  expect(brainName({ arch: "gru", gru_hidden: 64 }, true)).toBe(
+    "GRU recurrent network, 64 neurons",
+  );
+  // Old manifests have no arch: they are transformers.
+  expect(brainName({ n_layers: 4 }, true)).toBe("4-layer transformer");
+  expect(brainName(null, false)).toBe("transformer — layer");
 });

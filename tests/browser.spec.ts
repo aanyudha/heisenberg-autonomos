@@ -1004,7 +1004,7 @@ test("autonomous controls and quote expiry stay local", async ({ page }) => {
           closed: 0,
           pnl: null,
         },
-        ai: { layers: 4, eligible: false, wins: 1, folds: 4, running: true },
+        ai: { layers: 4, arch: "transformer", gruHidden: null, eligible: false, wins: 1, folds: 4, running: true },
         backtest: { from: t0, to: t0, trades: 72, pf: 0.88, winRate: 25 },
         news: {
           minutes: 30,

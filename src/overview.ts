@@ -103,6 +103,9 @@ export function overview(s: Store, now = Date.now()) {
     ai: m
       ? {
           layers: Number((m.model as { n_layers?: number })?.n_layers) || null,
+          arch: String((m.model as { arch?: string })?.arch ?? "transformer"),
+          gruHidden:
+            Number((m.model as { gru_hidden?: number })?.gru_hidden) || null,
           eligible: !!gate?.eligible,
           wins: gate?.wf_pf_wins ?? null,
           folds: m.folds.filter((f) => f.name.startsWith("wf")).length,

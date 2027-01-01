@@ -54,6 +54,8 @@ def fit(x: np.ndarray, y: np.ndarray, cfg: Config, backend: str = "numpy", log=N
     params = nn.init_params(mc, x.shape[2], seed=seed)
     if mc.dropout > 0 and backend != "torch":
         raise RuntimeError("DROPOUT_NEEDS_TORCH")
+    if getattr(mc, "arch", "transformer") != "transformer" and backend != "torch":
+        raise RuntimeError("ARCH_NEEDS_TORCH")
     if backend == "torch":
         if not nn_torch.available():
             raise RuntimeError("TORCH_NOT_INSTALLED")

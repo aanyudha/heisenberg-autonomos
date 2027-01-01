@@ -167,6 +167,8 @@ def _boost(pool, ds, tr, te, scaler, T, seed):
 
 def train(frames: dict, s: dict | None = None, cfg: Config | None = None, backend: str = "numpy", log=print) -> dict:
     cfg = cfg or Config()
+    # Meta-model sumber C tetap transformer; GRU bawaan hanya untuk otak sinyal utama.
+    cfg = replace(cfg, model=replace(cfg.model, arch="transformer"))
     cfg = replace(cfg, model=replace(cfg.model, n_classes=2))
     s = s or read_signals()
     if s is None:

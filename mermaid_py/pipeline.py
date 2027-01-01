@@ -1,6 +1,7 @@
 """Alur lengkap: data -> fitur/label -> walk-forward + holdout -> model akhir -> sinyal shadow."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import time
@@ -21,15 +22,24 @@ def fingerprint(frames: dict) -> str:
     return h.hexdigest()[:16]
 
 
+def arch_label(cfg: Config) -> str:
+    m = cfg.model
+    return f"GRU {m.gru_hidden} neuron" if m.arch == "gru" else f"transformer {m.n_layers} layer"
+
+
 def train(source: str, path: str | None = None, cfg: Config | None = None, backend: str = "numpy",
           frames: dict | None = None, costs=None, log=print, manage_positions: bool = True) -> dict:
     cfg = cfg or Config()
+    if cfg.model.arch != "transformer" and backend != "torch":
+        # GRU hanya dilatih dengan PyTorch; tanpa itu tetap transformer seperti sebelumnya.
+        log(f"Arsitektur {cfg.model.arch} butuh PyTorch; backend {backend} memakai transformer.")
+        cfg = dataclasses.replace(cfg, model=dataclasses.replace(cfg.model, arch="transformer"))
     frames = frames if frames is not None else data.load(source, path)
     costs = costs or (data.load_costs() if source != "synthetic" else data.Costs())
     ds = evaluate.dataset(frames, cfg, costs)
     n_params = count(init_params(cfg.model, ds["X"].shape[1]))
     log(f"Data {source}: {len(frames['H1'])} H1, {len(ds['idx'])} keputusan berlabel, "
-        f"{cfg.model.n_layers} layer, {n_params:,} parameter, biaya evaluasi {costs.round_trip:.2f} pip ({costs.source})")
+        f"{arch_label(cfg)}, {n_params:,} parameter, biaya evaluasi {costs.round_trip:.2f} pip ({costs.source})")
     log("Sebaran label: " + ", ".join(f"{c} {np.mean(ds['y'] == i):.0%}" for i, c in enumerate(CLASSES)))
     folds = evaluate.run_folds(ds, cfg, backend, log, calibrate=True)
     # Peluang luar sampel tiap lipatan dipakai melatih pengelola posisi, tidak disimpan di manifest.
@@ -56,7 +66,7 @@ def train(source: str, path: str | None = None, cfg: Config | None = None, backe
     keep = (not verdict["eligible"] and active is not None
             and bool((active.get("gate") or {}).get("eligible")))
     manifest = store.save([m["params"] for m in members], scaler, dict(
-        version=1, kind="mermaid_py.transformer", source=source, backend=backend,
+        version=1, kind=f"mermaid_py.{cfg.model.arch}", arch=cfg.model.arch, source=source, backend=backend,
         config=cfg.to_dict(), features=list(features.NAMES), parameters=n_params,
         ensemble=len(members), mirror=bool(cfg.train.mirror),
         data=dict(fingerprint=fingerprint(frames), h1=len(frames["H1"]), decisions=int(len(ds["idx"])),
@@ -73,7 +83,12 @@ def train(source: str, path: str | None = None, cfg: Config | None = None, backe
         log(f"  - {r}")
     if keep:
         log(f"Model {manifest['id']} tidak dipasang; model aktif {active['id']} yang lolos syarat tetap dipakai.")
-    if manage_positions:
+    if manage_positions and keep:
+        # 1 Jan 2027: pengelola posisi belajar dari peluang model sinyal ini; bila model ini
+        # tidak dipasang, pengelola aktif (milik model sinyal aktif) juga tidak diganti.
+        log(f"[manage] dilewati: model sinyal {manifest['id']} tidak dipasang, pengelola aktif tetap.")
+        manifest["manage"] = dict(skipped=True)
+    elif manage_positions:
         # Dipasang 31 Des 2026 atas permintaan pemilik: setiap latihan ikut melatih Mermaid
         # mengelola posisi (gaya amankan untung / kejar untung besar). Gagal di sini tidak
         # membatalkan model sinyal.

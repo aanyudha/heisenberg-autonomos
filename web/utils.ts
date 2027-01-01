@@ -1769,6 +1769,22 @@ const MODE_EN: Record<string, string> = {
   time: "time limit",
   invalidation: "signal reversal",
 };
+/** Name of the signal brain from the manifest model config; old manifests lack arch (transformer). */
+export function brainName(
+  m:
+    | { arch?: string; n_layers?: number; gru_hidden?: number }
+    | null
+    | undefined,
+  en: boolean,
+) {
+  if (m?.arch === "gru")
+    return en
+      ? `GRU recurrent network, ${m.gru_hidden ?? 64} neurons`
+      : `jaringan berulang GRU ${m.gru_hidden ?? 64} neuron`;
+  return en
+    ? `${m?.n_layers ?? "—"}-layer transformer`
+    : `transformer ${m?.n_layers ?? "—"} layer`;
+}
 export function managerReasonEn(r: string) {
   const m = /^titik awal (\d+): (.*)$/.exec(r);
   const prefix = m ? `entry seed ${m[1]}: ` : "";

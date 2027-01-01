@@ -4,7 +4,7 @@ import type { AppState } from "./types.js";
 import { heads, reasons } from "./StatusPanel.js";
 import { conditionLines, mark, markText } from "./conditions.js";
 import { runState, checklist, protection, pips } from "./status.js";
-import { tr, price, number, money, pct } from "./utils.js";
+import { tr, price, number, money, pct, brainName } from "./utils.js";
 
 type Overview = ReturnType<typeof overview>;
 type Hour = Overview["today"]["decisions"][number];
@@ -451,8 +451,8 @@ export function SystemSummary({
           : !o.ai
             ? t("belum ada model terlatih.", "no trained model yet.")
             : t(
-                `model neural network kecil (transformer ${o.ai.layers ?? "—"} layer) yang memprediksi BUY/SELL/SKIP. Untuk sekarang hanya mengamati (shadow)${o.ai.running ? "" : ", dan program belajarnya sedang tidak berjalan"}. Hasil uji: PF > 1 di ${o.ai.wins ?? "—"} dari ${o.ai.folds} periode walk-forward, ${o.ai.eligible ? "lolos uji, tetapi tetap tidak mengirim order." : "belum lolos uji, jadi belum dipakai untuk order."}`,
-                `a small neural network (${o.ai.layers ?? "—"}-layer transformer) that predicts BUY/SELL/SKIP. For now it only watches (shadow)${o.ai.running ? "" : ", and its learning program is not running"}. Test result: PF > 1 in ${o.ai.wins ?? "—"} of ${o.ai.folds} walk-forward periods, ${o.ai.eligible ? "passed, but it still sends no orders." : "not passed, so it is not used for orders."}`,
+                `model neural network kecil (${brainName({ arch: o.ai.arch, n_layers: o.ai.layers ?? undefined, gru_hidden: o.ai.gruHidden ?? undefined }, false)}) yang memprediksi BUY/SELL/SKIP. Untuk sekarang hanya mengamati (shadow)${o.ai.running ? "" : ", dan program belajarnya sedang tidak berjalan"}. Hasil uji: PF > 1 di ${o.ai.wins ?? "—"} dari ${o.ai.folds} periode walk-forward, ${o.ai.eligible ? "lolos uji, tetapi tetap tidak mengirim order." : "belum lolos uji, jadi belum dipakai untuk order."}`,
+                `a small neural network (${brainName({ arch: o.ai.arch, n_layers: o.ai.layers ?? undefined, gru_hidden: o.ai.gruHidden ?? undefined }, true)}) that predicts BUY/SELL/SKIP. For now it only watches (shadow)${o.ai.running ? "" : ", and its learning program is not running"}. Test result: PF > 1 in ${o.ai.wins ?? "—"} of ${o.ai.folds} walk-forward periods, ${o.ai.eligible ? "passed, but it still sends no orders." : "not passed, so it is not used for orders."}`,
               )}
       </p>
       {o?.news && (
